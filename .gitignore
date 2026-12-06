@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+dist/
+# Campaign data, tool results and readouts hold customer names and emails.
+# They live under ~/.local/share/snowball-lite, never in this repo.
+campaigns/
+results/
+*.result.json
+.env
+mail.env
