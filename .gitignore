@@ -4,7 +4,7 @@ __pycache__/
 *.egg-info/
 dist/
 # Campaign data, tool results and readouts hold customer names and emails.
-# They live under ~/.local/share/snowball-lite, never in this repo.
+# They live under ~/.local/share/snowball-campaigns, never in this repo.
 campaigns/
 results/
 *.result.json

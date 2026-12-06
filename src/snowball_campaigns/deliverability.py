@@ -56,25 +56,35 @@ def run_lint(spec, step, key, profile):
     return ok, items
 
 
-def gate(spec, step, keys, profile):
-    """Problems that block batching step `step` for variant `keys`. Empty = clear.
-
-    Results are matched by content hash, so versions that render the same email
-    (common for follow-ups) share one test.
-    """
+def _by_hash(spec, step):
     by_hash = {}
     for entry in _tests(spec).get(str(step), {}).values():
         merged = by_hash.setdefault(entry.get("hash"), {})
         for name, result in entry.items():
             if name != "hash" and (name not in merged or result.get("at", "") > merged[name].get("at", "")):
                 merged[name] = result
+    return by_hash
+
+
+def status(spec, step, key, profile):
+    """Current test results for one step/version ({} if none on this exact copy)."""
+    return _by_hash(spec, step).get(content_hash(spec, step, key, profile), {})
+
+
+def gate(spec, step, keys, profile):
+    """Problems that block batching step `step` for variant `keys`. Empty = clear.
+
+    Results are matched by content hash, so versions that render the same email
+    (common for follow-ups) share one test.
+    """
+    by_hash = _by_hash(spec, step)
     required = profile["required_tests"]
     problems = []
     glock_ok = False
     for key in keys:
         entry = by_hash.get(content_hash(spec, step, key, profile))
         if not entry:
-            problems.append(f"step {step} {key}: no tests on the current copy (run `snowball-lite test`)")
+            problems.append(f"step {step} {key}: no tests on the current copy (Tests tab, or `snowball-campaigns test`)")
             continue
         if not (entry.get("lint") or {}).get("passed"):
             problems.append(f"step {step} {key}: lint not passed")

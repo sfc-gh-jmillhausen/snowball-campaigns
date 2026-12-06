@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from snowball_lite import audience, batch, config, deliverability, guardrails, history, sequence
-from snowball_lite import spec as specs
-from snowball_lite.copy_lint import check_message
-from snowball_lite.render import UNSUBSCRIBE, render
+from snowball_campaigns import audience, batch, config, deliverability, guardrails, history, sequence
+from snowball_campaigns import spec as specs
+from snowball_campaigns.copy_lint import check_message
+from snowball_campaigns.render import UNSUBSCRIBE, render
 
 ROOT = Path(__file__).resolve().parents[1]
 DAY = 86400
@@ -17,7 +17,7 @@ NOW = 1_800_000_000.0  # fixed clock (a Thursday)
 
 @pytest.fixture(autouse=True)
 def kit_home(tmp_path, monkeypatch):
-    monkeypatch.setenv("SNOWBALL_LITE_HOME", str(tmp_path))
+    monkeypatch.setenv("SNOWBALL_CAMPAIGNS_HOME", str(tmp_path))
     return tmp_path
 
 
@@ -100,7 +100,7 @@ def test_guardrails_hard_blocks_have_reasons(profile, camp):
 
 
 def test_campaign_gap_28_days_boundary(profile, camp):
-    h = hist([msg("p1@example.com", "lite:other-campaign-a:1:003X0001", NOW - 27 * DAY),
+    h = hist([msg("p1@example.com", "camp:other-campaign-a:1:003X0001", NOW - 27 * DAY),
               msg("p2@example.com", "snowball:old:003X0002", NOW - 29 * DAY)])
     inc, exc, _ = guardrails.evaluate([row(1), row(2)], camp, profile, h, NOW)
     assert [p["email"] for p in inc] == ["p2@example.com"]
@@ -108,8 +108,8 @@ def test_campaign_gap_28_days_boundary(profile, camp):
 
 
 def test_followup_of_another_campaign_does_not_reset_gap(profile, camp):
-    h = hist([msg("p1@example.com", "lite:other-campaign-a:1:003X0001", NOW - 40 * DAY),
-              msg("p1@example.com", "lite:other-campaign-a:2:003X0001", NOW - 5 * DAY)])
+    h = hist([msg("p1@example.com", "camp:other-campaign-a:1:003X0001", NOW - 40 * DAY),
+              msg("p1@example.com", "camp:other-campaign-a:2:003X0001", NOW - 5 * DAY)])
     inc, _, _ = guardrails.evaluate([row(1)], camp, profile, h, NOW)
     assert len(inc) == 1
 
@@ -254,9 +254,9 @@ def test_business_days_skip_weekends():
 def test_followup_rules(profile, camp):
     cid = camp["id"]
     people = [{"email": f"p{i}@example.com", "person_id": f"003X{i:04d}", "first": "A", "variant": "default"} for i in range(1, 6)]
-    msgs = [msg(p["email"], f"lite:{cid}:1:{p['person_id']}", NOW - 7 * DAY, mid=f"<m{i}@x>") for i, p in enumerate(people, 1)]
+    msgs = [msg(p["email"], f"camp:{cid}:1:{p['person_id']}", NOW - 7 * DAY, mid=f"<m{i}@x>") for i, p in enumerate(people, 1)]
     msgs[4]["last_attempt_at"] = NOW - 1 * DAY  # too recent
-    msgs.append(msg("p2@example.com", f"lite:{cid}:2:003X0002", NOW - DAY, mid="<f2@x>"))  # already followed up
+    msgs.append(msg("p2@example.com", f"camp:{cid}:2:003X0002", NOW - DAY, mid="<f2@x>"))  # already followed up
     ev = [{"type": "REPLY_CANDIDATE", "message_id": "<m3@x>", "at": NOW - 2 * DAY},
           {"type": "AUTO_REPLY", "message_id": "<m4@x>", "at": NOW - 2 * DAY}]
     h = history.History(msgs, ev, {}, now=NOW)
@@ -280,7 +280,7 @@ def test_send_batch_matches_sender_schema(profile, camp):
     assert set(b1["eligibility"]) == {"source", "checked_at", "valid_until", "allowed_recipients"}
     assert len(b1["eligibility"]["source"]) <= 500
     m = b1["messages"][0]
-    assert m["source_id"] == f"lite:{camp['id']}:1:003X0001" and "in_reply_to" not in m
+    assert m["source_id"] == f"camp:{camp['id']}:1:003X0001" and "in_reply_to" not in m
     b2 = batch.send_batch(camp, 2, people, profile, NOW)
     assert b2["messages"][0]["in_reply_to"] == "<m1@x>"
     assert history.parse_source(b2["messages"][0]["source_id"])[1:3] == (camp["id"], 2)
@@ -309,6 +309,7 @@ def test_repo_contains_no_personal_or_customer_data():
         if path.suffix in {".png", ".lock"} or not path.is_file():
             continue
         for n, line in enumerate(path.read_text(errors="ignore").splitlines(), 1):
+            line = line.replace("github.com/sfc-gh-jmillhausen/snowball-campaigns", "")  # the repo's own URL
             m = banned.search(line)
             if m and "scan-pattern" not in line:
                 hits.append(f"{f}:{n}: {m.group(0)}")

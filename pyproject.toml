@@ -3,20 +3,20 @@ requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
 
 [project]
-name = "snowball-lite"
+name = "snowball-campaigns"
 version = "0.1.0"
 description = "Cortex Code campaign kit: audience, guardrails, deliverability tests and paced Gmail sends for Snowflake sellers"
 requires-python = ">=3.11"
 dependencies = []
 
 [project.scripts]
-snowball-lite = "snowball_lite.cli:main"
+snowball-campaigns = "snowball_campaigns.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8.3,<9"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/snowball_lite"]
+packages = ["src/snowball_campaigns"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

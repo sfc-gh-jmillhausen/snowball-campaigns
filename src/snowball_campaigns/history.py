@@ -2,7 +2,7 @@
 
 Source of truth is the sender's own ledger (`safe-email-send messages` / `events`), so
 history covers every email the mailbox sent through it, not only kit campaigns.
-Kit messages carry source_id `lite:<campaign>:<step>:<person_id>`; anything else
+Kit messages carry source_id `camp:<campaign>:<step>:<person_id>`; anything else
 (older campaigns) counts as a first email for frequency limits.
 """
 import json
@@ -18,7 +18,7 @@ REPLY = {"REPLY_CANDIDATE", "REPLY_REVIEW"}
 
 def parse_source(source_id):
     parts = (source_id or "").split(":")
-    if len(parts) >= 4 and parts[0] == "lite" and parts[2].isdigit() and ":cancelled" not in source_id:
+    if len(parts) >= 4 and parts[0] in ("camp", "lite") and parts[2].isdigit() and ":cancelled" not in source_id:
         return parts[0], parts[1], int(parts[2]), ":".join(parts[3:])
     return "other", None, 1, None
 

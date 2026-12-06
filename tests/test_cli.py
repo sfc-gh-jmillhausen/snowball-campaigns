@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from snowball_lite import cli, deliverability, verify
-from snowball_lite import spec as specs
+from snowball_campaigns import cli, deliverability, verify
+from snowball_campaigns import spec as specs
 
 ROOT = Path(__file__).resolve().parents[1]
 FAKE = '''#!/usr/bin/env python3
@@ -30,7 +30,7 @@ else:
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("SNOWBALL_LITE_HOME", str(tmp_path / "kit"))
+    monkeypatch.setenv("SNOWBALL_CAMPAIGNS_HOME", str(tmp_path / "kit"))
     state = tmp_path / "sender.json"
     state.write_text(json.dumps({"messages": [], "events": [], "suppressed": []}))
     monkeypatch.setenv("FAKE_SENDER_STATE", str(state))
@@ -168,7 +168,7 @@ def test_new_campaign_is_blocked_by_28_day_gap(env, capsys, monkeypatch):
     run(capsys, "init", "--name", "Pat Example", "--email", "pat.example@snowflake.com", "--book", "Avery Owner",
         "--sender-cmd", env["fake"])
     state = json.loads(env["state"].read_text())
-    state["messages"] = [{"message_id": "<a@x>", "recipient": "p1@example.com", "source_id": "lite:2026-11-old:1:P1",
+    state["messages"] = [{"message_id": "<a@x>", "recipient": "p1@example.com", "source_id": "camp:2026-11-old:1:P1",
                           "state": "ACCEPTED", "last_attempt_at": time.time() - 10 * 86400}]
     env["state"].write_text(json.dumps(state))
     cid = run(capsys, "new", "Another one", "--type", "campaign")["id"]

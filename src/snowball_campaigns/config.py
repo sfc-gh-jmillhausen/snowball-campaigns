@@ -1,9 +1,9 @@
 """Per-user profile, paths, limits and Keychain access.
 
 Everything personal lives outside the repo:
-  ~/.config/snowball-lite/profile.json   who you are, your book, keys' Keychain names, limits
-  ~/.local/share/snowball-lite/          campaigns, verification cache, do-not-email list
-SNOWBALL_LITE_HOME points both at one folder (tests, or a second profile).
+  ~/.config/snowball-campaigns/profile.json   who you are, your book, keys' Keychain names, limits
+  ~/.local/share/snowball-campaigns/          campaigns, verification cache, do-not-email list
+SNOWBALL_CAMPAIGNS_HOME points both at one folder (tests, or a second profile).
 """
 import json
 import os
@@ -16,10 +16,10 @@ class KitError(Exception):
 
 
 def home():
-    base = os.environ.get("SNOWBALL_LITE_HOME")
+    base = os.environ.get("SNOWBALL_CAMPAIGNS_HOME")
     if base:
         return Path(base) / "config", Path(base) / "data"
-    return Path.home() / ".config" / "snowball-lite", Path.home() / ".local" / "share" / "snowball-lite"
+    return Path.home() / ".config" / "snowball-campaigns", Path.home() / ".local" / "share" / "snowball-campaigns"
 
 
 def config_dir():
@@ -92,7 +92,7 @@ def load_profile(required=True):
     path = profile_path()
     if not path.exists():
         if required:
-            raise KitError("No profile yet. Run `snowball-lite init` first (see the setup skill).")
+            raise KitError("No profile yet. Run `snowball-campaigns init` first (see the setup skill).")
         return default_profile()
     profile = default_profile()
     profile.update(json.loads(path.read_text()))

@@ -1,15 +1,15 @@
 ---
-name: snowball-lite-build
-description: "Build a snowball-lite email campaign in chat: campaign file, audience from Snowhouse with guardrails and exclusion reasons, ZeroBounce check, persona email versions in the sender's voice, follow-ups (max 3), copy lint, and an HTML readout of who gets what and why. Use when someone wants to create, draft or change an email campaign, event invite or product update email."
+name: snowball-campaigns-build
+description: "Build a snowball-campaigns email campaign in chat: campaign file, audience from Snowhouse with guardrails and exclusion reasons, ZeroBounce check, persona email versions in the sender's voice, follow-ups (max 3), copy lint, and an HTML readout of who gets what and why. Use when someone wants to create, draft or change an email campaign, event invite or product update email."
 ---
 
 # Build a campaign
 
-Ends with a readout the user approves. Sending is the snowball-lite-send skill.
+Ends with a readout the user approves. Sending is the snowball-campaigns-send skill.
 
 ## 1. Campaign file
-`snowball-lite new "<name>" --type event|update|campaign` prints the id and the path of
-`campaign.json`. Edit that file (schema in `src/snowball_lite/spec.py` docstring):
+`snowball-campaigns new "<name>" --type event|update|campaign` prints the id and the path of
+`campaign.json`. Edit that file (schema in `src/snowball_campaigns/spec.py` docstring):
 theme, cta, links (https, max 3 in an email), `event` (name, date, url) for invites, and `audience`:
 - `owners`: defaults to the user's book; narrow if asked.
 - `segments`: `customer` (Capacity, On Demand, Technical Services) and/or `prospect` (Churned, Inactive, Suspect).
@@ -18,12 +18,12 @@ theme, cta, links (https, max 3 in an email), `event` (name, date, url) for invi
 - `accounts`: optional Salesforce account ids. `max_per_account`: default 25, leaders kept first.
 
 ## 2. Audience
-1. `snowball-lite audience-sql <id> --pad` prints SQL. Run it with the Snowflake SQL tool on the
+1. `snowball-campaigns audience-sql <id> --pad` prints SQL. Run it with the Snowflake SQL tool on the
    Snowhouse connection. The `_PAD` column makes the tool save the full result to a file; pass that
-   file's path on. (If `snow sql` signs in without a browser for this user, `snowball-lite audience <id>` runs it directly.)
-2. `snowball-lite audience-load <id> <result file>` applies the guardrails and prints included,
+   file's path on. (If `snow sql` signs in without a browser for this user, `snowball-campaigns audience <id>` runs it directly.)
+2. `snowball-campaigns audience-load <id> <result file>` applies the guardrails and prints included,
    excluded by reason, and BDR heads-ups. Show the user these numbers.
-3. `snowball-lite verify <id>` runs ZeroBounce on the people still in (spends credits once per
+3. `snowball-campaigns verify <id>` runs ZeroBounce on the people still in (spends credits once per
    address per 90 days). Show kept/dropped.
 
 Guardrails are hard blocks with no override: Salesforce opt-outs and deleted records, Snowflake
@@ -55,11 +55,14 @@ one or two sentences and add something new (a link, a date reminder). A `default
 variant covers everyone.
 
 ## 4. Check and show
-1. `snowball-lite lint <id>`: fix every error; mention warnings.
-2. `snowball-lite readout <id>` writes `readout.html` (people per version, why, the exact emails,
-   follow-ups, test status, who was left out and why). Open it with `open <path>` and walk the user
-   through it. Iterate on copy and audience until they're happy.
-3. Next: snowball-lite-send (deliverability tests, then the send).
+1. `snowball-campaigns lint <id>`: fix every error; mention warnings.
+2. Point the user at the app (`snowball-campaigns app`, run it in their Terminal so it stays open):
+   the campaign's Audience tab shows who's in and who was left out, the Emails tab shows the exact
+   email for each person type and lets them edit copy directly. For a single shareable page,
+   `snowball-campaigns readout <id>` writes `readout.html` (open it with `open <path>`).
+   Iterate on copy and audience until they're happy. Re-read `campaign.json` before editing it,
+   since the user may have changed it in the app.
+3. Next: snowball-campaigns-send (deliverability tests, then the send).
 
 The readout and campaign files contain customer names and emails. Keep them local
-(`~/.local/share/snowball-lite`). Don't paste them into Slack or docs, and never commit them.
+(`~/.local/share/snowball-campaigns`). Don't paste them into Slack or docs, and never commit them.

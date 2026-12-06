@@ -1,7 +1,7 @@
-# snowball-lite
+# Snowball Campaigns
 
-Email campaigns for Snowflake sellers, run from a Cortex Code chat. You say what you want to send
-("invite my accounts' data leaders to the Holidata event"), and the kit:
+Email campaigns for Snowflake sellers: a local app plus Cortex Code chat. You say what you want to send
+("invite my accounts' data leaders to the Holidata event"), and it:
 
 1. suggests campaigns for your book (upcoming events, new features)
 2. builds the audience from Snowhouse (`MARKETING.CORE.DIM_PERSON_LATEST`: Salesforce contacts and
@@ -12,8 +12,9 @@ Email campaigns for Snowflake sellers, run from a Cortex Code chat. You say what
 6. sends from your own Gmail, paced, after you approve the exact preview
 7. tracks replies, bounces and unsubscribes, and reports results (replies, meetings, opps at touched accounts)
 
-Everything runs on your laptop with your own Snowhouse login, Gmail and keys. No app, no shared
-server, no new access.
+Everything runs on your laptop with your own Snowhouse login, Gmail and keys. No hosted app, no shared
+server, no new access. The app (`snowball-campaigns app`) is where you see and approve things;
+Cortex Code is where you chat, draft and run Snowhouse queries.
 
 ## Rules built in (can be made stricter, never looser)
 
@@ -34,26 +35,51 @@ Needs macOS, [uv](https://docs.astral.sh/uv/), Cortex Code connected to Snowhous
 password (if your Workspace allows it), and ZeroBounce, mail-tester.com and GlockApps accounts.
 
 ```sh
-git clone <this repo> ~/snowball-lite
-uv tool install --editable ~/snowball-lite/vendor/safe-email-send
-uv tool install --editable ~/snowball-lite
+git clone https://github.com/sfc-gh-jmillhausen/snowball-campaigns.git ~/snowball-campaigns
+uv tool install --editable ~/snowball-campaigns/vendor/safe-email-send
+uv tool install --editable ~/snowball-campaigns
 ```
 
-In Cortex Code: Settings > Skills > Add Local Skill, pick `~/snowball-lite/skills`, and also
-`~/snowball-lite/vendor/safe-email-send/skills`. Then ask Cortex Code: **"set up snowball-lite"**.
+In Cortex Code: Settings > Skills > Add Local Skill, pick `~/snowball-campaigns/skills`, and also
+`~/snowball-campaigns/vendor/safe-email-send/skills`. Then ask Cortex Code: **"set up snowball-campaigns"**.
 
-## Use
+Update later with `git -C ~/snowball-campaigns pull` (editable installs pick it up).
+
+## Open the app
+
+```sh
+snowball-campaigns app
+```
+
+Opens your browser on a private local page (only your laptop can reach it; the link carries a
+one-time session key, so keep the terminal window open and reopen from its link if needed).
+
+| Screen | What you do there |
+| --- | --- |
+| Campaigns | See every campaign, sends today vs your cap, start a new one |
+| Overview | Theme, call to action, links, event, audience settings (books, customers/prospects, leads, seniority, side) |
+| Audience | Load the Snowhouse result, see who's in, who was left out and why, verify with ZeroBounce |
+| Emails | Edit each version and follow-up, see the exact email per person type, live lint |
+| Tests | Run mail-tester and GlockApps on the exact copy; the gate shows what's still missing |
+| Send | Build the batch, review every recipient and the exact emails, approve, send now or 9 to 5 |
+| Replies | Replies, auto-replies and bounces; unsubscribe, log meetings, registrations, opportunities |
+| Results | Totals, reply rate, opportunities at accounts you emailed, the shareable report |
+| Setup | What's left to configure, with the exact command for each fix |
+
+Buttons marked "Copy prompt for Cortex Code" hand the chat part (drafting, Snowhouse queries) to Cortex Code.
+
+## Use from chat
 
 Ask in Cortex Code:
-- "What campaign should I send this month?" (snowball-lite-ideas)
-- "Build an invite for the Dec 9 LA Holidata to my data leaders" (snowball-lite-build)
-- "Test and send it" / "send the first follow-up" (snowball-lite-send)
-- "How did my campaigns do?" (snowball-lite-results)
+- "What campaign should I send this month?" (snowball-campaigns-ideas)
+- "Build an invite for the Dec 9 LA Holidata to my data leaders" (snowball-campaigns-build)
+- "Test and send it" / "send the first follow-up" (snowball-campaigns-send)
+- "How did my campaigns do?" (snowball-campaigns-results)
 
 ## Where your data lives
 
-- `~/.config/snowball-lite/`: profile, signature, sender settings
-- `~/.local/share/snowball-lite/`: campaigns, audiences, readouts, verification cache, do-not-email list
+- `~/.config/snowball-campaigns/`: profile, signature, sender settings
+- `~/.local/share/snowball-campaigns/`: campaigns, audiences, readouts, verification cache, do-not-email list
 - `~/.local/share/safe-email-send/`: the sender's queue and history
 - Keychain: Gmail app password, ZeroBounce and GlockApps keys
 
@@ -61,8 +87,10 @@ These hold customer names and emails. Never commit them, paste them into Slack, 
 
 ## Layout
 
-- `src/snowball_lite/`: audience, guardrails, ZeroBounce, copy lint, follow-up rules, deliverability
-  tests, batch building, readout and results pages, CLI
+- `src/snowball_campaigns/`: audience, guardrails, ZeroBounce, copy lint, follow-up rules, deliverability
+  tests, batch building, readout and results pages; `service.py` holds every action, used by both the
+  CLI (`cli.py`) and the app (`app/server.py`, stdlib HTTP server bound to 127.0.0.1 with a session token,
+  plus `app/static/`, plain JS, no build step)
 - `skills/`: the Cortex Code skills (setup, ideas, build, send, results)
 - `vendor/safe-email-send/`: the approval-gated Gmail sender (SMTP + read-only IMAP reply watch)
 - `tests/`: `uv run pytest` (offline; includes a scan that fails if personal or customer data lands in the repo)

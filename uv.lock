@@ -64,7 +64,7 @@ wheels = [
 ]
 
 [[package]]
-name = "snowball-lite"
+name = "snowball-campaigns"
 version = "0.1.0"
 source = { editable = "." }
 

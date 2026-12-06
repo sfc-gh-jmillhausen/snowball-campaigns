@@ -20,13 +20,13 @@ def send_batch(spec, step, people, profile, now):
     for p in people:
         subject, text, body = render(spec, step, p["variant"], p["first"], profile, account=p.get("account"))
         m = {"to": p["email"], "subject": subject, "text": text, "html": body,
-             "source_id": f"lite:{spec['id']}:{step}:{p['person_id']}"}
+             "source_id": f"camp:{spec['id']}:{step}:{p['person_id']}"}
         if step > 1:
             m["in_reply_to"] = p["in_reply_to"]
             m["references"] = p["references"]
         messages.append(m)
     owners = ", ".join(spec["audience"]["owners"])
-    source = (f"snowball-lite {spec['id']} step {step}: Snowhouse MARKETING.CORE.DIM_PERSON_LATEST for {owners}; "
+    source = (f"snowball-campaigns {spec['id']} step {step}: Snowhouse MARKETING.CORE.DIM_PERSON_LATEST for {owners}; "
               f"guardrails: Salesforce opt-outs/deleted, Outreach sequences, do-not-email, replies/bounces, "
               f"{profile['limits']['campaign_gap_days']}-day campaign gap, {profile['limits']['max_followups']} follow-up cap; "
               f"ZeroBounce valid/catch-all; deliverability tests passed")
@@ -42,5 +42,5 @@ def test_batch(spec, step, key, recipients, profile, now, label, extra_line=None
     if len(messages) == 1:
         return {"scope": "individual", "messages": messages}
     return {"scope": "campaign", "messages": messages,
-            "eligibility": _eligibility(f"snowball-lite deliverability test ({label}) for {spec['id']} step {step}",
+            "eligibility": _eligibility(f"snowball-campaigns deliverability test ({label}) for {spec['id']} step {step}",
                                         recipients, now)}

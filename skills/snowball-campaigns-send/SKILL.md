@@ -1,6 +1,6 @@
 ---
-name: snowball-lite-send
-description: "Test and send a snowball-lite campaign: deliverability tests (built-in lint, mail-tester.com score, GlockApps inbox placement) on the exact copy, then a gated batch per step, exact-preview approval in safe-email-send, paced sending, and follow-ups in the same thread. Also handles unsubscribe requests. Use when someone wants to test, send, schedule or follow up on a campaign, or says someone asked to unsubscribe."
+name: snowball-campaigns-send
+description: "Test and send a snowball-campaigns campaign: deliverability tests (built-in lint, mail-tester.com score, GlockApps inbox placement) on the exact copy, then a gated batch per step, exact-preview approval in safe-email-send, paced sending, and follow-ups in the same thread. Also handles unsubscribe requests. Use when someone wants to test, send, schedule or follow up on a campaign, or says someone asked to unsubscribe."
 ---
 
 # Test and send
@@ -11,17 +11,23 @@ description: "Test and send a snowball-lite campaign: deliverability tests (buil
 - Never edit `tests.json`, the verification cache, the do-not-email list or sender state to get past a gate.
   If a gate blocks, fix the cause (copy, audience reload, verification) or stop.
 - Limits are fixed: one campaign per person per 28 days, max 3 follow-ups, 300 emails/day, weekdays 9 to 5.
-- An unsubscribe request is final: `snowball-lite unsubscribe <email>` the same day.
+- An unsubscribe request is final: `snowball-campaigns unsubscribe <email>` the same day.
+
+## Easiest path: the app
+`snowball-campaigns app` (user runs it in their Terminal). The Tests tab runs mail-tester and
+GlockApps on the exact copy; the Send tab builds the batch, shows every recipient and the exact
+emails, and the user clicks Approve themselves. Prefer this for non-technical users. The CLI steps
+below do the same thing from chat.
 
 ## 1. Deliverability tests (per step, per version)
 Every version that will be sent needs: lint pass + mail-tester score >= 8/10. Each step also needs
 one GlockApps test with inbox rate >= 70%. Results are tied to the exact copy; any edit resets them.
 
 For each version (`<key>` from `campaign.json` variants), step 1 first:
-1. `snowball-lite test <id> --step 1 --variant <key> --kind mail-tester` writes a one-message test batch
+1. `snowball-campaigns test <id> --step 1 --variant <key> --kind mail-tester` writes a one-message test batch
    (ZeroBounce-checked). Then `safe-email-send prepare <batch>`, `preview`, show it, approve on the user's OK,
    `safe-email-send send-now --confirm SEND`.
-2. Wait 2 to 5 minutes: `snowball-lite test-result <id> --step 1 --variant <key> --kind mail-tester`.
+2. Wait 2 to 5 minutes: `snowball-campaigns test-result <id> --step 1 --variant <key> --kind mail-tester`.
    Below 8: read the returned title, fix the copy (or SPF/DKIM issues, which need IT), retest.
 3. Once per step, for the biggest version: same with `--kind glockapps` (sends to the seed list, uses
    one GlockApps credit and part of the daily cap). Results take 5 to 15 minutes.
@@ -29,7 +35,7 @@ Follow-ups render the same email for every version when only `default` follow-up
 test covers them all.
 
 ## 2. Send step 1
-1. `snowball-lite batch <id> --step 1` re-checks history (sends since the audience load, replies, the
+1. `snowball-campaigns batch <id> --step 1` re-checks history (sends since the audience load, replies, the
    28-day gap), ZeroBounce freshness and the test gate. It writes a batch of up to the daily cap; the
    rest wait for the next run. Audience older than 3 days must be reloaded (Salesforce opt-outs change).
 2. `safe-email-send prepare <batch>` then `safe-email-send preview <BATCH_ID>`.
@@ -37,24 +43,24 @@ test covers them all.
 3. On explicit approval: `safe-email-send approve <BATCH_ID> --digest <DIGEST> --confirm APPROVE`.
 4. Send: `safe-email-send resume --confirm RESUME` (background worker sends 9 to 5 weekdays) or, if the
    user wants it now and it's a weekday in business hours, `safe-email-send send-now --confirm SEND`.
-5. `snowball-lite status <id>` to confirm. ACCEPTED means Gmail took it, not that it landed in the inbox.
+5. `snowball-campaigns status <id>` to confirm. ACCEPTED means Gmail took it, not that it landed in the inbox.
 
 ## 3. Follow-ups
-`snowball-lite status <id>` shows per follow-up how many are ready now and why others are held
+`snowball-campaigns status <id>` shows per follow-up how many are ready now and why others are held
 (replied, bounced, auto-reply, not enough business days). When ready: test the follow-up copy (section 1
-with `--step 2`), then `snowball-lite batch <id> --step 2` and the same prepare / preview / approve.
+with `--step 2`), then `snowball-campaigns batch <id> --step 2` and the same prepare / preview / approve.
 Never more than 3 follow-ups.
 
 ## 4. Replies and unsubscribes
-- `safe-email-send sync` then `snowball-lite replies <id>`. A reply holds that person in the sender
+- `safe-email-send sync` then `snowball-campaigns replies <id>`. A reply holds that person in the sender
   until the user reads it and decides; follow up by hand.
 - Someone says unsubscribe, stop, remove me, or not interested in these emails:
-  `snowball-lite unsubscribe <email>` (do-not-email list + sender suppression).
-- Auto-replies saying the person left: `snowball-lite unsubscribe <email> --reason "Left company"`.
+  `snowball-campaigns unsubscribe <email>` (do-not-email list + sender suppression).
+- Auto-replies saying the person left: `snowball-campaigns unsubscribe <email> --reason "Left company"`.
 - The email header's unsubscribe button (Gmail/Outlook) sends the user an email with subject
   "unsubscribe" that is not threaded, so the sender can't match it. Ask the user to check their inbox
-  for subject:unsubscribe after each campaign and run `snowball-lite unsubscribe` for each sender.
-- Meetings / registrations from a reply: `snowball-lite outcome <id> <email> meeting|registered|opportunity`.
+  for subject:unsubscribe after each campaign and run `snowball-campaigns unsubscribe` for each sender.
+- Meetings / registrations from a reply: `snowball-campaigns outcome <id> <email> meeting|registered|opportunity`.
 
 ## Stop and tell the user when
 - The sender is paused for an error, or a message is UNKNOWN (follow safe-email-send's docs; never resend).

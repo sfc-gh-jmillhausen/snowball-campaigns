@@ -78,7 +78,7 @@ def new(name, kind, profile):
 def load(campaign_id):
     path = campaign_dir(campaign_id) / "campaign.json"
     if not path.exists():
-        raise KitError(f"No campaign {campaign_id}. List them with `snowball-lite list`.")
+        raise KitError(f"No campaign {campaign_id}. List them with `snowball-campaigns list`.")
     return json.loads(path.read_text())
 
 

@@ -64,7 +64,7 @@ def readout(spec, profile, included, excluded, warnings, tests, lint):
     reasons = Counter(x["reason"] for x in excluded)
     out.append("<h2>Who was left out and why</h2><table><tr><th>Reason</th><th>People</th></tr>" +
                "".join(f"<tr><td>{e(r)}</td><td>{n}</td></tr>" for r, n in reasons.most_common()) + "</table>")
-    out.append(f'<p class="muted">Generated {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by snowball-lite.</p>')
+    out.append(f'<p class="muted">Generated {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC by snowball-campaigns.</p>')
     return _page(spec["name"], "".join(out))
 
 
@@ -102,7 +102,7 @@ def results(campaigns, profile, opps=None):
                "registered": outcomes.get("registered", 0)}
         rows.append(row)
         total.update({k: v for k, v in row.items() if isinstance(v, int)})
-    rate = f"{round(100 * total['replied'] / total['people'])}%" if total["people"] else "0%"
+    rate = f"{int(100 * total['replied'] / total['people'] + 0.5)}%" if total["people"] else "0%"
     out = [f"<h1>Campaign results</h1><p class=\"muted\">{e(profile.get('name') or '')}</p>",
            _cards([("people emailed", total["people"]), ("reply rate", rate), ("replies", total["replied"]),
                    ("meetings", total["meetings"]), ("registrations", total["registered"]),

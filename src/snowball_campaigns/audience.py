@@ -4,10 +4,10 @@ The query returns everyone in the chosen books with their Salesforce flags, and 
 guardrails decide who is in or out, so every exclusion has a visible reason.
 
 Two ways to run it:
-- Cortex Code SQL tool (works for everyone): `snowball-lite audience-sql ID --pad`, run the
-  printed SQL with the SQL tool, then `snowball-lite audience-load ID <result file>`.
+- Cortex Code SQL tool (works for everyone): `snowball-campaigns audience-sql ID --pad`, run the
+  printed SQL with the SQL tool, then `snowball-campaigns audience-load ID <result file>`.
   The pad column makes the tool save the full result to a file instead of the chat.
-- snow CLI: `snowball-lite audience ID --snow` if your `snow` connection signs in non-interactively.
+- snow CLI: `snowball-campaigns audience ID --snow` if your `snow` connection signs in non-interactively.
 """
 import json
 import re
