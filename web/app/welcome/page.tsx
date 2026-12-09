@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { finishTestOnboarding } from '@/lib/onboarding-test';
 
 type Owner = { name: string; email: string | null; accounts: number; people: number; how: 'yours' | 'assigned' | 'added' };
+type AccountPreview = { id: string; name: string; contacts: number };
 type MeData = {
   me: { login: string; email: string; name: string };
   profile: { first_name: string; intro: string; book: string[]; onboarded_at: string | null; test_onboarding?: boolean } | null;
@@ -19,10 +20,15 @@ type MeData = {
 };
 
 const HOW = [
-  { title: 'Choose who gets the email',
-    body: 'Start with your accounts, then choose the people you want to reach. The audience check leaves out opt-outs, people in an active Outreach sequence, recent replies, and anyone you emailed in the last 28 days. You can see why each person was left out.' },
+  { title: 'Create a campaign',
+    body: 'Start with an idea, not a finished email. In the app, you can name your campaign and choose who it is for. Or ask Cortex Code to help shape the idea, draft the email, and pick the audience.',
+    examples: [
+      'Invite data leaders to an upcoming Snowflake event',
+      'Share a product update with technical teams',
+      'Follow up with accounts after a webinar',
+    ] },
   { title: 'Review every email before sending',
-    body: 'Every recipient’s email address is checked before sending, and every message gets a copy check. You see who will receive it and the exact email they’ll get. Nothing sends until you approve the batch; changes require another review.' },
+    body: 'Every recipient’s email address is checked before sending, and every message gets a copy check. You see who will receive it and the exact email they’ll get. Nothing sends until you approve the batch.' },
   { title: 'Send from your Gmail and watch replies',
     body: 'Approved emails send from your own snowflake.com Gmail, paced on weekdays from 9 to 5. A reply stops that person’s follow-ups. Your campaign board shows replies, meetings, and opportunities.' },
 ];
@@ -49,7 +55,7 @@ export default function Welcome() {
     mutationFn: async (finish: boolean) => data?.profile?.test_onboarding ? null : api('/api/me', { method: 'PUT', body: { book: (book ?? []).map((b) => b.name), first_name: first, intro, onboarded: finish } }),
   });
 
-  const steps = ['Confirm your accounts', 'Choose recipients', 'Review & approve', 'Send & follow up', 'Connect your sender'];
+  const steps = ['Confirm your accounts', 'Create a campaign', 'Review & approve', 'Send & follow up', 'Connect your sender'];
   const next = async () => {
     if (step === 0) await save.mutateAsync(false);
     setStep((s) => Math.min(s + 1, steps.length - 1));
@@ -101,23 +107,57 @@ function You({ data, book, setBook, first, setFirst, intro, setIntro }: {
         {accounts > 0 && <>That&apos;s <b>{accounts}</b> accounts and <b>{people.toLocaleString()}</b> contacts.</>}
       </p>
       {book.length > 0 && (
-        <table className="books">
+        <div className="book-table-wrap"><table className="books">
           <tbody>
             <tr><th>Book</th><th>How</th><th>Contacts</th><th></th></tr>
             {book.map((b) => (
-              <tr key={b.name}>
-                <td>{b.name}&apos;s accounts</td>
-                <td>{b.how === 'yours' ? 'You own these' : b.how === 'assigned' ? 'You\'re the lead SE' : 'Added by you'}</td>
-                <td>{b.people ? b.people.toLocaleString() : ''}</td>
-                <td style={{ textAlign: 'right' }}>
-                  <button className="danger small" onClick={() => setBook(book.filter((x) => x.name !== b.name))} disabled={book.length === 1}>Remove</button>
-                </td>
-              </tr>
+              <BookRow key={b.name} book={b} onRemove={() => setBook(book.filter((x) => x.name !== b.name))} canRemove={book.length > 1} />
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
       {!role && <div className="panel"><AddBook onAdd={(o) => !book.some((b) => b.name === o.name) && setBook([...book, o])} /></div>}
+    </>
+  );
+}
+
+function BookRow({ book, onRemove, canRemove }: { book: Owner; onRemove: () => void; canRemove: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const { data, error, isPending } = useQuery({
+    queryKey: ['account-preview', book.name],
+    queryFn: () => api<{ accounts: AccountPreview[]; has_more: boolean }>(`/api/me/accounts?owner=${encodeURIComponent(book.name)}`),
+    enabled: expanded,
+  });
+  return (
+    <>
+      <tr>
+        <td>{book.name}&apos;s accounts</td>
+        <td>{book.how === 'yours' ? 'You own these' : book.how === 'assigned' ? 'You\'re the lead SE' : 'Added by you'}</td>
+        <td>{book.people ? book.people.toLocaleString() : ''}</td>
+        <td className="book-actions">
+          {book.how !== 'added' && (
+            <button aria-expanded={expanded} aria-label={`${expanded ? 'Hide' : 'Preview'} accounts in ${book.name}'s book`}
+              onClick={() => setExpanded((value) => !value)}>{expanded ? 'Hide accounts' : 'Preview accounts'}</button>
+          )}
+          <button className="danger small" onClick={onRemove} disabled={!canRemove}>Remove</button>
+        </td>
+      </tr>
+      {expanded && (
+        <tr className="book-detail"><td colSpan={4}>
+          {isPending && <p className="muted" role="status">Loading accounts...</p>}
+          {error && <p role="alert">Could not load accounts. Try closing and reopening the preview.</p>}
+          {data && (
+            <>
+              {data.accounts.length ? (
+                <ul className="book-accounts">{data.accounts.map((account) => (
+                  <li key={account.id}><span>{account.name}</span><span>{account.contacts.toLocaleString()} contacts</span></li>
+                ))}</ul>
+              ) : <p className="muted">No revenue accounts found in this book.</p>}
+              {data.has_more && <p className="muted">Showing the first 100 accounts.</p>}
+            </>
+          )}
+        </td></tr>
+      )}
     </>
   );
 }
@@ -153,6 +193,12 @@ function How({ i }: { i: number }) {
     <div className="panel" style={{ maxWidth: 720 }}>
       <h3>{h.title}</h3>
       <p className="muted" style={{ margin: 0 }}>{h.body}</p>
+      {'examples' in h && h.examples && (
+        <div className="onboard-examples">
+          <b>For example</b>
+          <ul>{h.examples.map((example) => <li key={example}>{example}</li>)}</ul>
+        </div>
+      )}
     </div>
   );
 }

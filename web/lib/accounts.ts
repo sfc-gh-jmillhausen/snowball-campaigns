@@ -2,6 +2,7 @@
 import { q } from '@/lib/db';
 
 export type Owner = { name: string; email: string | null; accounts: number; people: number; how: 'yours' | 'assigned' | 'added' };
+export type AccountPreview = { id: string; name: string; contacts: number };
 
 const TEAM = 'SALES.SALES_ENGINEERING.SS_PROD_CUSTOMER_ACCOUNT_TEAM';
 // Account owners and lead SEs: the same source other SE apps in Snowhouse use (revenue accounts only).
@@ -50,6 +51,30 @@ async function withPeople(owners: Owner[]): Promise<Owner[]> {
   const counts = await bookSummary(owners.map((o) => o.name));
   const by = new Map(counts.map((c) => [c.name, c]));
   return owners.map((o) => ({ ...o, people: by.get(o.name)?.people ?? 0 }));
+}
+
+/** Only accounts the signed-in AE owns or where the signed-in SE is lead, with contact counts. */
+export async function previewAccounts(email: string, owner: string): Promise<AccountPreview[]> {
+  const rows = await q<{ ID: string; NAME: string; CONTACTS: number }>(
+    `WITH me AS (SELECT MAX(EMPLOYEE_NAME) AS NAME FROM ${EMPLOYEES} WHERE LOWER(PRIMARY_WORK_EMAIL) = ?),
+     book AS (
+       SELECT SALESFORCE_ACCOUNT_ID AS ID, MAX(SALESFORCE_ACCOUNT_NAME) AS NAME
+         FROM ${ACCOUNTS} CROSS JOIN me
+        WHERE IS_REVENUE_ACCOUNT AND SALESFORCE_OWNER_NAME = ?
+          AND (LOWER(REP_EMAIL) = ? OR (me.NAME IS NOT NULL AND LEAD_SALES_ENGINEER_NAME = me.NAME))
+        GROUP BY 1
+     ), contacts AS (
+       SELECT ACCOUNT_ID, COUNT(*) AS CONTACTS
+         FROM ${PEOPLE}
+        WHERE ACCOUNT_OWNER = ? AND EMAIL IS NOT NULL
+        GROUP BY 1
+     )
+     SELECT book.ID, book.NAME, COALESCE(contacts.CONTACTS, 0) AS CONTACTS
+       FROM book LEFT JOIN contacts ON contacts.ACCOUNT_ID = book.ID
+      ORDER BY book.NAME, book.ID LIMIT 101`,
+    [email, owner, email, owner],
+  );
+  return rows.map((row) => ({ id: String(row.ID), name: String(row.NAME ?? ''), contacts: Number(row.CONTACTS) }));
 }
 
 /** Account owners by name, for "add another AE's book". */
