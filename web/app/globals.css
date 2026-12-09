@@ -1,0 +1,180 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* dark: utilities follow the .dark class set by components/theme-provider.tsx */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * THEMING
+ * -------
+ * Every color is a CSS variable: light values in :root, dark overrides in .dark.
+ * These are a neutral starting point, not a house style. Replace them with the
+ * app's own palette (both blocks); components, focus rings and charts follow.
+ * Use tokens (bg-card, text-muted-foreground, border, bg-chart-2...) rather than
+ * hard-coded colors so dark mode keeps working.
+ */
+
+@layer base {
+  :root {
+    /* The original Snowball look: warm grey panels, white cards, Snowflake blue. */
+    --brand: #29b5e8;
+
+    --background: #f4f7f9;
+    --foreground: #1c2228;
+    --card: #ffffff;
+    --card-foreground: #1b1b18;
+    --popover: #ffffff;
+    --popover-foreground: #1b1b18;
+
+    --primary: #11567f;
+    --primary-foreground: #ffffff;
+    --secondary: #eaf0f4;
+    --secondary-foreground: #1b1b18;
+    --muted: #f9fbfc;
+    --muted-foreground: #6b7680;
+    --accent: #eaf0f4;
+    --accent-foreground: #1b1b18;
+    --destructive: #b91c1c;
+    --destructive-foreground: #ffffff;
+    --border: #d8dee3;
+    --input: #d8dee3;
+    --ring: #29b5e8;
+    --radius: 10px;
+
+    --success: #047857;
+    --warning: #92400e;
+    --ink-soft: #11567f;
+    --rule: #e6e4df;
+
+    --chart-1: #29b5e8;
+    --chart-2: #0b78a8;
+    --chart-3: #11567f;
+    --chart-4: #047857;
+    --chart-5: #92400e;
+    --chart-grid: #ededea;
+    --chart-axis: #6f6e69;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-brand: var(--brand);
+  /* System font stacks by default; each app picks its own fonts (README, Designing the app). */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --color-ink-soft: var(--ink-soft);
+  --color-rule: var(--rule);
+  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  .dark {
+    --brand: #29b5e8;
+    --background: #161615;
+    --foreground: #ecebe7;
+    --card: #1f1f1d;
+    --card-foreground: #ecebe7;
+    --popover: #232321;
+    --popover-foreground: #ecebe7;
+    --primary: #29b5e8;
+    --primary-foreground: #0b1a22;
+    --secondary: #2a2a27;
+    --secondary-foreground: #ecebe7;
+    --muted: #1b1b19;
+    --muted-foreground: #a3a29d;
+    --accent: #2a2a27;
+    --accent-foreground: #ecebe7;
+    --destructive: #f87171;
+    --destructive-foreground: #161615;
+    --border: #33332f;
+    --input: #3b3b37;
+    --ring: #29b5e8;
+    --success: #34d399;
+    --warning: #fbbf24;
+    --ink-soft: #7cc9ec;
+    --rule: #33332f;
+    --chart-1: #29b5e8;
+    --chart-2: #7cc9ec;
+    --chart-3: #a3a29d;
+    --chart-4: #34d399;
+    --chart-5: #fbbf24;
+    --chart-grid: #2a2a27;
+    --chart-axis: #a3a29d;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+    -webkit-font-smoothing: antialiased;
+  }
+  button:not(:disabled), [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* Motion: sections rise in once; bars grow from their baseline. Off under reduced motion. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@utility animate-rise {
+  animation: rise 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@utility animate-grow-x {
+  animation: grow-x 800ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  transform-origin: left;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise,
+  .animate-grow-x {
+    animation: none;
+  }
+}
+
+/* State pill, as in the original app. */
+.postmark {
+  display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap;
+  border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 500;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.tabular { font-variant-numeric: tabular-nums; }

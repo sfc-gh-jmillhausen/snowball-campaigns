@@ -1,0 +1,1183 @@
+{
+ "profile": {
+  "email": "alex.seller@snowflake.com",
+  "first_name": "Avery",
+  "name": "Avery Seller",
+  "footer_address": "Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025"
+ },
+ "cases": [
+  {
+   "spec": {
+    "id": "2026-12-holidata-la",
+    "name": "Holidata LA",
+    "type": "event",
+    "links": [
+     {
+      "label": "Register here",
+      "url": "https://events.snowflake.com/holidata?city=la&x=1"
+     }
+    ],
+    "event": {
+     "name": "Holidata",
+     "date": "2026-12-09",
+     "url": "https://events.snowflake.com/holidata"
+    },
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "leader_technical": {
+      "subject": "Holidata in LA on Dec 9 for {account}",
+      "paragraphs": [
+       "Hi there!",
+       "We're hosting [Holidata](https://events.snowflake.com/holidata) in LA.",
+       "Would {account}'s data team want two seats? It's <short> & sweet \"really\"."
+      ]
+     },
+     "default": {
+      "subject": "FREE seats! ACT NOW",
+      "paragraphs": [
+       "We noticed your usage is up — renewal soon.",
+       "Café ünïcode test, 100% sure, click here",
+       "WOW AMAZING STUFF HERE"
+      ]
+     }
+    },
+    "followups": [
+     {
+      "after_business_days": 3,
+      "variants": {
+       "default": {
+        "paragraphs": [
+         "Quick nudge on Holidata.",
+         "Still keen?"
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "step": 1,
+   "key": "leader_technical",
+   "first": "Alex",
+   "account": "Example Co",
+   "subject": "Holidata in LA on Dec 9 for Example Co",
+   "text": "Hi Alex!\n\nWe're hosting Holidata (https://events.snowflake.com/holidata) in LA.\n\nWould Example Co's data team want two seats? It's <short> & sweet \"really\".\n\nRegister here: https://events.snowflake.com/holidata?city=la&x=1\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
+   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>We&#x27;re hosting <a href=\"https://events.snowflake.com/holidata\">Holidata</a> in LA.</p><p>Would Example Co&#x27;s data team want two seats? It&#x27;s &lt;short&gt; &amp; sweet &quot;really&quot;.</p><p><a href=\"https://events.snowflake.com/holidata?city=la&amp;x=1\">Register here</a></p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "lint": [],
+   "hash": "b716fd3c1a332f96"
+  },
+  {
+   "spec": {
+    "id": "2026-12-holidata-la",
+    "name": "Holidata LA",
+    "type": "event",
+    "links": [
+     {
+      "label": "Register here",
+      "url": "https://events.snowflake.com/holidata?city=la&x=1"
+     }
+    ],
+    "event": {
+     "name": "Holidata",
+     "date": "2026-12-09",
+     "url": "https://events.snowflake.com/holidata"
+    },
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "leader_technical": {
+      "subject": "Holidata in LA on Dec 9 for {account}",
+      "paragraphs": [
+       "Hi there!",
+       "We're hosting [Holidata](https://events.snowflake.com/holidata) in LA.",
+       "Would {account}'s data team want two seats? It's <short> & sweet \"really\"."
+      ]
+     },
+     "default": {
+      "subject": "FREE seats! ACT NOW",
+      "paragraphs": [
+       "We noticed your usage is up — renewal soon.",
+       "Café ünïcode test, 100% sure, click here",
+       "WOW AMAZING STUFF HERE"
+      ]
+     }
+    },
+    "followups": [
+     {
+      "after_business_days": 3,
+      "variants": {
+       "default": {
+        "paragraphs": [
+         "Quick nudge on Holidata.",
+         "Still keen?"
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "step": 1,
+   "key": "leader_technical",
+   "first": "Sam",
+   "account": null,
+   "subject": "Holidata in LA on Dec 9 for your team",
+   "text": "Hi Sam!\n\nWe're hosting Holidata (https://events.snowflake.com/holidata) in LA.\n\nWould your team's data team want two seats? It's <short> & sweet \"really\".\n\nRegister here: https://events.snowflake.com/holidata?city=la&x=1\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
+   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>We&#x27;re hosting <a href=\"https://events.snowflake.com/holidata\">Holidata</a> in LA.</p><p>Would your team&#x27;s data team want two seats? It&#x27;s &lt;short&gt; &amp; sweet &quot;really&quot;.</p><p><a href=\"https://events.snowflake.com/holidata?city=la&amp;x=1\">Register here</a></p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "lint": [],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-holidata-la",
+    "name": "Holidata LA",
+    "type": "event",
+    "links": [
+     {
+      "label": "Register here",
+      "url": "https://events.snowflake.com/holidata?city=la&x=1"
+     }
+    ],
+    "event": {
+     "name": "Holidata",
+     "date": "2026-12-09",
+     "url": "https://events.snowflake.com/holidata"
+    },
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "leader_technical": {
+      "subject": "Holidata in LA on Dec 9 for {account}",
+      "paragraphs": [
+       "Hi there!",
+       "We're hosting [Holidata](https://events.snowflake.com/holidata) in LA.",
+       "Would {account}'s data team want two seats? It's <short> & sweet \"really\"."
+      ]
+     },
+     "default": {
+      "subject": "FREE seats! ACT NOW",
+      "paragraphs": [
+       "We noticed your usage is up — renewal soon.",
+       "Café ünïcode test, 100% sure, click here",
+       "WOW AMAZING STUFF HERE"
+      ]
+     }
+    },
+    "followups": [
+     {
+      "after_business_days": 3,
+      "variants": {
+       "default": {
+        "paragraphs": [
+         "Quick nudge on Holidata.",
+         "Still keen?"
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "step": 1,
+   "key": "leader_technical",
+   "first": "Lee",
+   "account": "Klickly",
+   "subject": "Holidata in LA on Dec 9 for Klickly",
+   "text": "Hi Lee!\n\nWe're hosting Holidata (https://events.snowflake.com/holidata) in LA.\n\nWould Klickly's data team want two seats? It's <short> & sweet \"really\".\n\nRegister here: https://events.snowflake.com/holidata?city=la&x=1\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
+   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>We&#x27;re hosting <a href=\"https://events.snowflake.com/holidata\">Holidata</a> in LA.</p><p>Would Klickly&#x27;s data team want two seats? It&#x27;s &lt;short&gt; &amp; sweet &quot;really&quot;.</p><p><a href=\"https://events.snowflake.com/holidata?city=la&amp;x=1\">Register here</a></p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "lint": [],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-holidata-la",
+    "name": "Holidata LA",
+    "type": "event",
+    "links": [
+     {
+      "label": "Register here",
+      "url": "https://events.snowflake.com/holidata?city=la&x=1"
+     }
+    ],
+    "event": {
+     "name": "Holidata",
+     "date": "2026-12-09",
+     "url": "https://events.snowflake.com/holidata"
+    },
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "leader_technical": {
+      "subject": "Holidata in LA on Dec 9 for {account}",
+      "paragraphs": [
+       "Hi there!",
+       "We're hosting [Holidata](https://events.snowflake.com/holidata) in LA.",
+       "Would {account}'s data team want two seats? It's <short> & sweet \"really\"."
+      ]
+     },
+     "default": {
+      "subject": "FREE seats! ACT NOW",
+      "paragraphs": [
+       "We noticed your usage is up — renewal soon.",
+       "Café ünïcode test, 100% sure, click here",
+       "WOW AMAZING STUFF HERE"
+      ]
+     }
+    },
+    "followups": [
+     {
+      "after_business_days": 3,
+      "variants": {
+       "default": {
+        "paragraphs": [
+         "Quick nudge on Holidata.",
+         "Still keen?"
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "step": 1,
+   "key": "default",
+   "first": "Alex",
+   "account": "Example Co",
+   "subject": "FREE seats! ACT NOW",
+   "text": "Hi Alex!\n\nWe noticed your usage is up — renewal soon.\n\nCafé ünïcode test, 100% sure, click here\n\nWOW AMAZING STUFF HERE\n\nRegister here: https://events.snowflake.com/holidata?city=la&x=1\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
+   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>We noticed your usage is up — renewal soon.</p><p>Café ünïcode test, 100% sure, click here</p><p>WOW AMAZING STUFF HERE</p><p><a href=\"https://events.snowflake.com/holidata?city=la&amp;x=1\">Register here</a></p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "lint": [
+    [
+     "error",
+     "subject: spam-trigger word ('FREE')"
+    ],
+    [
+     "error",
+     "body: em/en dash ('—')"
+    ],
+    [
+     "error",
+     "body: internal term ('renewal')"
+    ],
+    [
+     "error",
+     "body: implies watching their usage ('We noticed your')"
+    ],
+    [
+     "error",
+     "body: usage reference ('your usage')"
+    ],
+    [
+     "warn",
+     "body: spam-trigger word ('click here')"
+    ],
+    [
+     "error",
+     "subject: no exclamation marks or ALL CAPS"
+    ],
+    [
+     "warn",
+     "ALL CAPS words: AMAZING, HERE, STUFF, WOW"
+    ]
+   ],
+   "hash": "186d092f98d605a0"
+  },
+  {
+   "spec": {
+    "id": "2026-12-holidata-la",
+    "name": "Holidata LA",
+    "type": "event",
+    "links": [
+     {
+      "label": "Register here",
+      "url": "https://events.snowflake.com/holidata?city=la&x=1"
+     }
+    ],
+    "event": {
+     "name": "Holidata",
+     "date": "2026-12-09",
+     "url": "https://events.snowflake.com/holidata"
+    },
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "leader_technical": {
+      "subject": "Holidata in LA on Dec 9 for {account}",
+      "paragraphs": [
+       "Hi there!",
+       "We're hosting [Holidata](https://events.snowflake.com/holidata) in LA.",
+       "Would {account}'s data team want two seats? It's <short> & sweet \"really\"."
+      ]
+     },
+     "default": {
+      "subject": "FREE seats! ACT NOW",
+      "paragraphs": [
+       "We noticed your usage is up — renewal soon.",
+       "Café ünïcode test, 100% sure, click here",
+       "WOW AMAZING STUFF HERE"
+      ]
+     }
+    },
+    "followups": [
+     {
+      "after_business_days": 3,
+      "variants": {
+       "default": {
+        "paragraphs": [
+         "Quick nudge on Holidata.",
+         "Still keen?"
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "step": 1,
+   "key": "default",
+   "first": "Sam",
+   "account": null,
+   "subject": "FREE seats! ACT NOW",
+   "text": "Hi Sam!\n\nWe noticed your usage is up — renewal soon.\n\nCafé ünïcode test, 100% sure, click here\n\nWOW AMAZING STUFF HERE\n\nRegister here: https://events.snowflake.com/holidata?city=la&x=1\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
+   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>We noticed your usage is up — renewal soon.</p><p>Café ünïcode test, 100% sure, click here</p><p>WOW AMAZING STUFF HERE</p><p><a href=\"https://events.snowflake.com/holidata?city=la&amp;x=1\">Register here</a></p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "lint": [
+    [
+     "error",
+     "subject: spam-trigger word ('FREE')"
+    ],
+    [
+     "error",
+     "body: em/en dash ('—')"
+    ],
+    [
+     "error",
+     "body: internal term ('renewal')"
+    ],
+    [
+     "error",
+     "body: implies watching their usage ('We noticed your')"
+    ],
+    [
+     "error",
+     "body: usage reference ('your usage')"
+    ],
+    [
+     "warn",
+     "body: spam-trigger word ('click here')"
+    ],
+    [
+     "error",
+     "subject: no exclamation marks or ALL CAPS"
+    ],
+    [
+     "warn",
+     "ALL CAPS words: AMAZING, HERE, STUFF, WOW"
+    ]
+   ],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-holidata-la",
+    "name": "Holidata LA",
+    "type": "event",
+    "links": [
+     {
+      "label": "Register here",
+      "url": "https://events.snowflake.com/holidata?city=la&x=1"
+     }
+    ],
+    "event": {
+     "name": "Holidata",
+     "date": "2026-12-09",
+     "url": "https://events.snowflake.com/holidata"
+    },
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "leader_technical": {
+      "subject": "Holidata in LA on Dec 9 for {account}",
+      "paragraphs": [
+       "Hi there!",
+       "We're hosting [Holidata](https://events.snowflake.com/holidata) in LA.",
+       "Would {account}'s data team want two seats? It's <short> & sweet \"really\"."
+      ]
+     },
+     "default": {
+      "subject": "FREE seats! ACT NOW",
+      "paragraphs": [
+       "We noticed your usage is up — renewal soon.",
+       "Café ünïcode test, 100% sure, click here",
+       "WOW AMAZING STUFF HERE"
+      ]
+     }
+    },
+    "followups": [
+     {
+      "after_business_days": 3,
+      "variants": {
+       "default": {
+        "paragraphs": [
+         "Quick nudge on Holidata.",
+         "Still keen?"
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "step": 1,
+   "key": "default",
+   "first": "Lee",
+   "account": "Klickly",
+   "subject": "FREE seats! ACT NOW",
+   "text": "Hi Lee!\n\nWe noticed your usage is up — renewal soon.\n\nCafé ünïcode test, 100% sure, click here\n\nWOW AMAZING STUFF HERE\n\nRegister here: https://events.snowflake.com/holidata?city=la&x=1\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
+   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>We noticed your usage is up — renewal soon.</p><p>Café ünïcode test, 100% sure, click here</p><p>WOW AMAZING STUFF HERE</p><p><a href=\"https://events.snowflake.com/holidata?city=la&amp;x=1\">Register here</a></p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "lint": [
+    [
+     "error",
+     "subject: spam-trigger word ('FREE')"
+    ],
+    [
+     "error",
+     "body: em/en dash ('—')"
+    ],
+    [
+     "error",
+     "body: internal term ('renewal')"
+    ],
+    [
+     "error",
+     "body: implies watching their usage ('We noticed your')"
+    ],
+    [
+     "error",
+     "body: usage reference ('your usage')"
+    ],
+    [
+     "warn",
+     "body: spam-trigger word ('click here')"
+    ],
+    [
+     "error",
+     "subject: no exclamation marks or ALL CAPS"
+    ],
+    [
+     "warn",
+     "ALL CAPS words: AMAZING, HERE, STUFF, WOW"
+    ]
+   ],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-holidata-la",
+    "name": "Holidata LA",
+    "type": "event",
+    "links": [
+     {
+      "label": "Register here",
+      "url": "https://events.snowflake.com/holidata?city=la&x=1"
+     }
+    ],
+    "event": {
+     "name": "Holidata",
+     "date": "2026-12-09",
+     "url": "https://events.snowflake.com/holidata"
+    },
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "leader_technical": {
+      "subject": "Holidata in LA on Dec 9 for {account}",
+      "paragraphs": [
+       "Hi there!",
+       "We're hosting [Holidata](https://events.snowflake.com/holidata) in LA.",
+       "Would {account}'s data team want two seats? It's <short> & sweet \"really\"."
+      ]
+     },
+     "default": {
+      "subject": "FREE seats! ACT NOW",
+      "paragraphs": [
+       "We noticed your usage is up — renewal soon.",
+       "Café ünïcode test, 100% sure, click here",
+       "WOW AMAZING STUFF HERE"
+      ]
+     }
+    },
+    "followups": [
+     {
+      "after_business_days": 3,
+      "variants": {
+       "default": {
+        "paragraphs": [
+         "Quick nudge on Holidata.",
+         "Still keen?"
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "step": 2,
+   "key": "leader_technical",
+   "first": "Alex",
+   "account": "Example Co",
+   "subject": "Re: Holidata in LA on Dec 9 for Example Co",
+   "text": "Hi Alex!\n\nQuick nudge on Holidata.\n\nStill keen?\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
+   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>Quick nudge on Holidata.</p><p>Still keen?</p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "lint": [],
+   "hash": "00b11b976a83351e"
+  },
+  {
+   "spec": {
+    "id": "2026-12-holidata-la",
+    "name": "Holidata LA",
+    "type": "event",
+    "links": [
+     {
+      "label": "Register here",
+      "url": "https://events.snowflake.com/holidata?city=la&x=1"
+     }
+    ],
+    "event": {
+     "name": "Holidata",
+     "date": "2026-12-09",
+     "url": "https://events.snowflake.com/holidata"
+    },
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "leader_technical": {
+      "subject": "Holidata in LA on Dec 9 for {account}",
+      "paragraphs": [
+       "Hi there!",
+       "We're hosting [Holidata](https://events.snowflake.com/holidata) in LA.",
+       "Would {account}'s data team want two seats? It's <short> & sweet \"really\"."
+      ]
+     },
+     "default": {
+      "subject": "FREE seats! ACT NOW",
+      "paragraphs": [
+       "We noticed your usage is up — renewal soon.",
+       "Café ünïcode test, 100% sure, click here",
+       "WOW AMAZING STUFF HERE"
+      ]
+     }
+    },
+    "followups": [
+     {
+      "after_business_days": 3,
+      "variants": {
+       "default": {
+        "paragraphs": [
+         "Quick nudge on Holidata.",
+         "Still keen?"
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "step": 2,
+   "key": "leader_technical",
+   "first": "Sam",
+   "account": null,
+   "subject": "Re: Holidata in LA on Dec 9 for your team",
+   "text": "Hi Sam!\n\nQuick nudge on Holidata.\n\nStill keen?\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
+   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>Quick nudge on Holidata.</p><p>Still keen?</p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "lint": [],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-holidata-la",
+    "name": "Holidata LA",
+    "type": "event",
+    "links": [
+     {
+      "label": "Register here",
+      "url": "https://events.snowflake.com/holidata?city=la&x=1"
+     }
+    ],
+    "event": {
+     "name": "Holidata",
+     "date": "2026-12-09",
+     "url": "https://events.snowflake.com/holidata"
+    },
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "leader_technical": {
+      "subject": "Holidata in LA on Dec 9 for {account}",
+      "paragraphs": [
+       "Hi there!",
+       "We're hosting [Holidata](https://events.snowflake.com/holidata) in LA.",
+       "Would {account}'s data team want two seats? It's <short> & sweet \"really\"."
+      ]
+     },
+     "default": {
+      "subject": "FREE seats! ACT NOW",
+      "paragraphs": [
+       "We noticed your usage is up — renewal soon.",
+       "Café ünïcode test, 100% sure, click here",
+       "WOW AMAZING STUFF HERE"
+      ]
+     }
+    },
+    "followups": [
+     {
+      "after_business_days": 3,
+      "variants": {
+       "default": {
+        "paragraphs": [
+         "Quick nudge on Holidata.",
+         "Still keen?"
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "step": 2,
+   "key": "leader_technical",
+   "first": "Lee",
+   "account": "Klickly",
+   "subject": "Re: Holidata in LA on Dec 9 for Klickly",
+   "text": "Hi Lee!\n\nQuick nudge on Holidata.\n\nStill keen?\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
+   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>Quick nudge on Holidata.</p><p>Still keen?</p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "lint": [],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-holidata-la",
+    "name": "Holidata LA",
+    "type": "event",
+    "links": [
+     {
+      "label": "Register here",
+      "url": "https://events.snowflake.com/holidata?city=la&x=1"
+     }
+    ],
+    "event": {
+     "name": "Holidata",
+     "date": "2026-12-09",
+     "url": "https://events.snowflake.com/holidata"
+    },
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "leader_technical": {
+      "subject": "Holidata in LA on Dec 9 for {account}",
+      "paragraphs": [
+       "Hi there!",
+       "We're hosting [Holidata](https://events.snowflake.com/holidata) in LA.",
+       "Would {account}'s data team want two seats? It's <short> & sweet \"really\"."
+      ]
+     },
+     "default": {
+      "subject": "FREE seats! ACT NOW",
+      "paragraphs": [
+       "We noticed your usage is up — renewal soon.",
+       "Café ünïcode test, 100% sure, click here",
+       "WOW AMAZING STUFF HERE"
+      ]
+     }
+    },
+    "followups": [
+     {
+      "after_business_days": 3,
+      "variants": {
+       "default": {
+        "paragraphs": [
+         "Quick nudge on Holidata.",
+         "Still keen?"
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "step": 2,
+   "key": "default",
+   "first": "Alex",
+   "account": "Example Co",
+   "subject": "Re: FREE seats! ACT NOW",
+   "text": "Hi Alex!\n\nQuick nudge on Holidata.\n\nStill keen?\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
+   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>Quick nudge on Holidata.</p><p>Still keen?</p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "lint": [
+    [
+     "error",
+     "subject: spam-trigger word ('FREE')"
+    ],
+    [
+     "error",
+     "subject: no exclamation marks or ALL CAPS"
+    ]
+   ],
+   "hash": "d9c85de62e9b2c5b"
+  },
+  {
+   "spec": {
+    "id": "2026-12-holidata-la",
+    "name": "Holidata LA",
+    "type": "event",
+    "links": [
+     {
+      "label": "Register here",
+      "url": "https://events.snowflake.com/holidata?city=la&x=1"
+     }
+    ],
+    "event": {
+     "name": "Holidata",
+     "date": "2026-12-09",
+     "url": "https://events.snowflake.com/holidata"
+    },
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "leader_technical": {
+      "subject": "Holidata in LA on Dec 9 for {account}",
+      "paragraphs": [
+       "Hi there!",
+       "We're hosting [Holidata](https://events.snowflake.com/holidata) in LA.",
+       "Would {account}'s data team want two seats? It's <short> & sweet \"really\"."
+      ]
+     },
+     "default": {
+      "subject": "FREE seats! ACT NOW",
+      "paragraphs": [
+       "We noticed your usage is up — renewal soon.",
+       "Café ünïcode test, 100% sure, click here",
+       "WOW AMAZING STUFF HERE"
+      ]
+     }
+    },
+    "followups": [
+     {
+      "after_business_days": 3,
+      "variants": {
+       "default": {
+        "paragraphs": [
+         "Quick nudge on Holidata.",
+         "Still keen?"
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "step": 2,
+   "key": "default",
+   "first": "Sam",
+   "account": null,
+   "subject": "Re: FREE seats! ACT NOW",
+   "text": "Hi Sam!\n\nQuick nudge on Holidata.\n\nStill keen?\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
+   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>Quick nudge on Holidata.</p><p>Still keen?</p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "lint": [
+    [
+     "error",
+     "subject: spam-trigger word ('FREE')"
+    ],
+    [
+     "error",
+     "subject: no exclamation marks or ALL CAPS"
+    ]
+   ],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-holidata-la",
+    "name": "Holidata LA",
+    "type": "event",
+    "links": [
+     {
+      "label": "Register here",
+      "url": "https://events.snowflake.com/holidata?city=la&x=1"
+     }
+    ],
+    "event": {
+     "name": "Holidata",
+     "date": "2026-12-09",
+     "url": "https://events.snowflake.com/holidata"
+    },
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "leader_technical": {
+      "subject": "Holidata in LA on Dec 9 for {account}",
+      "paragraphs": [
+       "Hi there!",
+       "We're hosting [Holidata](https://events.snowflake.com/holidata) in LA.",
+       "Would {account}'s data team want two seats? It's <short> & sweet \"really\"."
+      ]
+     },
+     "default": {
+      "subject": "FREE seats! ACT NOW",
+      "paragraphs": [
+       "We noticed your usage is up — renewal soon.",
+       "Café ünïcode test, 100% sure, click here",
+       "WOW AMAZING STUFF HERE"
+      ]
+     }
+    },
+    "followups": [
+     {
+      "after_business_days": 3,
+      "variants": {
+       "default": {
+        "paragraphs": [
+         "Quick nudge on Holidata.",
+         "Still keen?"
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "step": 2,
+   "key": "default",
+   "first": "Lee",
+   "account": "Klickly",
+   "subject": "Re: FREE seats! ACT NOW",
+   "text": "Hi Lee!\n\nQuick nudge on Holidata.\n\nStill keen?\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
+   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>Quick nudge on Holidata.</p><p>Still keen?</p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "lint": [
+    [
+     "error",
+     "subject: spam-trigger word ('FREE')"
+    ],
+    [
+     "error",
+     "subject: no exclamation marks or ALL CAPS"
+    ]
+   ],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-update",
+    "name": "Update",
+    "type": "update",
+    "links": [],
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "ic": {
+      "subject": "Re: re: A short note",
+      "paragraphs": [
+       "Line one with a [link](http://insecure.example.com).",
+       "See https://bit.ly/x and [a](https://tinyurl.com/y) and [b](https://a.com) [c](https://b.com)"
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "ic",
+   "first": "Alex",
+   "account": "Example Co",
+   "subject": "Re: re: A short note",
+   "text": "Hi Alex!\n\nLine one with a [link](http://insecure.example.com).\n\nSee https://bit.ly/x and a (https://tinyurl.com/y) and b (https://a.com) c (https://b.com)\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
+   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>Line one with a [link](http://insecure.example.com).</p><p>See https://bit.ly/x and <a href=\"https://tinyurl.com/y\">a</a> and <a href=\"https://a.com\">b</a> <a href=\"https://b.com\">c</a></p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "lint": [
+    [
+     "error",
+     "link shorteners hurt deliverability: https://tinyurl.com/y"
+    ]
+   ],
+   "hash": "dc20ee31b58854e6"
+  },
+  {
+   "spec": {
+    "id": "2026-12-update",
+    "name": "Update",
+    "type": "update",
+    "links": [],
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "ic": {
+      "subject": "Re: re: A short note",
+      "paragraphs": [
+       "Line one with a [link](http://insecure.example.com).",
+       "See https://bit.ly/x and [a](https://tinyurl.com/y) and [b](https://a.com) [c](https://b.com)"
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "ic",
+   "first": "Sam",
+   "account": null,
+   "subject": "Re: re: A short note",
+   "text": "Hi Sam!\n\nLine one with a [link](http://insecure.example.com).\n\nSee https://bit.ly/x and a (https://tinyurl.com/y) and b (https://a.com) c (https://b.com)\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
+   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>Line one with a [link](http://insecure.example.com).</p><p>See https://bit.ly/x and <a href=\"https://tinyurl.com/y\">a</a> and <a href=\"https://a.com\">b</a> <a href=\"https://b.com\">c</a></p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "lint": [
+    [
+     "error",
+     "link shorteners hurt deliverability: https://tinyurl.com/y"
+    ]
+   ],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-update",
+    "name": "Update",
+    "type": "update",
+    "links": [],
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "ic": {
+      "subject": "Re: re: A short note",
+      "paragraphs": [
+       "Line one with a [link](http://insecure.example.com).",
+       "See https://bit.ly/x and [a](https://tinyurl.com/y) and [b](https://a.com) [c](https://b.com)"
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "ic",
+   "first": "Lee",
+   "account": "Klickly",
+   "subject": "Re: re: A short note",
+   "text": "Hi Lee!\n\nLine one with a [link](http://insecure.example.com).\n\nSee https://bit.ly/x and a (https://tinyurl.com/y) and b (https://a.com) c (https://b.com)\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
+   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>Line one with a [link](http://insecure.example.com).</p><p>See https://bit.ly/x and <a href=\"https://tinyurl.com/y\">a</a> and <a href=\"https://a.com\">b</a> <a href=\"https://b.com\">c</a></p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "lint": [
+    [
+     "error",
+     "link shorteners hurt deliverability: https://tinyurl.com/y"
+    ]
+   ],
+   "hash": null
+  }
+ ]
+}

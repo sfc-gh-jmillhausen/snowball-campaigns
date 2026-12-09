@@ -56,6 +56,6 @@ def followup_candidates(spec, step, history, profile, now, audience):
         if why:
             held.append({**p, "reason": why})
         else:
-            eligible.append({**p, "in_reply_to": prev["message_id"],
+            eligible.append({**p, "in_reply_to": prev["message_id"], "thread_subject": prev.get("subject"),
                              "references": " ".join(steps[s]["message_id"] for s in sorted(steps) if s < step)})
     return eligible, held

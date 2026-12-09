@@ -1,0 +1,42 @@
+# created-by: snowflake-apps-create; template=nextjs-template; skill-version=1.0.0
+version: 2
+runtime: node
+
+name: SNOWBALL_CAMPAIGNS
+database: APPS
+schema: PUBLIC
+query_warehouse: APP_WAREHOUSE
+
+label: "Snowball Campaigns"
+description: "Email your own book: build, check, approve and track campaigns that send from your own Gmail."
+icon: "public/icon.png"
+
+ignore:
+  - node_modules
+  - .env*
+  - __pycache__
+  - "*.pyc"
+  - .next
+  - .git
+  - snowflake.log
+  - output
+  - app.yml.builder
+  - app.template.yml
+
+install:
+  commands:
+    - ["npm", "ci", "--include=dev"]
+
+build:
+  commands:
+    - ["npm", "run", "build"]
+    - ["cp", "-r", ".next/static", ".next/standalone/.next/static"]
+    - ["cp", "-r", "public", ".next/standalone/public"]
+    - ["rm", "-rf", "node_modules"]
+
+run:
+  command: ["node", ".next/standalone/server.js"]
+
+environment_variables:
+  - name: SC_STATE_SCHEMA
+    value: "DATABASE.SCHEMA"

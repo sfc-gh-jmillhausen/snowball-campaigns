@@ -1,15 +1,43 @@
 ---
 name: snowball-campaigns-build
-description: "Build a snowball-campaigns email campaign in chat: campaign file, audience from Snowhouse with guardrails and exclusion reasons, ZeroBounce check, persona email versions in the sender's voice, follow-ups (max 3), copy lint, and an HTML readout of who gets what and why. Use when someone wants to create, draft or change an email campaign, event invite or product update email."
+description: "Build a snowball-campaigns email campaign in chat: a short intake (what, why now, the ask, who, follow-ups, voice, timing), then the campaign file, audience from Snowhouse with guardrails and exclusion reasons, ZeroBounce check, persona email versions in the sender's voice, follow-ups (max 3), copy lint, and an HTML readout of who gets what and why. Use when someone says create a campaign, create a snowball campaign, new campaign, or wants to draft or change an email campaign, event invite or product update email."
 ---
 
 # Build a campaign
 
 Ends with a readout the user approves. Sending is the snowball-campaigns-send skill.
 
+## 0. Intake (every new campaign)
+Run this whenever someone asks to create a campaign, before writing anything. Ask with the question tool,
+a few questions per round, and skip anything they already told you. If they don't know what to send,
+use the snowball-campaigns-ideas skill first.
+
+1. **What:** event invite, product update, or campaign, plus a short name.
+2. **The details:**
+   - Event: name, date, start time and time zone, in person (where) or virtual, registration link.
+   - Update: the feature or news, and the public link (docs.snowflake.com, snowflake.com, blog).
+   - Campaign: the hook in one line and the link that backs it.
+3. **Why now:** one line on what's in it for them. This becomes the theme.
+4. **The ask:** register, reply, or grab 15 minutes. One ask only.
+5. **Who:** which books (default: all of theirs); customers, prospects or both; leaders, ICs or both;
+   technical, business or both; include Salesforce leads?; any accounts to add or leave out;
+   people per account (default 25, leaders first).
+6. **Follow-ups:** none, or up to 3. Timing (at least 3 business days apart) and what each one adds
+   (a reminder, a new link). For events, nothing after the event date.
+7. **Voice:** a past email of theirs, or "like my last campaign" (reuse that campaign's copy as the
+   style guide). Ask once; remember it for next time in their profile intro.
+8. **Timing:** when the first email should go out, and any deadline.
+
+Then play the brief back in a few lines (what, why now, the ask, who with a rough count, follow-ups,
+start date) and get a yes before creating anything. Fix whatever they correct.
+
+**Using the web app** (profile has `state_schema`): after the intake, create the campaign below, then
+run `snowball-campaigns sender migrate` so it shows up in the app, and point them at the app to review
+the audience and copy. New campaigns are copied over; ones already in the app aren't overwritten.
+
 ## 1. Campaign file
 `snowball-campaigns new "<name>" --type event|update|campaign` prints the id and the path of
-`campaign.json`. Edit that file (schema in `src/snowball_campaigns/spec.py` docstring):
+`campaign.json`. Edit that file from the intake answers (schema in `src/snowball_campaigns/spec.py` docstring):
 theme, cta, links (https, max 3 in an email), `event` (name, date, url) for invites, and `audience`:
 - `owners`: defaults to the user's book; narrow if asked.
 - `segments`: `customer` (Capacity, On Demand, Technical Services) and/or `prospect` (Churned, Inactive, Suspect).
@@ -63,6 +91,22 @@ variant covers everyone.
    Iterate on copy and audience until they're happy. Re-read `campaign.json` before editing it,
    since the user may have changed it in the app.
 3. Next: snowball-campaigns-send (deliverability tests, then the send).
+
+## Continue a campaign sent before the kit
+For emails already sent through safe-email-send (older Snowball campaigns, one-off sends):
+1. Find the source_id prefixes: `safe-email-send messages`, group `source_id` by its leading part
+   (e.g. `snowball:<campaign uuid>:`). Follow-ups may carry a suffix (`...#followup`) or their own
+   prefix (e.g. `holidata-followup:<email>`, which is step 2).
+2. Dry run: `snowball-campaigns import "<name>" --type event|update|campaign --source <prefix>
+   [--source <prefix>@2] [--followup-suffix "#followup"] --dry-run`. Confirm the counts per step
+   with the user, then run it without `--dry-run`.
+3. It prints padded lookup SQL. Run it with the Snowflake SQL tool, then
+   `snowball-campaigns import-load <id> <result file>`. This re-checks Salesforce opt-outs, Outreach
+   bounces and sequences for everyone who got the original emails.
+4. Steps already sent are locked: never re-sent, edited or re-tested. Add the next follow-up
+   (counts toward the max of 3) in `campaign.json` or the app's Emails tab; it replies in each person's
+   real thread under the subject they actually got. Then verify (older sends may predate ZeroBounce),
+   lint, test and send as usual.
 
 The readout and campaign files contain customer names and emails. Keep them local
 (`~/.local/share/snowball-campaigns`). Don't paste them into Slack or docs, and never commit them.

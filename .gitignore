@@ -5,8 +5,17 @@ __pycache__/
 dist/
 # Campaign data, tool results and readouts hold customer names and emails.
 # They live under ~/.local/share/snowball-campaigns, never in this repo.
-campaigns/
+/campaigns/
 results/
 *.result.json
 .env
 mail.env
+# Web app build output and per-deployer manifests (they name your state schema)
+web/node_modules/
+web/.next/
+web/output/
+web/app.yml
+web/app.yml.builder
+web/snowflake.yml
+.snowflake/
+web/*.tsbuildinfo

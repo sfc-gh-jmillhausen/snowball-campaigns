@@ -18,20 +18,25 @@ def _eligibility(source, recipients, now):
 def send_batch(spec, step, people, profile, now):
     messages = []
     for p in people:
-        subject, text, body = render(spec, step, p["variant"], p["first"], profile, account=p.get("account"))
+        subject, text, body = render(spec, step, p["variant"], p["first"], profile, account=p.get("account"),
+                                     thread_subject=p.get("thread_subject") if step > 1 else None)
         m = {"to": p["email"], "subject": subject, "text": text, "html": body,
              "source_id": f"camp:{spec['id']}:{step}:{p['person_id']}"}
         if step > 1:
             m["in_reply_to"] = p["in_reply_to"]
             m["references"] = p["references"]
         messages.append(m)
+    return {"scope": "campaign", "eligibility": _eligibility(campaign_source(spec, step, profile), [m["to"] for m in messages], now),
+            "messages": messages}
+
+
+def campaign_source(spec, step, profile):
+    """The eligibility evidence the sender records with a campaign batch."""
     owners = ", ".join(spec["audience"]["owners"])
-    source = (f"snowball-campaigns {spec['id']} step {step}: Snowhouse MARKETING.CORE.DIM_PERSON_LATEST for {owners}; "
+    return (f"snowball-campaigns {spec['id']} step {step}: Snowhouse MARKETING.CORE.DIM_PERSON_LATEST for {owners}; "
               f"guardrails: Salesforce opt-outs/deleted, Outreach sequences, do-not-email, replies/bounces, "
               f"{profile['limits']['campaign_gap_days']}-day campaign gap, {profile['limits']['max_followups']} follow-up cap; "
               f"ZeroBounce valid/catch-all; deliverability tests passed")
-    return {"scope": "campaign", "eligibility": _eligibility(source, [m["to"] for m in messages], now),
-            "messages": messages}
 
 
 def test_batch(spec, step, key, recipients, profile, now, label, extra_line=None):

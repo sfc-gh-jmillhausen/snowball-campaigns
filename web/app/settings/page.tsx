@@ -1,0 +1,122 @@
+'use client';
+
+import { ErrorNote, Shell } from '@/components/shell';
+import { api, connectPrompt, senderState, type Heartbeat } from '@/lib/client';
+import { copyText } from '@/lib/clipboard';
+import { clampLimits, LIMIT_LABELS, LIMITS, type LimitKey, type Limits } from '@/lib/limits';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+
+type MeData = {
+  me: { email: string; name: string };
+  profile: { first_name: string; intro: string; book: string[]; limits: Limits; required_tests: string[]; role: string | null } | null;
+  sender: Heartbeat;
+};
+
+const TEST_PROMPT = 'Use the snowball-campaigns-send skill to run a mail-tester check on the first email of my latest Snowball campaign, then tell me the score and what to fix.';
+
+export default function Settings() {
+  const qc = useQueryClient();
+  const { data, error } = useQuery({ queryKey: ['me-full'], queryFn: () => api<MeData>('/api/me') });
+  const [limits, setLimits] = useState<Limits | null>(null);
+  const [first, setFirst] = useState('');
+  const [intro, setIntro] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [testCopied, setTestCopied] = useState(false);
+  const [testOnboard, setTestOnboard] = useState(false);
+  useEffect(() => { if (data?.profile) setTestOnboard(!!(data.profile as { test_onboarding?: boolean }).test_onboarding); }, [data]);
+  const toggleTest = useMutation({
+    mutationFn: (on: boolean) => api('/api/me', { method: 'PUT', body: { test_onboarding: on } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['me-full'] }),
+  });
+  useEffect(() => {
+    if (!data?.profile || limits) return;
+    setLimits(data.profile.limits); setFirst(data.profile.first_name); setIntro(data.profile.intro);
+  }, [data, limits]);
+  const save = useMutation({
+    mutationFn: () => api('/api/me', { method: 'PUT', body: { limits, required_tests: [], first_name: first, intro } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['me-full'] }),
+  });
+  const live = useQuery({ queryKey: ['sender'], queryFn: () => api<{ sender: Heartbeat; state_schema: string }>('/api/sender') });
+  const prompt = data ? connectPrompt(data.me.email, live.data?.state_schema ?? '') : '';
+  const s = senderState(live.data?.sender ?? data?.sender ?? null);
+  const status = (data?.sender?.status ?? {}) as { queued?: number };
+  return (
+    <Shell>
+      <h1>Settings</h1>
+      <ErrorNote error={error ?? save.error} />
+      <div className="row" id="sender">
+        <span className={`pill ${s.tone === 'ok' ? 'ok' : 'warn'}`}>{s.tone === 'ok' ? 'Ready to send' : s.label}</span>
+        <span className="muted small">{s.detail}{data?.sender ? ` ${status.queued ?? 0} queued. v${data.sender.version}` : ''}</span>
+      </div>
+      {data && (
+        <div className="panel">
+          <div className="row spread">
+            <h3>{s.tone === 'off' ? 'Set up your sender with Cortex Code' : 'Set up on another Mac, or repair'}</h3>
+            <button onClick={async () => setCopied(await copyText(prompt))}>{copied ? 'Copied' : 'Copy prompt for Cortex Code'}</button>
+          </div>
+          <div className="code">{prompt}</div>
+        </div>
+      )}
+      <p className="muted small">Run commands that store passwords or keys in your own Terminal, never in a chat.</p>
+
+      {data?.profile && limits && (
+        <>
+          <div className="panel">
+            <h3>Profile</h3>
+            <div>{data.me.name} ({data.me.email}){data.profile.role ? `, ${data.profile.role}` : ''}</div>
+            <div className="muted">Book: {data.profile.book.join(', ')} <Link href="/welcome">Change</Link></div>
+            <div className="row" style={{ marginTop: 6 }}>
+              <div><label>Sign emails as</label><input value={first} onChange={(e) => setFirst(e.target.value)} /></div>
+              <div className="grow"><label>One line about you, for drafts</label><input style={{ width: '100%' }} value={intro} onChange={(e) => setIntro(e.target.value)} /></div>
+            </div>
+          </div>
+
+          <div className="panel">
+            <h3>Limits</h3>
+            <p className="muted small">Stricter than the defaults only. Your sender enforces them too.</p>
+            <table>
+              <tbody>
+                {(Object.keys(LIMITS) as LimitKey[]).map((k) => {
+                  const r = LIMITS[k];
+                  return (
+                    <tr key={k}>
+                      <td><label htmlFor={k} style={{ margin: 0, fontSize: 13, color: 'var(--ink)' }}>{LIMIT_LABELS[k]}</label></td>
+                      <td><input id={k} type="number" style={{ width: 100 }} value={limits[k]}
+                        onChange={(e) => setLimits({ ...limits, [k]: Number(e.target.value) })} onBlur={() => setLimits(clampLimits(limits))} /></td>
+                      <td className="muted small">Default {r.def}{r.ceiling !== null ? `, max ${r.ceiling}` : ''}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="panel">
+            <div className="row spread">
+              <h3>Check deliverability</h3>
+              <button onClick={async () => setTestCopied(await copyText(TEST_PROMPT))}>{testCopied ? 'Copied' : 'Copy prompt for Cortex Code'}</button>
+            </div>
+            <p className="muted small">Optional. Sends your exact email to mail-tester.com and reports the spam score (8/10 or better is good). The copy check always runs before anything sends.</p>
+            <div className="code">{TEST_PROMPT}</div>
+          </div>
+
+          <div className="panel">
+            <h3>Test the first sign-in</h3>
+            <span className="check">
+              <input type="checkbox" checked={testOnboard} disabled={toggleTest.isPending} onChange={(e) => { setTestOnboard(e.target.checked); toggleTest.mutate(e.target.checked); }} />
+              Show me the welcome flow every time I refresh
+            </span>
+            <p className="muted small" style={{ marginBottom: 0 }}>For testing what new users see. Nothing you enter in it is saved. Works in any browser you're signed in on. {testOnboard && <a href="/">Open it now</a>}</p>
+          </div>
+
+          <div className="row">
+            <button className="primary" onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? 'Working...' : 'Save'}</button>
+            {save.isSuccess && <span className="pill ok">Saved</span>}
+          </div>
+        </>
+      )}
+    </Shell>
+  );
+}

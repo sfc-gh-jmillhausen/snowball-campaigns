@@ -10,7 +10,8 @@ description: "Test and send a snowball-campaigns campaign: deliverability tests 
 - Never send real campaign copy to real people as a "test". Tests go only to mail-tester, GlockApps seeds and the user.
 - Never edit `tests.json`, the verification cache, the do-not-email list or sender state to get past a gate.
   If a gate blocks, fix the cause (copy, audience reload, verification) or stop.
-- Limits are fixed: one campaign per person per 28 days, max 3 follow-ups, 300 emails/day, weekdays 9 to 5.
+- Limits are fixed: one campaign per person per 28 days, max 3 follow-ups, weekdays 9 to 5.
+  Daily cap: 300 emails/day by default; the user can change it in the app's Setup page (1 to 1,000).
 - An unsubscribe request is final: `snowball-campaigns unsubscribe <email>` the same day.
 
 ## Easiest path: the app

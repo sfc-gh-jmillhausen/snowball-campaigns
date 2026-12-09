@@ -180,3 +180,103 @@ def test_new_campaign_is_blocked_by_28_day_gap(env, capsys, monkeypatch):
                                    "IS_BUILDER": True}]))
     out = run(capsys, "audience-load", cid, str(result))
     assert out["included"] == 0 and list(out["excluded_by_reason"]) == ["Emailed by you too recently (campaign gap)"]
+
+
+def test_import_existing_campaign_and_continue_it(env, capsys, monkeypatch):
+    run(capsys, "init", "--name", "Pat Example", "--email", "pat.example@snowflake.com", "--book", "Avery Owner",
+        "--mail-tester-user", "pat", "--glockapps-project-id", "proj", "--sender-cmd", env["fake"])
+    ago = lambda d: time.time() - d * 86400
+    cid_ = lambda i: f"003TEST{i:011d}"
+    m = lambda i, sid, at, subject, state="ACCEPTED": {"message_id": f"<{sid}@x>", "recipient": f"p{i}@example.com",
+                                                        "source_id": sid, "state": state, "last_attempt_at": at, "subject": subject}
+    state = json.loads(env["state"].read_text())
+    state["messages"] = [
+        m(1, f"old:abc:{cid_(1)}", ago(12), "Subject A"), m(1, f"old:abc:{cid_(1)}#followup", ago(8), "Re: Subject A"),
+        m(2, f"old:abc:{cid_(2)}", ago(12), "Subject A"), m(2, f"old:abc:{cid_(2)}#followup", ago(8), "Re: Subject A"),
+        m(3, f"old:abc:manual:sfdc-{cid_(3)}", ago(12), "Subject A"),
+        m(4, "old:abc:manual:9e55-uuid", ago(12), "Subject B"), m(4, "nudge:p4@example.com", ago(8), "Re: Subject B"),
+        m(5, "nudge:p5@example.com", ago(8), "Re: Subject A"),
+        m(6, f"old:abc:{cid_(6)}:cancelled:<z@x>", ago(12), "Subject A", state="CANCELLED"),
+        m(7, "something-else:1", ago(12), "Unrelated"),
+    ]
+    env["state"].write_text(json.dumps(state))
+
+    src = ["--source", "old:abc:", "--source", "nudge:@2", "--followup-suffix", "#followup"]
+    dry = run(capsys, "import", "Old bootcamp", "--type", "event", *src, "--dry-run")
+    assert dry == {"people": 5, "sent": 8, "sent_by_step": {"1": 4, "2": 4}}
+    out = run(capsys, "import", "Old bootcamp", "--type", "event", *src)
+    cid = out["id"]
+    assert out["sent_by_step"] == {"1": 4, "2": 4} and out["subjects"][0] == "Subject A"
+    assert cid_(1) in out["sql"] and "'p4@example.com'" in out["sql"] and "_PAD" in out["sql"]
+    with pytest.raises(SystemExit):  # same sources can't be imported twice
+        cli.main(["import", "Again", "--type", "event", "--source", "old:abc:"])
+    capsys.readouterr()
+
+    # Current Salesforce data: p2 opted out since, p5 isn't found.
+    rows = [{"PERSON_ID": cid_(i) if i != 4 else "003OTHER000000004", "EMAIL": f"p{i}@example.com", "ACCOUNT_ID": "001",
+             "FIRST_NAME": f"Name{i}", "LAST_NAME": "Doe", "ACCOUNT_NAME": "Example Co, Inc.", "SALES_EMAIL_OPT_OUT": i == 2}
+            for i in (1, 2, 3, 4)]
+    result = env["tmp"] / "people.json"
+    result.write_text(json.dumps(rows))
+    loaded = run(capsys, "import-load", cid, str(result))
+    assert loaded["included"] == 3
+    assert loaded["excluded_by_reason"] == {"Salesforce sales email opt-out": 1, "Not found in Salesforce now": 1}
+
+    for step in ("1", "2"):  # sent before import: never again
+        with pytest.raises(SystemExit):
+            cli.main(["batch", cid, "--step", step])
+        capsys.readouterr()
+
+    # Status counts the imported sends, and the gap rule sees them as this campaign's first email.
+    st = run(capsys, "status", cid)
+    assert st["steps"]["1"]["sent"] == 4 and st["steps"]["2"]["sent"] == 4
+
+    from snowball_campaigns import service
+    service.save_campaign(cid, {"variants": {}, "followups": [
+        {"after_business_days": 3, "variants": {"default": {"paragraphs": ["Last nudge: seats are going."]}}}]})
+    s = specs.load(cid)
+    assert s["variants"]["default"]["locked"] and len(s["followups"]) == 2 and s["followups"][0]["locked"]
+    assert set(service.lint(cid)["lint"]) == {"3:default"}
+
+    monkeypatch.setattr(verify, "_call", zb())
+    assert run(capsys, "verify", cid)["kept"] == 3
+    monkeypatch.setattr(deliverability, "_get_json", lambda url, headers=None, timeout=60: {"displayedMark": "9.4/10"})
+    monkeypatch.setattr(deliverability, "_glock", lambda method, path, profile, body=None: (
+        {"result": {"testId": "t1", "emails": ["seed@glock.example"], "insertInBody": "gid"}} if method == "POST"
+        else {"result": {"finished": True, "stats": {"inboxRate": 90}}}))
+    for kind in ("mail-tester", "glockapps"):
+        run(capsys, "test", cid, "--step", "3", "--variant", "default", "--kind", kind)
+        run(capsys, "test-result", cid, "--step", "3", "--variant", "default", "--kind", kind)
+    b = run(capsys, "batch", cid, "--step", "3")
+    msgs = {x["to"]: x for x in json.loads(Path(b["batch"]).read_text())["messages"]}
+    assert set(msgs) == {"p1@example.com", "p4@example.com"}  # p3 never got step 2; p2 opted out; p5 not found
+    assert msgs["p1@example.com"]["subject"] == "Re: Subject A" and msgs["p4@example.com"]["subject"] == "Re: Subject B"
+    assert msgs["p4@example.com"]["in_reply_to"] == "<nudge:p4@example.com@x>"
+    assert msgs["p1@example.com"]["references"] == f"<old:abc:{cid_(1)}@x> <old:abc:{cid_(1)}#followup@x>"
+    assert msgs["p1@example.com"]["text"].startswith("Hi Name1!")
+
+
+def test_people_and_board_commands(env, capsys):
+    run(capsys, "init", "--name", "Pat Example", "--email", "pat.example@snowflake.com", "--book", "Avery Owner",
+        "--sender-cmd", env["fake"])
+    assert "'Avery Owner'" in run(capsys, "people-sql")["sql"]
+    pid = lambda i: f"003X{i:014d}"
+    rows = [{"PERSON_ID": pid(i), "FIRST_NAME": f"Name{i}", "LAST_NAME": "Doe", "TITLE": t, "SENIORITY": s,
+             "EMAIL": f"p{i}@example.com", "ACCOUNT_ID": "001A0000000000001", "ACCOUNT_NAME": "Example Co, Inc."}
+            for i, (t, s) in enumerate([("CEO", "CxO / Founder"), ("VP Data", "VP"), ("Data Manager", "Manager")], 1)]
+    f = env["tmp"] / "book.json"
+    f.write_text(json.dumps(rows))
+    assert run(capsys, "people-load", str(f))["people"] == 3
+    chart = run(capsys, "people", "example")
+    assert [(p["name"], p["reports_to"]) for p in chart["people"]] == [
+        ("Name1 Doe", None), ("Name2 Doe", "Name1 Doe"), ("Name3 Doe", "Name2 Doe")]
+    out = run(capsys, "org", "Example", pid(3), "--under", pid(1))
+    assert out["lines"] == {pid(3): pid(1)}
+    assert run(capsys, "people", "001A0000000000001")["people"][2]["set_by_you"] is True
+    with pytest.raises(SystemExit):
+        cli.main(["people", "nomatch"])
+    capsys.readouterr()
+    assert run(capsys, "linkedin", pid(2), "PENDING")["status"] == "PENDING"
+    cid = run(capsys, "new", "Winter update", "--type", "update")["id"]
+    b = run(capsys, "board", cid)
+    assert [s["id"] for s in b["stages"]][:2] == ["queue", "emailed"] and b["stopped"] == 0

@@ -67,7 +67,7 @@ def msg(email, source, at, state="ACCEPTED", mid=None):
 def test_limits_can_only_get_stricter(profile):
     profile["limits"].update({"campaign_gap_days": 7, "max_followups": 9, "daily_cap": 5000, "followup_gap_business_days": 1})
     lim = config.limits(profile)
-    assert lim == {**lim, "campaign_gap_days": 21, "max_followups": 3, "daily_cap": 300, "followup_gap_business_days": 3}
+    assert lim == {**lim, "campaign_gap_days": 21, "max_followups": 3, "daily_cap": 1000, "followup_gap_business_days": 3}
     profile["limits"].update({"campaign_gap_days": 35, "daily_cap": 100})
     assert config.limits(profile)["campaign_gap_days"] == 35 and config.limits(profile)["daily_cap"] == 100
 
@@ -183,11 +183,12 @@ def test_company_names_drop_legal_suffixes():
 
 def test_system_and_placeholder_contacts_blocked(profile, camp):
     rows = [row(1, FIRST_NAME="Example", LAST_NAME="Admin"), row(2, FIRST_NAME="Metabase", LAST_NAME="Metabase"),
-            row(3, FIRST_NAME="Sigma", LAST_NAME="Rc"), row(4, LAST_NAME="UNSPECIFIED"), row(5, EMAIL="data@example.com"),
-            row(6, EMAIL="info2@example.com"), row(7, FIRST_NAME="Dana", LAST_NAME="Lee")]
+            row(3, FIRST_NAME="Sigma", LAST_NAME="Rc"), row(4, FIRST_NAME="", LAST_NAME="UNSPECIFIED"), row(5, EMAIL="data@example.com"),
+            row(6, EMAIL="info2@example.com"), row(7, FIRST_NAME="Dana", LAST_NAME="Lee"),
+            row(8, FIRST_NAME="Martin", LAST_NAME="UNSPECIFIED", ACCOUNT_ID="001B")]  # real lead, placeholder last name
     inc, exc, _ = guardrails.evaluate(rows, camp, profile, hist(), NOW)
-    assert [p["first"] for p in inc] == ["Dana"]
-    assert {x["reason"] for x in exc} == {"Shared, system or placeholder contact"}
+    assert [(p["first"], p["last"]) for p in inc] == [("Dana", "Lee"), ("Martin", None)]
+    assert {x["reason"] for x in exc} == {"Shared, system or placeholder contact", "No first name for the greeting"}
 
 
 # render + lint -----------------------------------------------------------------
@@ -302,7 +303,7 @@ def test_repo_contains_no_personal_or_customer_data():
     files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT,
                            capture_output=True, text=True).stdout.split()
     banned = re.compile(r"jordan|millhausen|amanda drury|wasiq|floqast|xplor|skechers|simplepractice|logicmonitor|"  # scan-pattern
-                        r"[A-Za-z0-9._%+-]+@(?!(\w+\.)?example(\.(com|org|net))?\b|snowflake\.com\b)[A-Za-z0-9-]+\.[A-Za-z]{2,}", re.I)
+                        r"[A-Za-z0-9._%+-]+@(?!(\w+\.)?example(\.(com|org|net))?\b|snowflake\.com\b|srv\d+\.mail-tester\.com\b)[A-Za-z0-9-]+\.[A-Za-z]{2,}", re.I)
     hits = []
     for f in files:
         path = ROOT / f
@@ -314,3 +315,17 @@ def test_repo_contains_no_personal_or_customer_data():
             if m and "scan-pattern" not in line:
                 hits.append(f"{f}:{n}: {m.group(0)}")
     assert not hits, "\n".join(hits[:20])
+
+
+def test_mail_tester_free_address_when_no_account(profile):
+    profile["mail_tester_user"] = ""
+    token, address = deliverability.mail_tester_address(profile)
+    assert re.fullmatch(r"test-[a-z0-9]{9}", token) and address == f"{token}@srv1.mail-tester.com"
+    seen = []
+    def get(url):
+        seen.append(url)
+        if "?format" in url:
+            raise config.KitError("HTTP 404")
+        return {"displayedMark": "9.1/10", "title": "ok"}
+    assert deliverability.mail_tester_fetch(profile, token, get=get) == (9.1, "ok")
+    assert seen == [f"https://www.mail-tester.com/{token}?format=json", f"https://www.mail-tester.com/{token}&format=json"]

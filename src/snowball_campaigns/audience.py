@@ -57,6 +57,27 @@ def build_sql(spec, pad=False):
             f"FROM (\n{body}\n) q")
 
 
+def enrich_sql(contact_ids, emails, pad=False):
+    """Current Salesforce data for people from an imported campaign, by contact id or email."""
+    ids = sorted({c for c in contact_ids if c})
+    addrs = sorted({e.lower() for e in emails if e})
+    def in_list(values):  # 8 per line keeps the SQL readable
+        return ",\n  ".join(", ".join(lit(x) for x in values[i:i + 8]) for i in range(0, len(values), 8))
+    where = []
+    if ids:
+        where.append(f"PERSON_ID IN (\n  {in_list(ids)})")
+    if addrs:
+        where.append(f"LOWER(EMAIL) IN (\n  {in_list(addrs)})")
+    if not where:
+        raise KitError("Nobody to look up")
+    body = (f"SELECT {', '.join(COLUMNS)}\nFROM {TABLE}\nWHERE " + "\n   OR ".join(where) +
+            "\nQUALIFY ROW_NUMBER() OVER (PARTITION BY PERSON_ID ORDER BY IFF(TYPE = 'Contact', 0, 1)) = 1")
+    if not pad:
+        return body
+    return (f"SELECT q.*, IFF(ROW_NUMBER() OVER (ORDER BY q.PERSON_ID) = 1, REPEAT('x', {PAD}), NULL) AS _PAD\n"
+            f"FROM (\n{body}\n) q")
+
+
 def _bool(v):
     if isinstance(v, bool):
         return v
@@ -78,6 +99,11 @@ def load_rows(path):
         rows = data
     else:
         raise KitError("Result file must be the SQL tool output or a list of rows")
+    return normalize_rows(rows)
+
+
+def normalize_rows(rows):
+    """Upper-case keys, real booleans and lower-case emails, whichever way the rows arrived."""
     out = []
     for r in rows:
         r = {str(k).upper(): v for k, v in r.items() if str(k).upper() != "_PAD"}
@@ -162,6 +188,7 @@ def looks_like_system(row):
     first = (row.get("FIRST_NAME") or "").strip().lower()
     last = (row.get("LAST_NAME") or "").strip().lower()
     acct = company(row.get("ACCOUNT_NAME")).lower()
-    return (re.sub(r"[._+-]?\d*$", "", local) in ROLE_LOCAL or first in TOOL_NAMES or last in PLACEHOLDER
+    return (re.sub(r"[._+-]?\d*$", "", local) in ROLE_LOCAL or first in TOOL_NAMES
+            or (last in PLACEHOLDER and first in PLACEHOLDER)  # "UNSPECIFIED" last names are common on real leads
             or first in PLACEHOLDER or (first and first == last) or (acct and first == acct.split(" ")[0])
             or "admin" in (first, last))

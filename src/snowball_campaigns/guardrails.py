@@ -9,12 +9,22 @@ ZeroBounce runs after this (verify step) so credits are only spent on people sti
 """
 from collections import Counter
 
-from .audience import company, first_name, looks_like_system, persona, variant_key
+from .audience import PLACEHOLDER, company, first_name, looks_like_system, persona, variant_key
 
 DAY = 86400
 REPLY_COOLDOWN_DAYS = 60
 SEQ_BLOCK = {"active": "In an active Outreach sequence", "pending": "In an active Outreach sequence",
              "bounced": "Bounced in Outreach"}
+
+
+def person_from_row(r, email=None):
+    tier, side = persona(r)
+    last = r.get("LAST_NAME")
+    return {"person_id": r["PERSON_ID"], "type": r.get("TYPE"), "email": email or r["EMAIL"], "first": first_name(r),
+            "last": None if (last or "").strip().lower() in PLACEHOLDER else last, "title": r.get("TITLE"),
+            "account_id": r["ACCOUNT_ID"],
+            "account": company(r.get("ACCOUNT_NAME")), "owner": r.get("ACCOUNT_OWNER"),
+            "segment": r.get("ACCOUNT_CLEAN_TYPE"), "tier": tier, "side": side}
 
 
 def evaluate(rows, spec, profile, history, now):
@@ -31,10 +41,7 @@ def evaluate(rows, spec, profile, history, now):
     for r in rows:
         email = r["EMAIL"]
         tier, side = persona(r)
-        person = {"person_id": r["PERSON_ID"], "type": r.get("TYPE"), "email": email, "first": first_name(r),
-                  "last": r.get("LAST_NAME"), "title": r.get("TITLE"), "account_id": r["ACCOUNT_ID"],
-                  "account": company(r.get("ACCOUNT_NAME")), "owner": r.get("ACCOUNT_OWNER"),
-                  "segment": r.get("ACCOUNT_CLEAN_TYPE"), "tier": tier, "side": side}
+        person = person_from_row(r)
         reason = _block(r, email, tier, side, a, history, gap, now, spec["id"], seen)
         if reason is None and not person["first"]:
             reason = "No first name for the greeting"

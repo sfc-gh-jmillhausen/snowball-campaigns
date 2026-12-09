@@ -49,15 +49,20 @@ def campaign_dir(campaign_id):
     return campaigns_dir() / campaign_id
 
 
-def slug(name):
+def slug(name, month=None):
     s = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40].strip("-")
-    return f"{date.today():%Y-%m}-{s or 'campaign'}"
+    return f"{month or format(date.today(), '%Y-%m')}-{s or 'campaign'}"
 
 
-def new(name, kind, profile):
+def locked_steps(spec):
+    """Steps 1..N that were sent before the campaign was imported; never sent or edited again."""
+    return int((spec.get("imported") or {}).get("steps_sent", 0))
+
+
+def new(name, kind, profile, month=None):
     if kind not in TYPES:
         raise KitError(f"type must be one of {sorted(TYPES)}")
-    cid = slug(name)
+    cid = slug(name, month)
     path = campaign_dir(cid) / "campaign.json"
     if path.exists():
         raise KitError(f"Campaign {cid} already exists")
@@ -117,7 +122,7 @@ def validate(spec, profile, *, need_copy=True):
     for link in spec.get("links") or []:
         if not str(link.get("url", "")).startswith("https://"):
             p.append(f"link {link.get('label')!r} must be https")
-    if spec.get("type") == "event":
+    if spec.get("type") == "event" and not locked_steps(spec):
         ev = spec.get("event") or {}
         if not ev.get("name") or not ev.get("date"):
             p.append("event.name and event.date are required for an event invite")
@@ -128,6 +133,8 @@ def validate(spec, profile, *, need_copy=True):
         for key, v in variants.items():
             if key not in VARIANT_KEYS:
                 p.append(f"unknown variant key {key!r} (use e.g. leader_technical, ic_business, default)")
+            if v.get("locked"):
+                continue
             if not str(v.get("subject", "")).strip():
                 p.append(f"variant {key}: subject missing")
             if not v.get("paragraphs"):
@@ -138,6 +145,8 @@ def validate(spec, profile, *, need_copy=True):
         p.append(f"{len(followups)} follow-ups; the limit is {cap} per campaign")
     gap = profile["limits"]["followup_gap_business_days"]
     for i, f in enumerate(followups, 2):
+        if f.get("locked"):
+            continue
         if int(f.get("after_business_days", 0)) < gap:
             p.append(f"follow-up {i - 1}: after_business_days must be at least {gap}")
         if need_copy and not f.get("variants"):

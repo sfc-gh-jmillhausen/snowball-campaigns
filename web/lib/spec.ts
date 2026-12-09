@@ -1,0 +1,102 @@
+/** Campaign spec: mirrors src/snowball_campaigns/spec.py (the sender reads the same JSON). */
+import type { Limits } from '@/lib/limits';
+
+export type Variant = { subject?: string; paragraphs?: string[]; why?: string; locked?: boolean };
+export type Followup = { after_business_days: number; locked?: boolean; variants: Record<string, Variant> };
+export type Spec = {
+  id: string;
+  name: string;
+  type: 'event' | 'update' | 'campaign';
+  theme?: string;
+  cta?: string;
+  links?: { label: string; url: string }[];
+  event?: { name: string; date: string; url: string };
+  audience: {
+    owners: string[];
+    segments: string[];
+    include_leads: boolean;
+    tiers: string[];
+    sides: string[];
+    accounts: string[];
+    max_per_account: number;
+  };
+  variants: Record<string, Variant>;
+  followups: Followup[];
+  created_at?: string;
+  imported?: { steps_sent?: number; [k: string]: unknown };
+};
+
+export const TYPES = ['event', 'update', 'campaign'] as const;
+export const SEGMENTS = ['customer', 'prospect'] as const;
+export const TIERS = ['ic', 'leader'] as const;
+export const SIDES = ['technical', 'business'] as const;
+export const VARIANT_KEYS = [
+  'leader_technical', 'leader_business', 'ic_technical', 'ic_business',
+  'leader', 'ic', 'technical', 'business', 'default',
+] as const;
+
+export const VARIANT_LABELS: Record<string, string> = {
+  leader_technical: 'Technical leaders', leader_business: 'Business leaders',
+  ic_technical: 'Technical ICs', ic_business: 'Business ICs',
+  leader: 'Leaders', ic: 'ICs', technical: 'Technical', business: 'Business', default: 'Everyone else',
+};
+
+export function slug(name: string, now = new Date()): string {
+  const s = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/g, '');
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  return `${month}-${s || 'campaign'}`;
+}
+
+export function isCampaignId(id: string): boolean {
+  return /^[a-z0-9][a-z0-9-]{2,60}$/.test(id);
+}
+
+export function newSpec(name: string, type: Spec['type'], book: string[], limits: Limits): Spec {
+  const spec: Spec = {
+    id: slug(name), name, type, theme: '', cta: '', links: [],
+    audience: {
+      owners: [...book], segments: ['customer'], include_leads: false,
+      tiers: ['ic', 'leader'], sides: ['technical'], accounts: [], max_per_account: limits.max_per_account,
+    },
+    variants: {}, followups: [], created_at: new Date().toISOString().replace(/\.\d{3}Z$/, '+00:00'),
+  };
+  if (type === 'event') spec.event = { name: '', date: '', url: '' };
+  return spec;
+}
+
+export function lockedSteps(spec: Spec): number {
+  return Number(spec.imported?.steps_sent ?? 0);
+}
+
+export function validate(spec: Spec, limits: Limits, needCopy = true): string[] {
+  const p: string[] = [];
+  if (!TYPES.includes(spec.type)) p.push('Pick a type: event, update or campaign');
+  const a = spec.audience ?? ({} as Spec['audience']);
+  if (!a.owners?.length) p.push('Pick whose accounts this goes to');
+  if (!a.segments?.length || a.segments.some((s) => !(SEGMENTS as readonly string[]).includes(s)))
+    p.push('Pick customers, prospects or both');
+  if (!a.tiers?.length || a.tiers.some((s) => !(TIERS as readonly string[]).includes(s))) p.push('Pick leaders, ICs or both');
+  if (!a.sides?.length || a.sides.some((s) => !(SIDES as readonly string[]).includes(s))) p.push('Pick technical, business or both');
+  for (const link of spec.links ?? []) if (!String(link.url ?? '').startsWith('https://')) p.push(`Link "${link.label}" must start with https://`);
+  if (spec.type === 'event' && !lockedSteps(spec) && (!spec.event?.name || !spec.event?.date))
+    p.push('Add the event name and date');
+  if (needCopy) {
+    const variants = spec.variants ?? {};
+    if (!Object.keys(variants).length) p.push('Write the first email');
+    for (const [key, v] of Object.entries(variants)) {
+      if (!(VARIANT_KEYS as readonly string[]).includes(key)) p.push(`Unknown version "${key}"`);
+      if (v.locked) continue;
+      if (!String(v.subject ?? '').trim()) p.push(`${VARIANT_LABELS[key] ?? key}: subject missing`);
+      if (!v.paragraphs?.length) p.push(`${VARIANT_LABELS[key] ?? key}: body missing`);
+    }
+  }
+  const followups = spec.followups ?? [];
+  if (followups.length > limits.max_followups) p.push(`${followups.length} follow-ups; the limit is ${limits.max_followups}`);
+  followups.forEach((f, i) => {
+    if (f.locked) return;
+    if (Number(f.after_business_days ?? 0) < limits.followup_gap_business_days)
+      p.push(`Follow-up ${i + 1}: wait at least ${limits.followup_gap_business_days} business days`);
+    if (needCopy && !Object.keys(f.variants ?? {}).length) p.push(`Follow-up ${i + 1}: no copy yet`);
+  });
+  return p;
+}

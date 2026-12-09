@@ -67,10 +67,12 @@ def check_message(subject, text, html_body):
 
 
 def lint_campaign(spec, profile):
-    """Lint every step x variant with a sample first name. Returns {"<step>:<variant>": [...]}."""
+    """Lint every step x variant with a sample first name. Returns {"<step>:<variant>": [...]}.
+    Steps sent before an import are history, not copy to check."""
     results = {}
     steps = 1 + len(spec.get("followups") or [])
-    for step in range(1, steps + 1):
+    done = int((spec.get("imported") or {}).get("steps_sent", 0))
+    for step in range(done + 1, steps + 1):
         for key in spec.get("variants") or {}:
             subject, text, body = render(spec, step, key, "Alex", profile)
             results[f"{step}:{key}"] = check_message(subject, text, body)

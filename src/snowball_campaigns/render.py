@@ -13,14 +13,18 @@ MD_LINK = re.compile(r"\[([^\]]+)\]\((https://[^)\s]+)\)")
 UNSUBSCRIBE = 'If you\'d rather not get these, reply "unsubscribe" and I\'ll take you off my list.'
 
 
-def step_copy(spec, step, key):
-    """(subject, paragraphs) for step 1..4 and a variant key, falling back to default."""
+def step_copy(spec, step, key, thread_subject=None):
+    """(subject, paragraphs) for step 1..4 and a variant key, falling back to default.
+
+    Follow-ups reply in the person's real thread when `thread_subject` (what they actually
+    got last) is known; imported campaigns sent several subjects, so this matters there.
+    """
     if step == 1:
         v = spec["variants"][key]
         return v["subject"], v["paragraphs"]
     f = spec["followups"][step - 2]["variants"]
     v = f.get(key) or f.get("default") or next(iter(f.values()))
-    first = spec["variants"][key]["subject"]
+    first = thread_subject or spec["variants"][key]["subject"]
     return "Re: " + re.sub(r"^(re:\s*)+", "", first, flags=re.I), v["paragraphs"]
 
 
@@ -34,8 +38,8 @@ def _md_html(p):
     return "".join(out)
 
 
-def render(spec, step, key, first, profile, extra_line=None, account="Example Co"):
-    subject, paragraphs = step_copy(spec, step, key)
+def render(spec, step, key, first, profile, extra_line=None, account="Example Co", thread_subject=None):
+    subject, paragraphs = step_copy(spec, step, key, thread_subject)
     body = [p.strip().replace("{account}", account or "your team") for p in paragraphs
             if p.strip() and not re.match(r"^(hi|hey|hello) [^ ]+[!,]?$", p.strip(), re.I)]
     subject = subject.replace("{account}", account or "your team")

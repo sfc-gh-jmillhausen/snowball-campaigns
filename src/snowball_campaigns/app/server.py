@@ -25,9 +25,12 @@ from ..config import KitError, data_dir
 
 STATIC = Path(__file__).resolve().parent / "static"
 FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+         "/people.js": ("people.js", "text/javascript; charset=utf-8"),
+         "/board.js": ("board.js", "text/javascript; charset=utf-8"),
          "/app.css": ("app.css", "text/css; charset=utf-8"), "/icon.png": ("icon.png", "image/png")}
 MAX_BODY = 2_000_000
 CID = r"([a-z0-9][a-z0-9-]{2,60})"
+ACC = r"(001[A-Za-z0-9]{12,15})"
 
 
 class AppState:
@@ -68,6 +71,9 @@ def routes(state):
         ("POST", r"/api/campaigns", lambda m, b: service.new(b["name"], b["type"])),
         ("GET", rf"/api/campaigns/{CID}", lambda m, b: service.campaign_detail(m[1])),
         ("GET", rf"/api/campaigns/{CID}/audience-sql", lambda m, b: service.audience_sql(m[1], pad=True)),
+        ("GET", rf"/api/campaigns/{CID}/import-sql", lambda m, b: service.import_sql(m[1])),
+        ("POST", rf"/api/campaigns/{CID}/import-load",
+         lambda m, b: service.import_load(m[1], result_file(b["file"]))),
         ("GET", rf"/api/campaigns/{CID}/replies", lambda m, b: service.replies(m[1])),
         ("POST", rf"/api/campaigns/{CID}/save", lambda m, b: service.save_campaign(m[1], b["patch"])),
         ("POST", rf"/api/campaigns/{CID}/audience-load",
@@ -87,6 +93,7 @@ def routes(state):
         ("POST", r"/api/cancel", lambda m, b: service.cancel(b["batch_id"])),
         ("POST", r"/api/send-now", lambda m, b: service.send_now()),
         ("POST", r"/api/resume", lambda m, b: service.resume()),
+        ("POST", r"/api/daily-cap", lambda m, b: service.set_daily_cap(b["daily_cap"])),
         ("POST", r"/api/pause", lambda m, b: service.pause()),
         ("POST", r"/api/sync", lambda m, b: service.sync()),
         ("POST", r"/api/unsubscribe",
@@ -95,6 +102,17 @@ def routes(state):
                                                                  window=b.get("window")),
                                                 **html_file(data_dir() / "results.html")}),
         ("GET", r"/api/opps-sql", lambda m, b: service.opps_sql()),
+        ("GET", r"/api/people", lambda m, b: service.people_accounts()),
+        ("GET", r"/api/people/sql", lambda m, b: service.people_sql()),
+        ("POST", r"/api/people/load", lambda m, b: service.people_load(result_file(b["file"]))),
+        ("GET", rf"/api/people/{ACC}", lambda m, b: service.people_account(m[1])),
+        ("POST", r"/api/people/org", lambda m, b: service.org_set(str(b["account_id"]), b.get("person_id"), b["action"],
+                                                                 b.get("manager_id"))),
+        ("POST", r"/api/people/linkedin", lambda m, b: service.linkedin_set(str(b["person_id"]), b["status"], b.get("url"))),
+        ("GET", rf"/api/campaigns/{CID}/board", lambda m, b: service.board(m[1])),
+        ("POST", rf"/api/campaigns/{CID}/board/card", lambda m, b: service.board_card(m[1], str(b["email"]))),
+        ("POST", rf"/api/campaigns/{CID}/board/move", lambda m, b: service.board_move(m[1], b["emails"], str(b["stage"]))),
+        ("POST", rf"/api/campaigns/{CID}/board/stages", lambda m, b: service.board_stages(m[1], b["stages"])),
     ]
 
 

@@ -4,22 +4,25 @@ The CLI (cli.py) and the local app (app/server.py) both call these, so every gat
 lives in one place and the app can't do anything the CLI wouldn't allow.
 """
 import json
+import re
 import subprocess
 import time
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import __version__, audience, deliverability, guardrails, pages, sequence, verify
+from . import __version__, audience, deliverability, guardrails, org, pages, people, sequence, verify
+from . import board as boards
 from . import spec as specs
 from .batch import send_batch, test_batch
-from .config import KitError, config_dir, data_dir, limits, load_profile, save_profile, write_private
+from .config import LIMITS, KitError, config_dir, data_dir, limits, load_profile, save_profile, write_private
 from .copy_lint import lint_campaign
-from .history import History, add_dne, sender
+from .history import History, add_dne, add_rules, sender
 from .render import render
 
 PROFILE_FIELDS = ("name", "email", "role", "timezone", "intro", "mail_tester_user", "glockapps_project_id",
-                  "snowflake_connection", "footer_address", "sender_cmd")
+                  "snowflake_connection", "footer_address", "sender_cmd", "state_schema",
+                  "snowflake_warehouse")
 
 
 def _audience(cid):
@@ -74,6 +77,25 @@ def init(book=None, first_name=None, tests=None, verification_cache=None, signat
             "limits": p["limits"], "required_tests": p["required_tests"]}
 
 
+def set_daily_cap(value):
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        raise KitError("Daily cap must be a whole number") from None
+    ceiling = LIMITS["daily_cap"][2]
+    if not 1 <= value <= ceiling:
+        raise KitError(f"Daily cap must be between 1 and {ceiling}")
+    p = load_profile()
+    p["limits"]["daily_cap"] = value
+    save_profile(p)
+    cfg = Path.home() / ".config" / "safe-email-send" / "config.json"
+    if cfg.exists():
+        sc = json.loads(cfg.read_text())
+        sc["max_messages_24h"] = sc["max_recipients_24h"] = value
+        write_private(cfg, json.dumps(sc, indent=1))
+    return {"daily_cap": value}
+
+
 def doctor():
     p = load_profile()
     checks = []
@@ -102,8 +124,8 @@ def doctor():
             continue
         found = subprocess.run(["security", "find-generic-password", "-s", service], capture_output=True).returncode == 0
         check(f"Keychain item {service}", found, f'security add-generic-password -s {service} -a "$USER" -w')
-    if "mail_tester" in p["required_tests"]:
-        check("mail_tester_user set", p.get("mail_tester_user"), "snowball-campaigns init --mail-tester-user YOURPREFIX")
+    if "mail_tester" in p["required_tests"] and not p.get("mail_tester_user"):
+        checks.append({"check": "mail-tester", "ok": True, "detail": "free addresses (3 tests a day); set mail_tester_user for a paid account"})
     if "glockapps" in p["required_tests"]:
         check("glockapps_project_id set", p.get("glockapps_project_id"), "snowball-campaigns init --glockapps-project-id ID")
     return {"ok": all(c["ok"] for c in checks), "checks": checks, "version": __version__}
@@ -131,8 +153,11 @@ AUDIENCE_KEYS = {"owners", "segments", "include_leads", "tiers", "sides", "accou
 
 
 def save_campaign(cid, patch):
-    """Apply an edit from the app. Only known fields; the result must still validate shape-wise."""
+    """Apply an edit from the app. Only known fields; the result must still validate shape-wise.
+    Copy for steps sent before an import stays exactly as imported."""
     s = specs.load(cid)
+    old_variants = {k: v for k, v in (s.get("variants") or {}).items() if v.get("locked")}
+    old_followups = [f for f in (s.get("followups") or []) if f.get("locked")]
     unknown = set(patch) - EDITABLE
     if unknown:
         raise KitError(f"Can't edit {sorted(unknown)}")
@@ -151,6 +176,10 @@ def save_campaign(cid, patch):
             s[key] = value
         else:
             s[key] = value
+    if old_variants:
+        s["variants"] = {**{k: v for k, v in s.get("variants", {}).items() if not v.get("locked")}, **old_variants}
+    if old_followups:
+        s["followups"] = old_followups + [f for f in s.get("followups", []) if not f.get("locked")]
     specs.save(s)
     p = load_profile()
     return {"saved": True, "problems": specs.validate(s, p, need_copy=False), "lint": _lint_items(s, p)}
@@ -243,7 +272,7 @@ def lint(cid):
     p, s = load_profile(), specs.load(cid)
     problems = specs.validate(s, p)
     results = {}
-    for step in _steps(s):
+    for step in list(_steps(s))[specs.locked_steps(s):]:
         for key in s.get("variants") or {}:
             ok, items = deliverability.run_lint(s, step, key, p)
             results[f"{step}:{key}"] = {"passed": ok, "items": items}
@@ -271,6 +300,8 @@ def _batch_file(cid, name, batch):
 
 def test_start(cid, step, variant, kind):
     p, s = load_profile(), specs.load(cid)
+    if step <= specs.locked_steps(s):
+        raise KitError(f"Step {step} was already sent before import; test a new follow-up instead")
     if variant not in (s.get("variants") or {}):
         raise KitError(f"No variant {variant}")
     ok, items = deliverability.run_lint(s, step, variant, p)
@@ -289,9 +320,13 @@ def test_start(cid, step, variant, kind):
         pending[key] = {"test_id": g["test_id"], "seeds": len(g["seeds"])}
     else:
         raise KitError("kind must be mail-tester or glockapps")
-    # Test inboxes go through the same ZeroBounce gate as real recipients (1 credit each, cached 90 days).
-    res = verify.verify(recipients, p)
-    usable = [r for r in recipients if verify.verdict(res.get(r)) == "send"]
+    # GlockApps seeds are real mailboxes: same ZeroBounce gate as real recipients (1 credit each, cached 90 days).
+    # mail-tester inboxes only score the email; ZeroBounce rates them do_not_mail and the sender exempts them.
+    if kind == "mail-tester":
+        usable = recipients
+    else:
+        res = verify.verify(recipients, p)
+        usable = [r for r in recipients if verify.verdict(res.get(r)) == "send"]
     if not usable:
         raise KitError("ZeroBounce did not pass any test address; rerun later")
     batch = test_batch(s, step, variant, usable, p, now, kind, extra_line=extra)
@@ -330,6 +365,8 @@ def test_result(cid, step, variant, kind):
 
 def build_batch(cid, step=1, max_=None):
     p, s = load_profile(), specs.load(cid)
+    if step <= specs.locked_steps(s):
+        raise KitError(f"Step {step} was sent before this campaign was imported; add a new follow-up instead")
     problems = specs.validate(s, p)
     if problems:
         raise KitError("Campaign file problems: " + "; ".join(problems))
@@ -435,7 +472,7 @@ def _status(s, p, h):
             if n in by_step:
                 by_step[n]["sent" if r["sent"] else "queued"] += 1
     nxt = {}
-    for n in list(_steps(s))[1:]:
+    for n in list(_steps(s))[max(1, specs.locked_steps(s)):]:
         el, held = sequence.followup_candidates(s, n, h, p, time.time(), aud["included"])
         nxt[n] = {"ready_now": len(el), "held": dict(Counter(
             "Waiting on business days" if x["reason"].startswith("Only ") else x["reason"].split(";")[0].split(" (")[0]
@@ -535,9 +572,310 @@ def report(ids=None, opps_file=None, window=None):
     return {"report": str(path), "totals": total, "campaigns": rows, "opps": opps}
 
 
+# import existing campaigns ----------------------------------------------------
+
+def _parse_sources(sources, followup_suffix):
+    rules = []
+    for src in sources:
+        prefix, _, step = src.partition("@")
+        if not prefix:
+            raise KitError("Empty --source")
+        rules.append({"prefix": prefix, "step": int(step or 1), **({"followup_suffix": followup_suffix} if followup_suffix else {})})
+    return rules
+
+
+def import_preview(sources, followup_suffix=None):
+    """What an import would pick up from the sender ledger, without writing anything."""
+    p = load_profile()
+    rules = [{**r, "campaign": "__probe__"} for r in _parse_sources(sources, followup_suffix)]
+    h = History(sender(p, "messages").get("messages", []), [], {}, rules=rules)
+    steps = h.campaign_steps("__probe__")
+    sent = [r for recs in steps.values() for r in recs.values() if r["sent"]]
+    if not sent:
+        raise KitError("No sent emails match those sources")
+    by_step = Counter(n for recs in steps.values() for n, r in recs.items() if r["sent"])
+    return steps, sent, dict(sorted(by_step.items()))
+
+
+def import_campaign(name, kind, sources, followup_suffix=None):
+    """Turn emails already sent (before this kit) into a campaign you can continue.
+
+    Sent steps are locked: never re-sent, never edited, not re-tested. New follow-ups thread
+    under what each person actually got and go through the same gates as any campaign.
+    """
+    p = load_profile()
+    steps, sent, by_step = import_preview(sources, followup_suffix)
+    steps_sent = max(by_step)
+    if steps_sent - 1 > p["limits"]["max_followups"]:
+        raise KitError(f"{steps_sent - 1} follow-ups already sent; the limit is {p['limits']['max_followups']}")
+    first = min(r["at"] for r in sent)
+    month = datetime.fromtimestamp(first, timezone.utc).strftime("%Y-%m")
+    s = specs.new(name, kind, p, month=month)
+    subjects = Counter(r["subject"] for recs in steps.values() for n, r in recs.items() if n == 1 and r["subject"])
+    if not subjects:
+        subjects = Counter(re.sub(r"^(re:\s*)+", "", r["subject"] or "", flags=re.I) for r in sent if r["subject"])
+    s["variants"] = {"default": {"subject": subjects.most_common(1)[0][0] if subjects else name,
+                                 "paragraphs": ["(Sent before import. The exact emails are in your Gmail Sent folder.)"],
+                                 "why": "Everyone who got the original emails", "locked": True}}
+    s["followups"] = [{"after_business_days": p["limits"]["followup_gap_business_days"], "locked": True,
+                       "variants": {"default": {"paragraphs": ["(Sent before import.)"]}}} for _ in range(steps_sent - 1)]
+    s["imported"] = {"sources": _parse_sources(sources, followup_suffix), "steps_sent": steps_sent, "sent_by_step": by_step,
+                     "people": len(steps), "subjects": [k for k, _ in subjects.most_common(5)],
+                     "first_sent": datetime.fromtimestamp(first, timezone.utc).isoformat(timespec="minutes"),
+                     "imported_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    if kind == "event":
+        s["event"] = {"name": name, "date": "", "url": ""}
+    specs.save(s)
+    add_rules(s["id"], s["imported"]["sources"])
+    people = [{"email": email, "contact_id": next((r["person"] for r in recs.values() if r["person"]), None)}
+              for email, recs in steps.items()]
+    specs.write_json(s["id"], "import-people.json", people)
+    return {"id": s["id"], "people": len(people), "sent_by_step": by_step, "subjects": s["imported"]["subjects"],
+            "sql": _people_sql(people), "next": f"Run the SQL with the Snowflake SQL tool, then snowball-campaigns import-load {s['id']} <result file>"}
+
+
+def import_sql(cid):
+    people = specs.read_json(cid, "import-people.json") or []
+    if not people:
+        raise KitError("Not an imported campaign")
+    return {"sql": _people_sql(people)}
+
+
+def _people_sql(people):
+    """Look up by contact id; by email only for people sent without one."""
+    return audience.enrich_sql([x["contact_id"] for x in people if x["contact_id"]],
+                               [x["email"] for x in people if not x["contact_id"]], pad=True)
+
+
+def import_load(cid, file):
+    """Fill imported people from Snowhouse and re-check Salesforce opt-outs before any follow-up."""
+    s = specs.load(cid)
+    people = specs.read_json(cid, "import-people.json") or []
+    if not people:
+        raise KitError("Not an imported campaign")
+    rows = audience.load_rows(file)
+    by_id = {r["PERSON_ID"]: r for r in rows}
+    by_email = {r["EMAIL"]: r for r in rows}
+    included, excluded = [], []
+    for x in people:
+        r = by_id.get(x["contact_id"]) or by_email.get(x["email"])
+        if r is None:
+            excluded.append({"email": x["email"], "person_id": x["contact_id"], "first": "", "account": "",
+                             "reason": "Not found in Salesforce now"})
+            continue
+        person = guardrails.person_from_row(r, email=x["email"])
+        why = guardrails.salesforce_block(r, x["email"]) or (
+            "Shared, system or placeholder contact" if audience.looks_like_system(r) else None) or (
+            None if person["first"] else "No first name for the greeting")
+        if why:
+            excluded.append({**person, "reason": why})
+        else:
+            included.append({**person, "variant": "default"})
+    specs.write_json(cid, "audience.json", {"loaded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                             "source_rows": len(rows), "included": included, "excluded": excluded,
+                                             "warnings": [], "imported": True})
+    return {**guardrails.summary(included, excluded),
+            "next": "Add the next follow-up on the Emails tab, test it, then build the batch"}
+
+
+# people, org chart, LinkedIn -------------------------------------------------
+
+def people_sql():
+    return {"sql": people.book_sql(load_profile()["book"]),
+            "next": "Run it with the Snowflake SQL tool, then snowball-campaigns people-load <result file>"}
+
+
+def people_load(file):
+    p = load_profile()
+    return {**people.load_book(file, p["book"]), "next": "Open People in the app to see each account's org chart"}
+
+
+def _history(p):
+    try:
+        return History.load(p)
+    except KitError:
+        return None
+
+
+def _touches(h):
+    """email -> [{campaign, name, step, at}] for kit (and imported) campaigns, newest first."""
+    names = {}
+    out = {}
+    if h is None:
+        return out
+    for email, recs in h.by_email.items():
+        for r in recs:
+            if not r["sent"] or not r["campaign"]:
+                continue
+            if r["campaign"] not in names:
+                try:
+                    names[r["campaign"]] = specs.load(r["campaign"])["name"]
+                except KitError:
+                    names[r["campaign"]] = r["campaign"]
+            out.setdefault(email, []).append({"campaign": r["campaign"], "name": names[r["campaign"]],
+                                              "step": r["step"], "at": r["at"]})
+    for rows in out.values():
+        rows.sort(key=lambda x: x["at"], reverse=True)
+    return out
+
+
+def people_accounts():
+    b = people.book()
+    if not b:
+        return {"loaded": False, "accounts": []}
+    h = _history(load_profile())
+    li = people.linkedin()
+    sent = {e for e, recs in h.by_email.items() if any(r["sent"] for r in recs)} if h else set()
+    accounts = {}
+    for x in b["people"]:
+        a = accounts.setdefault(x["account_id"], {"account_id": x["account_id"], "account": x["account"],
+                                                   "segment": x["segment"], "owner": x["owner"], "people": 0,
+                                                   "connected": 0, "pending": 0, "emailed": 0, "replied": 0})
+        a["people"] += 1
+        status = li.get(x["id"], {}).get("status")
+        a["connected"] += status == "CONNECTED"
+        a["pending"] += status == "PENDING"
+        a["emailed"] += x["email"] in sent
+        a["replied"] += bool(h and x["email"] and h.replied(x["email"]))
+    return {"loaded": True, "loaded_at": b["loaded_at"], "owners": b.get("owners", []),
+            "accounts": sorted(accounts.values(), key=lambda a: a["account"].lower())}
+
+
+def people_account(account_id):
+    people.check_account(account_id)
+    members = people.account_people(account_id)
+    if not members:
+        raise KitError("No one from that account in your book. Refresh the book (people-sql, people-load).")
+    h = _history(load_profile())
+    touches = _touches(h)
+    li = people.linkedin()
+    rows = []
+    for x in members:
+        status = li.get(x["id"], {})
+        rows.append({**x, "linkedin": status.get("status", "NONE"), "linkedin_url": status.get("url"),
+                     "touches": touches.get(x["email"], [])[:10],
+                     "replied": bool(h and x["email"] and h.replied(x["email"])),
+                     "bounced": bool(h and x["email"] and h.bounced(x["email"])),
+                     "do_not_email": bool(h and x["email"] in h.dne)})
+    lines = people.org_lines(account_id)
+    return {"account_id": account_id, "account": members[0]["account"], "segment": members[0]["segment"],
+            "owner": members[0]["owner"], "people": rows, "lines": lines, "tree": org.build_tree(members, lines),
+            "levels": people.LEVEL_NAMES, "loaded_at": (people.book() or {}).get("loaded_at")}
+
+
+def org_set(account_id, person_id, action, manager_id=None):
+    """action: set (under manager_id), top, reset (back to the suggestion), reset-all."""
+    people.check_account(account_id)
+    members = people.account_people(account_id)
+    ids = {x["id"] for x in members}
+    lines = dict(people.org_lines(account_id))
+    if action == "reset-all":
+        lines = {}
+    else:
+        if person_id not in ids:
+            raise KitError("That person isn't in this account's chart")
+        if action == "reset":
+            lines.pop(person_id, None)
+        elif action == "top":
+            lines[person_id] = None
+        elif action == "set":
+            if manager_id not in ids:
+                raise KitError("Pick a manager from this account")
+            if not org.can_move(members, lines, person_id, manager_id):
+                raise KitError("They can't report to someone on their own team")
+            lines[person_id] = manager_id
+        else:
+            raise KitError("action must be set, top, reset or reset-all")
+    people.save_org_lines(account_id, lines)
+    return {"lines": lines, "tree": org.build_tree(members, lines)}
+
+
+def linkedin_set(person_id, status, url=None):
+    return {"person_id": person_id, **people.set_linkedin(person_id, status, url)}
+
+
+# pipeline board --------------------------------------------------------------
+
+def _board_state(cid):
+    return specs.read_json(cid, "board.json", {}) or {}
+
+
+def _compute_board(s, h, li):
+    cid = s["id"]
+    return boards.compute(s, _board_state(cid), specs.read_json(cid, "audience.json"), h.campaign_steps(cid), h,
+                          specs.read_json(cid, "outcomes.json", []), li, time.time())
+
+
+def board(cid):
+    p, s = load_profile(), specs.load(cid)
+    data = _compute_board(s, History.load(p), people.linkedin())
+    return {**data, "id": cid, "campaign": s["name"], "stopped_label": "Stopped"}
+
+
+def board_card(cid, email):
+    p, s = load_profile(), specs.load(cid)
+    h = History.load(p)
+    email = (email or "").strip().lower()
+    return {"email": email, "timeline": boards.timeline(email, h.campaign_steps(cid), h, specs.read_json(cid, "outcomes.json", []),
+                                                          _board_state(cid).get("log", []))}
+
+
+def board_move(cid, emails, stage_id):
+    p, s = load_profile(), specs.load(cid)
+    if not isinstance(emails, list) or not emails:
+        raise KitError("Pick at least one card")
+    state = _board_state(cid)
+    stages = state.get("stages") or boards.DEFAULT_STAGES
+    stage = next((x for x in stages if x["id"] == stage_id), None)
+    if stage is None:
+        raise KitError("That stage isn't on this board")
+    current = {c["email"]: c for c in _compute_board(s, History.load(p), {})["cards"]}
+    outcomes = specs.read_json(cid, "outcomes.json", [])
+    manual, log = state.setdefault("manual", {}), state.setdefault("log", [])
+    now, moved, logged = time.time(), 0, 0
+    for email in {str(e).strip().lower() for e in emails}:
+        card = current.get(email)
+        if card is None or card["stopped"]:
+            continue
+        manual[email] = {"stage": stage_id, "at": now}
+        log.append({"email": email, "stage": stage_id, "stage_name": stage["name"], "at": now})
+        moved += 1
+        kind = boards.OUTCOME_FOR.get(stage_id)
+        same = {"meeting", "registered"} if kind == "meeting" else {kind}
+        if kind and not any(o["email"] == email and o["kind"] in same for o in outcomes):
+            outcomes.append({"email": email, "kind": kind, "note": "Moved on the board",
+                             "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+            logged += 1
+    state["log"] = log[-5000:]
+    specs.write_json(cid, "board.json", state)
+    if logged:
+        specs.write_json(cid, "outcomes.json", outcomes)
+    return {"moved": moved, "outcomes_logged": logged}
+
+
+def board_stages(cid, stages):
+    specs.load(cid)
+    state = _board_state(cid)
+    new, moved = boards.normalize_stages(stages, state.get("stages") or boards.DEFAULT_STAGES)
+    for m in (state.get("manual") or {}).values():
+        if m["stage"] in moved:
+            m["stage"] = moved[m["stage"]]
+    state["stages"] = new
+    specs.write_json(cid, "board.json", state)
+    return {"stages": new}
+
+
 # app views -------------------------------------------------------------------
 
 def _next_action(s, p, aud, status_, problems):
+    locked = specs.locked_steps(s)
+    if locked:
+        if not aud:
+            return "Load the people from Snowhouse (Audience tab) to re-check opt-outs"
+        if len(s.get("followups") or []) <= locked - 1:
+            room = p["limits"]["max_followups"] - (locked - 1)
+            return (f"Imported with {locked} step(s) sent. Add follow-up {locked} on the Emails tab to continue"
+                    if room > 0 else "All follow-ups are used for this campaign")
     if not s.get("variants"):
         return "Write the email versions (Emails tab or Ask Cortex Code)"
     if not aud:
@@ -570,6 +908,11 @@ def home():
         if h is not None:
             st = _status(s, p, h)
             row.update({"steps": st["steps"], "replied": st["replied"], "bounced": st["bounced"]})
+            try:
+                b = _compute_board(s, h, people.linkedin())
+                row["funnel"] = [{"name": x["name"], "count": b["counts"].get(x["id"], 0)} for x in b["stages"]]
+            except (KitError, KeyError, ValueError):
+                pass  # a funnel is a nice-to-have on the list; the board tab shows the real error
         out["campaigns"].append(row)
     return out
 
@@ -588,8 +931,16 @@ def campaign_detail(cid):
     for x in (aud or {}).get("included", []):
         samples.setdefault(x.get("variant"), x)
     emails = []
+    locked = specs.locked_steps(s)
     for step in _steps(s):
         for key in s.get("variants") or {}:
+            if step <= locked:
+                n_sent = st["steps"].get(step, {}).get("sent", 0)
+                emails.append({"step": step, "variant": key, "locked": True, "people": n_sent,
+                               "subject": "; ".join((s.get("imported") or {}).get("subjects", [])[:3]) if step == 1
+                               else f"Re: (each person's original subject)", "text": "", "html": "", "lint": [],
+                               "tests": {}, "gate": []})
+                continue
             person = samples.get(key) or {"first": "Alex", "account": "Example Co"}
             subject, text, html_ = render(s, step, key, person["first"], p, account=person.get("account"))
             t = deliverability.status(s, step, key, p)
@@ -610,6 +961,7 @@ def campaign_detail(cid):
                             "created": datetime.fromtimestamp(f.stat().st_mtime, timezone.utc).isoformat(timespec="minutes")})
     excluded = Counter(x["reason"] for x in (aud or {}).get("excluded", []))
     return {"spec": s, "problems": problems, "limits": p["limits"], "required_tests": p["required_tests"],
+            "locked_steps": locked, "imported": s.get("imported"),
             "thresholds": {"mail_tester": p["min_mail_tester_score"], "glockapps": p["min_glockapps_inbox_rate"]},
             "audience": None if not aud else {
                 "loaded_at": aud["loaded_at"], "source_rows": aud.get("source_rows"), "included": aud["included"],

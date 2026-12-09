@@ -7,7 +7,7 @@ name = "snowball-campaigns"
 version = "0.1.0"
 description = "Cortex Code campaign kit: audience, guardrails, deliverability tests and paced Gmail sends for Snowflake sellers"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["snowflake-connector-python[secure-local-storage]>=3.12,<5"]
 
 [project.scripts]
 snowball-campaigns = "snowball_campaigns.cli:main"

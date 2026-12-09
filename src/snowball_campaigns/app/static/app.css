@@ -81,4 +81,52 @@ tr:last-child td { border-bottom: 0; }
 .step h3 { display: flex; justify-content: space-between; }
 .empty { text-align: center; padding: 40px; color: var(--muted); }
 .kbd { font: 12px SFMono-Regular, Menlo, monospace; background: var(--soft); padding: 1px 6px; border-radius: 4px; }
+.row.tight { gap: 4px; flex-wrap: nowrap; }
+.ellip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.dot.ok { background: #10b981; }
+.li-dot { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 4px; font: 700 10px/1 -apple-system, sans-serif; color: #fff; background: #a3a29d; }
+.li-dot.on { background: #0a66c2; }
+.chip { font-size: 11px; padding: 0 6px; border-radius: 6px; background: var(--soft); color: var(--muted); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip.set { background: #f3e8ff; color: #6b21a8; }
+.tight-list { margin: 4px 0; padding-left: 18px; }
+/* funnel on campaign cards */
+.funnel { margin-top: 10px; display: grid; gap: 3px; }
+.funnel-row { display: grid; grid-template-columns: 96px 1fr 34px; gap: 6px; align-items: center; }
+.funnel-bar { height: 6px; background: var(--soft); border-radius: 3px; overflow: hidden; }
+.funnel-bar i { display: block; height: 100%; background: var(--accent); }
+/* org chart */
+.org-tools { margin: 8px 0; }
+.org-wrap { display: grid; grid-template-columns: 1fr 300px; gap: 12px; }
+.org { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: auto; height: 68vh; position: relative; }
+.org-size { position: relative; }
+.org-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.org-lines { position: absolute; left: 0; top: 0; pointer-events: none; }
+.org-lines path { fill: none; stroke: #cfccc4; stroke-width: 1.5; }
+.org-lines path.manual { stroke: #a855f7; stroke-dasharray: 4 3; }
+.onode { position: absolute; background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--bar); border-radius: 8px; padding: 6px 8px; cursor: grab; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.onode:hover { border-color: var(--accent); border-left-color: var(--bar); }
+.onode.selected { box-shadow: 0 0 0 2px var(--accent); }
+.onode.drop { box-shadow: 0 0 0 3px #10b981; }
+.onode.dim { opacity: .45; }
+.onode-top { display: flex; justify-content: space-between; gap: 6px; font-size: 13px; }
+.onode-top b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.onode-title { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.onode-foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; }
+.org-fold { padding: 0 6px; font-size: 11px; line-height: 16px; }
+.org-side { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; height: 68vh; overflow: auto; }
+.org-side select { max-width: 100%; }
+/* board */
+.board { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; align-items: flex-start; margin-top: 10px; }
+.bcol { flex: 0 0 236px; width: 236px; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; max-height: 72vh; }
+.bcol.drop { border-color: #10b981; box-shadow: 0 0 0 2px #a7f3d0; }
+.bcol.stopped { background: var(--bad-bg); }
+.bcol-head { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.bcol-body { padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.bcol-collapsed { flex: 0 0 auto; writing-mode: vertical-rl; padding: 12px 6px; }
+.bcard { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px; cursor: grab; font-size: 13px; overflow-wrap: anywhere; min-width: 0; }
+.bcard:hover { border-color: var(--accent); }
+.bempty { text-align: center; padding: 14px 0; }
+.bulk { background: #e8f6fc; border: 1px solid #bfe6f7; border-radius: var(--radius); padding: 8px 12px; margin-top: 10px; }
+@media (max-width: 960px) { .org-wrap { grid-template-columns: 1fr; } .org-side { height: auto; } }
 @media (max-width: 860px) { .email { grid-template-columns: 1fr; } .top { flex-wrap: wrap; } }

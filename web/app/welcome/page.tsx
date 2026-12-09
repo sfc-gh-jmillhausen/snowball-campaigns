@@ -1,0 +1,187 @@
+'use client';
+
+import { Loader } from '@/components/loader';
+import { ErrorNote } from '@/components/shell';
+import { api, connectPrompt, senderState, type Heartbeat } from '@/lib/client';
+import { copyText } from '@/lib/clipboard';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
+import { finishTestOnboarding } from '@/lib/onboarding-test';
+
+type Owner = { name: string; email: string | null; accounts: number; people: number; how: 'yours' | 'assigned' | 'added' };
+type MeData = {
+  me: { login: string; email: string; name: string };
+  profile: { first_name: string; intro: string; book: string[]; onboarded_at: string | null; test_onboarding?: boolean } | null;
+  detected: { role: string | null; owners: Owner[] };
+  book: Owner[];
+  sender: Heartbeat;
+};
+
+const HOW = [
+  { title: 'Choose who gets the email',
+    body: 'Start with your accounts, then choose the people you want to reach. The audience check leaves out opt-outs, people in an active Outreach sequence, recent replies, and anyone you emailed in the last 28 days. You can see why each person was left out.' },
+  { title: 'Review every email before sending',
+    body: 'Every recipient’s email address is checked before sending, and every message gets a copy check. You see who will receive it and the exact email they’ll get. Nothing sends until you approve the batch; changes require another review.' },
+  { title: 'Send from your Gmail and watch replies',
+    body: 'Approved emails send from your own snowflake.com Gmail, paced on weekdays from 9 to 5. A reply stops that person’s follow-ups. Your campaign board shows replies, meetings, and opportunities.' },
+];
+
+export default function Welcome() {
+  const router = useRouter();
+  const { data, error } = useQuery({ queryKey: ['me-full'], queryFn: () => api<MeData>('/api/me') });
+  const [step, setStep] = useState(0);
+  const [book, setBook] = useState<Owner[] | null>(null);
+  const [first, setFirst] = useState('');
+  const [intro, setIntro] = useState('');
+
+  useEffect(() => {
+    if (!data || book) return;
+    // Test mode starts from scratch, as a brand-new user would see it.
+    const fresh = !!data.profile?.test_onboarding;
+    setBook(!fresh && data.profile?.book?.length ? data.book : data.detected.owners);
+    setFirst((!fresh && data.profile?.first_name) || data.me.name.split(' ')[0]);
+    setIntro((!fresh && data.profile?.intro) || '');
+  }, [data, book]);
+
+  const save = useMutation({
+    // Test runs never save, so the real profile is untouched.
+    mutationFn: async (finish: boolean) => data?.profile?.test_onboarding ? null : api('/api/me', { method: 'PUT', body: { book: (book ?? []).map((b) => b.name), first_name: first, intro, onboarded: finish } }),
+  });
+
+  const steps = ['Confirm your accounts', 'Choose recipients', 'Review & approve', 'Send & follow up', 'Connect your sender'];
+  const next = async () => {
+    if (step === 0) await save.mutateAsync(false);
+    setStep((s) => Math.min(s + 1, steps.length - 1));
+  };
+
+  return (
+    <div className="onboard">
+      <div className="brand" style={{ marginBottom: 24 }}><img src="/icon.png" alt="" /><span>Snowball <b>Campaigns</b></span></div>
+      {data?.profile?.test_onboarding && (
+        <div className="next"><b>Test mode: </b>this is the first sign-in a new user sees. Nothing here is saved. Turn it off in Settings.</div>
+      )}
+      <h1>Welcome to Snowball Campaigns</h1>
+      <div className="muted">Step {step + 1} of {steps.length}</div>
+      <div className="tabs" aria-label="Progress">
+        {steps.map((t, i) => <button key={t} className={i === step ? 'active' : ''} disabled={i > step} onClick={() => setStep(i)}>{t}</button>)}
+      </div>
+      <ErrorNote error={error ?? save.error} />
+      {!data ? <Loader full messages={['Looking you up', 'Finding accounts where you\'re the AE or lead SE', 'Counting contacts in your book', 'Almost there']} /> : (
+        <>
+          {step === 0 && book && (
+            <You data={data} book={book} setBook={setBook} first={first} setFirst={setFirst} intro={intro} setIntro={setIntro} />
+          )}
+          {step >= 1 && step <= HOW.length && <How i={step - 1} />}
+          {step === steps.length - 1 && <Connect data={data} onDone={async () => { await save.mutateAsync(true); finishTestOnboarding(); router.replace('/'); }} busy={save.isPending} />}
+        </>
+      )}
+      {data && step < steps.length - 1 && (
+        <div className="row" style={{ marginTop: 16 }}>
+          <button onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0}>Back</button>
+          <button className="primary" onClick={next} disabled={save.isPending || (step === 0 && (!book?.length || !first.trim()))}>
+            {step === 0 ? 'Confirm' : 'Next'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function You({ data, book, setBook, first, setFirst, intro, setIntro }: {
+  data: MeData; book: Owner[]; setBook: (b: Owner[]) => void; first: string; setFirst: (s: string) => void; intro: string; setIntro: (s: string) => void;
+}) {
+  const role = data.detected.role;
+  const accounts = book.reduce((n, b) => n + b.accounts, 0);
+  const people = book.reduce((n, b) => n + b.people, 0);
+  return (
+    <>
+      <p style={{ margin: '0 0 14px' }}>
+        Hi {data.me.name.split(' ')[0]}! {role ? <>You&apos;re {role === 'AE' ? 'an AE' : role === 'SE' ? 'an SE' : 'an AE and SE'}, and these are the books you&apos;ll email. </> : <>We didn&apos;t find accounts assigned to you, so add the books you work. </>}
+        {accounts > 0 && <>That&apos;s <b>{accounts}</b> accounts and <b>{people.toLocaleString()}</b> contacts.</>}
+      </p>
+      {book.length > 0 && (
+        <table className="books">
+          <tbody>
+            <tr><th>Book</th><th>How</th><th>Contacts</th><th></th></tr>
+            {book.map((b) => (
+              <tr key={b.name}>
+                <td>{b.name}&apos;s accounts</td>
+                <td>{b.how === 'yours' ? 'You own these' : b.how === 'assigned' ? 'You\'re the lead SE' : 'Added by you'}</td>
+                <td>{b.people ? b.people.toLocaleString() : ''}</td>
+                <td style={{ textAlign: 'right' }}>
+                  <button className="danger small" onClick={() => setBook(book.filter((x) => x.name !== b.name))} disabled={book.length === 1}>Remove</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {!role && <div className="panel"><AddBook onAdd={(o) => !book.some((b) => b.name === o.name) && setBook([...book, o])} /></div>}
+    </>
+  );
+}
+
+function AddBook({ onAdd }: { onAdd: (o: Owner) => void }) {
+  const [term, setTerm] = useState('');
+  const { data } = useQuery({
+    queryKey: ['owners', term], enabled: term.trim().length >= 2,
+    queryFn: () => api<{ owners: { name: string; accounts: number }[] }>('/api/me', { body: { q: term } }),
+  });
+  return (
+    <div>
+      <label htmlFor="addbook">Work another AE&apos;s accounts too? Add their book</label>
+      <input id="addbook" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Type an AE's name" style={{ width: 320 }} />
+      {!!data?.owners.length && (
+        <table style={{ maxWidth: 420, marginTop: 6 }}>
+          <tbody>
+            {data.owners.map((o) => (
+              <tr key={o.name} style={{ cursor: 'pointer' }} onClick={() => { onAdd({ name: o.name, email: null, accounts: o.accounts, people: 0, how: 'added' }); setTerm(''); }}>
+                <td>{o.name}</td><td className="muted">{o.accounts} accounts</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+function How({ i }: { i: number }) {
+  const h = HOW[i];
+  return (
+    <div className="panel" style={{ maxWidth: 720 }}>
+      <h3>{h.title}</h3>
+      <p className="muted" style={{ margin: 0 }}>{h.body}</p>
+    </div>
+  );
+}
+
+function Connect({ data, onDone, busy }: { data: MeData; onDone: () => void; busy: boolean }) {
+  const { data: live } = useQuery({ queryKey: ['sender'], queryFn: () => api<{ sender: Heartbeat; state_schema: string }>('/api/sender'), refetchInterval: 5_000 });
+  const s = senderState(live?.sender ?? data.sender);
+  const [copied, setCopied] = useState(false);
+  const prompt = useMemo(() => connectPrompt(data.me.email, live?.state_schema ?? ''), [data.me.email, live?.state_schema]);
+  return (
+    <>
+      <p className="muted">
+        Last step: connect your Gmail. Sending runs on your Mac so your Gmail password and keys never leave it. Copy this into Cortex Code.
+        It installs the sender, walks you through your Gmail app password and email verification setup, and keeps it running in the background.
+      </p>
+      <div className="panel">
+        <div className="row spread">
+          <h3>Set up with Cortex Code</h3>
+          <button onClick={async () => setCopied(await copyText(prompt))}>{copied ? 'Copied' : 'Copy prompt for Cortex Code'}</button>
+        </div>
+        <div className="code">{prompt}</div>
+      </div>
+      <div className="row">
+        <span className={`pill ${s.tone === 'ok' ? 'ok' : 'warn'}`}>{s.label}</span>
+        <span className="muted small">{s.tone === 'ok' ? s.detail : 'This turns green on its own when your sender checks in.'}</span>
+      </div>
+      <div className="row" style={{ marginTop: 16 }}>
+        <button className="primary" onClick={onDone} disabled={busy}>{s.tone === 'ok' ? 'Start my first campaign' : "I'll connect later"}</button>
+      </div>
+    </>
+  );
+}

@@ -94,11 +94,14 @@ async function route() {
   main.replaceChildren(el("div", { class: "loading" }, "Loading"));
   try {
     const m = h.match(/^\/c\/([a-z0-9-]+)(?:\/(\w+))?/);
+    const acct = h.match(/^\/people\/(001[A-Za-z0-9]{12,15})(?:\/(\w+))?/);
     if (m) await viewCampaign(m[1], m[2] || "overview");
+    else if (acct) await viewAccount(acct[1], acct[2] || "chart");
+    else if (h.startsWith("/people")) await viewPeople();
     else if (h.startsWith("/results")) await viewResults();
     else if (h.startsWith("/setup")) await viewSetup();
     else await viewHome();
-    if (m || h.startsWith("/results")) GET("/api/home").then((x) => senderPill(x.sender)).catch(() => {});
+    if (m || h.startsWith("/results") || h.startsWith("/people")) GET("/api/home").then((x) => senderPill(x.sender)).catch(() => {});
   } catch (e) { main.replaceChildren(el("div", { class: "panel" }, el("b", {}, "Couldn't load: "), e.message)); }
 }
 function senderPill(sender) {
@@ -147,20 +150,27 @@ function campaignCard(c) {
   return el("div", { class: "card link", onclick: () => (location.hash = `#/c/${c.id}/overview`) },
     el("div", { class: "row spread" }, el("h3", {}, c.name), pill(c.type, "info")),
     el("div", { class: "muted small" }, c.id),
-    el("div", { class: "stats" }, stat(c.people, "people"), stat(sent, "emails sent"), stat(c.replied ?? 0, "replies")));
+    el("div", { class: "stats" }, stat(c.people, "people"), stat(sent, "emails sent"), stat(c.replied ?? 0, "replies")),
+    c.funnel ? funnel(c.funnel) : null);
+}
+function funnel(stages) {
+  const max = Math.max(1, ...stages.map((s) => s.count));
+  return el("div", { class: "funnel" }, stages.map((s) => el("div", { class: "funnel-row", title: `${s.name}: ${s.count}` },
+    el("span", { class: "small muted" }, s.name), el("span", { class: "funnel-bar" }, el("i", { style: `width:${Math.round((100 * s.count) / max)}%` })),
+    el("span", { class: "small" }, s.count))));
 }
 
 // campaign ---------------------------------------------------------------------
-const TABS = [["overview", "Overview"], ["audience", "Audience"], ["emails", "Emails"], ["tests", "Tests"], ["send", "Send"], ["replies", "Replies"]];
+const TABS = [["overview", "Overview"], ["board", "Board"], ["audience", "Audience"], ["emails", "Emails"], ["tests", "Tests"], ["send", "Send"], ["replies", "Replies"]];
 async function viewCampaign(id, tab) {
   const d = await GET(`/api/campaigns/${id}`);
   const s = d.spec;
-  const views = { overview: tabOverview, audience: tabAudience, emails: tabEmails, tests: tabTests, send: tabSend, replies: tabReplies };
+  const views = { overview: tabOverview, board: tabBoard, audience: tabAudience, emails: tabEmails, tests: tabTests, send: tabSend, replies: tabReplies };
   const body = el("div", {});
   $("main").replaceChildren(
     el("div", { class: "row spread" }, el("div", {}, el("a", { href: "#/", class: "small" }, "All campaigns"),
       el("h1", {}, s.name), el("div", { class: "muted" }, `${s.type} | ${s.id}`)),
-      el("div", { class: "row" }, pill(`${d.audience ? d.audience.included.length : 0} people`, "info"),
+      el("div", { class: "row" }, d.imported ? pill("Imported", "warn") : null, pill(`${d.audience ? d.audience.included.length : 0} people`, "info"),
         pill(`${d.status.replied || 0} replies`, d.status.replied ? "ok" : ""))),
     el("div", { class: "next" }, el("b", {}, "Next: "), d.next),
     el("div", { class: "tabs" }, TABS.map(([k, label]) => el("a", { href: `#/c/${id}/${k}`, class: k === tab ? "active" : "" }, label))),
@@ -206,14 +216,20 @@ function tabOverview(d, body) {
     el("h3", {}, n === "1" ? "First email" : `Follow-up ${n - 1}`, pill(`${st.sent} sent`, st.sent ? "ok" : "")),
     st.queued ? el("div", { class: "small" }, `${st.queued} queued`) : null,
     d.status.followups[n] ? el("div", { class: "small muted" }, `${d.status.followups[n].ready_now} ready now`) : null));
+  const im = d.imported;
   body.replaceChildren(
     el("div", { class: "steps" }, steps),
+    im ? el("div", { class: "panel" }, el("h3", {}, "Imported from your sent history"),
+      el("p", { class: "muted" }, `${im.people} people, first sent ${im.first_sent.slice(0, 10)}. ` +
+        `${im.steps_sent === 1 ? "The first email" : `The first email and ${im.steps_sent - 1} follow-up(s)`} went out before this kit; ` +
+        "they're locked. New follow-ups reply in each person's original thread."),
+      el("div", { class: "small" }, "Subjects: ", im.subjects.join(" | "))) : null,
     el("h2", {}, "Campaign"),
     el("div", { class: "panel" }, el("label", {}, "Theme"), theme, el("label", {}, "Call to action"), el("div", { class: "row" }, cta),
       el("label", {}, "Links (max 3 in an email, public https pages)"), links,
       s.type === "event" ? el("div", {}, el("label", {}, "Event"), el("div", { class: "row" }, evName, evDate, evUrl)) : null),
-    el("h2", {}, "Audience"),
-    el("div", { class: "panel" }, el("label", {}, "Books (Salesforce account owners)"), el("div", { class: "row" }, owners),
+    im ? null : el("h2", {}, "Audience"),
+    im ? null : el("div", { class: "panel" }, el("label", {}, "Books (Salesforce account owners)"), el("div", { class: "row" }, owners),
       el("label", {}, "Accounts"), custL, prosL, leadsL, el("label", {}, "Seniority"), icL, ldL, el("label", {}, "Side"), techL, bizL,
       el("label", {}, "People per account (leaders first)"), per,
       el("p", { class: "small muted" }, "Changing the audience means reloading it on the Audience tab.")),
@@ -225,21 +241,25 @@ function tabOverview(d, body) {
 }
 
 function tabAudience(d, body) {
-  const id = d.spec.id;
+  const id = d.spec.id, im = !!d.imported;
   const file = el("input", { placeholder: "/Users/you/.snowflake/cortex/cache/tool_outputs/.../query_001.json", class: "grow" });
   const load = el("button", { class: "primary", onclick: () => run(load, async () => {
-    const r = await POST(`/api/campaigns/${id}/audience-load`, { file: file.value.trim() });
+    const r = await POST(`/api/campaigns/${id}/${im ? "import-load" : "audience-load"}`, { file: file.value.trim() });
     toast(`${r.included} in, ${r.excluded} left out`); reload();
   }) }, "Load result file");
   const showSql = el("button", { onclick: () => run(showSql, async () => {
-    const r = await GET(`/api/campaigns/${id}/audience-sql`);
-    modal(el("h2", {}, "Audience SQL"), el("p", { class: "muted" }, "Run with the Snowflake SQL tool on Snowhouse. The pad column makes it save the result to a file."),
+    const r = await GET(`/api/campaigns/${id}/${im ? "import-sql" : "audience-sql"}`);
+    modal(el("h2", {}, im ? "People lookup SQL" : "Audience SQL"), el("p", { class: "muted" }, "Run with the Snowflake SQL tool on Snowhouse. The pad column makes it save the result to a file."),
       el("div", { class: "code" }, r.sql), el("div", { class: "row" }, el("button", { onclick: () => copy(r.sql, "SQL") }, "Copy SQL"), el("button", { onclick: closeModal }, "Close")));
   }) }, "Show SQL");
+  const prompt = im
+    ? `Use the snowball-campaigns-build skill to refresh the imported people for campaign ${id}: run \`snowball-campaigns import-sql ${id}\` with the Snowflake SQL tool, then \`snowball-campaigns import-load ${id} <result file>\`.`
+    : `Use the snowball-campaigns-build skill to load the audience for campaign ${id}: run \`snowball-campaigns audience-sql ${id} --pad\` with the Snowflake SQL tool and give me the result file path.`;
   const loader = el("div", { class: "panel" },
-    el("h3", {}, d.audience ? "Reload the audience" : "Load the audience"),
-    el("p", { class: "muted" }, "Cortex Code runs the query on Snowhouse with your login and tells you where it saved the result. Paste that file path here."),
-    el("div", { class: "row" }, el("button", { onclick: () => copy(`Use the snowball-campaigns-build skill to load the audience for campaign ${id}: run \`snowball-campaigns audience-sql ${id} --pad\` with the Snowflake SQL tool and give me the result file path.`) }, "Copy prompt for Cortex Code"), showSql),
+    el("h3", {}, im ? "Refresh people from Snowhouse" : d.audience ? "Reload the audience" : "Load the audience"),
+    el("p", { class: "muted" }, im ? "Same people who got the original emails, with current Salesforce data. Re-checks opt-outs before any follow-up."
+      : "Cortex Code runs the query on Snowhouse with your login and tells you where it saved the result. Paste that file path here."),
+    el("div", { class: "row" }, el("button", { onclick: () => copy(prompt) }, "Copy prompt for Cortex Code"), showSql),
     el("label", {}, "Result file"), el("div", { class: "row" }, file, load));
   if (!d.audience) { body.replaceChildren(loader); return; }
   const a = d.audience;
@@ -282,6 +302,9 @@ function tabEmails(d, body) {
   }) }, "Save emails");
   const cards = Object.keys(variants).map((key) => {
     const v = variants[key], e = byKey[`1:${key}`] || {};
+    if (v.locked) return el("div", { class: "card" },
+      el("h3", {}, "First email ", pill("Sent before import", "ok"), " ", pill(`${e.people || 0} sent`, "info")),
+      el("div", { class: "subject" }, e.subject || v.subject), el("p", { class: "muted small" }, v.paragraphs.join(" ")));
     const subj = el("input", { value: v.subject || "", class: "grow", oninput: (ev) => (v.subject = ev.target.value) });
     const text = el("textarea", { oninput: (ev) => (v.paragraphs = toParas(ev.target.value)) }, paras(v));
     const why = el("input", { value: v.why || "", class: "grow", placeholder: "Who this is for", oninput: (ev) => (v.why = ev.target.value) });
@@ -299,6 +322,9 @@ function tabEmails(d, body) {
   const fups = followups.map((f, i) => {
     const v = f.variants.default || Object.values(f.variants)[0] || (f.variants.default = { paragraphs: [] });
     const e = byKey[`${i + 2}:${Object.keys(variants)[0]}`] || {};
+    if (f.locked) return el("div", { class: "card" },
+      el("h3", {}, `Follow-up ${i + 1} `, pill("Sent before import", "ok"), " ", pill(`${e.people || 0} sent`, "info")),
+      el("p", { class: "muted small" }, v.paragraphs.join(" ")));
     const days = el("input", { type: "number", min: d.limits.followup_gap_business_days, value: f.after_business_days, style: "width:80px",
       oninput: (ev) => (f.after_business_days = Number(ev.target.value)) });
     return el("div", { class: "card" },
@@ -314,7 +340,7 @@ function tabEmails(d, body) {
     followups.push({ after_business_days: d.limits.followup_gap_business_days, variants: { default: { paragraphs: [] } } }); save.click();
   } }, followups.length >= d.limits.max_followups ? `Max ${d.limits.max_followups} follow-ups` : "Add follow-up");
   body.replaceChildren(
-    el("div", { class: "row spread" }, el("div", { class: "row" }, save, addKey, add),
+    el("div", { class: "row spread" }, el("div", { class: "row" }, save, d.imported ? null : addKey, d.imported ? null : add),
       el("button", { onclick: () => copy(`Use the snowball-campaigns-build skill to draft the email versions and follow-ups for campaign ${s.id} in my voice.`) }, "Draft with Cortex Code")),
     el("p", { class: "muted small" }, "The greeting, your sign-off, campaign links and the unsubscribe footer are added for you."),
     cards.length ? cards : el("div", { class: "empty" }, "No versions yet. Add one, or draft them with Cortex Code."),
@@ -343,7 +369,7 @@ function tabTests(d, body) {
     const chk = pend[k] ? el("button", { onclick: (ev) => check(ev.target, e, kind) }, "Check result") : null;
     return el("div", { class: "row" }, value === null || value === undefined ? pill("not run") : pill(kind === "glockapps" ? `${Math.round(value * 100)}% inbox` : `${value}/10`, ok ? "ok" : "bad"), start, chk);
   };
-  const rows = d.emails.map((e) => ({ ...e, label: `${e.step === 1 ? "First email" : "Follow-up " + (e.step - 1)} / ${e.variant}` }));
+  const rows = d.emails.filter((e) => !e.locked).map((e) => ({ ...e, label: `${e.step === 1 ? "First email" : "Follow-up " + (e.step - 1)} / ${e.variant}` }));
   body.replaceChildren(
     el("p", { class: "muted" }, `Every version needs lint + mail-tester ${mt}/10. Each step needs one GlockApps test at ${Math.round(gl * 100)}%+ inbox. ` +
       "Results are tied to the exact copy; editing resets them. Versions with identical emails share results."),
@@ -374,6 +400,9 @@ async function tabSend(d, body) {
         held.length ? table([["Held", 0], ["People", 1]], held) : null);
     }) }, `Build ${n === "1" ? "first email" : "follow-up " + (n - 1)} batch`);
     const f = d.status.followups[n];
+    if (Number(n) <= (d.locked_steps || 0)) return el("div", { class: "step" },
+      el("h3", {}, n === "1" ? "First email" : `Follow-up ${n - 1}`, pill(`${st.sent} sent`, st.sent ? "ok" : "")),
+      el("div", { class: "small muted" }, "Sent before import"));
     return el("div", { class: "step" },
       el("h3", {}, n === "1" ? "First email" : `Follow-up ${n - 1}`, pill(`${st.sent} sent`, st.sent ? "ok" : "")),
       f ? el("div", { class: "small muted" }, `${f.ready_now} ready now`, Object.keys(f.held).length ? ` | held: ${Object.entries(f.held).map(([k, v]) => `${k} ${v}`).join(", ")}` : "") : null,
@@ -481,6 +510,11 @@ async function viewSetup() {
       ["How to fix", (c) => c.fix ? el("div", { class: "row" }, el("span", { class: "kbd" }, c.fix), el("button", { onclick: () => copy(c.fix, "Command") }, "Copy")) : ""]], doc.checks),
     el("p", { class: "muted small" }, "Run commands that store passwords or keys in your own Terminal, never in a chat."),
     promptBox("Finish setup with Cortex Code", "Use the snowball-campaigns-setup skill to finish my setup."),
+    h.has_profile ? el("div", { class: "panel" }, el("h3", {}, "Daily send limit"),
+      el("div", { class: "row" },
+        el("input", { id: "cap", type: "number", min: 1, max: 1000, value: h.profile.limits.daily_cap }),
+        el("span", { class: "muted small" }, "emails per 24h (max 1000)"),
+        el("button", { onclick: async () => { try { await POST("/api/daily-cap", { daily_cap: $("cap").value }); toast("Daily limit saved"); viewSetup(); } catch (e) { toast(e.message, true); } } }, "Save"))) : null,
     h.has_profile ? el("div", { class: "panel" }, el("h3", {}, "Profile"),
       el("div", {}, `${h.profile.name} (${h.profile.email}), ${h.profile.role}`), el("div", { class: "muted" }, `Book: ${(h.profile.book || []).join(", ")}`)) : null);
 }

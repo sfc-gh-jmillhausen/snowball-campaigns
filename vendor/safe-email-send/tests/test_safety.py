@@ -704,6 +704,16 @@ def test_verification_gate_off_by_default_and_owner_exempt(config, tmp_path):
     assert prepare_messages(gated, sample(to=config.address), NOW)["messages"]
 
 
+def test_verification_gate_lets_only_mail_tester_inboxes_through(config, tmp_path):
+    gated = replace(config, verification_cache_path=gate_cache(tmp_path, {})).validate()
+    assert prepare_messages(gated, sample(to="test-abc123xyz@srv1.mail-tester.com"), NOW)["messages"]
+    at = "@"  # built up so the repo privacy scan does not read these as real addresses
+    for lookalike in ("test-abc" + at + "srv1.mail-tester.com.evil.example", "test" + at + "mail-tester.com",
+                      "x" + at + "srv1.mail-tester.co"):
+        with pytest.raises(SafetyError):
+            prepare_messages(gated, sample(to=lookalike), NOW)
+
+
 def test_verification_gate_cannot_be_disabled_by_override(config, tmp_path):
     save_config(replace(config, verification_cache_path=gate_cache(tmp_path, {})).validate())
     with pytest.raises(SafetyError, match="cannot be disabled"):

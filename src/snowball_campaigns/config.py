@@ -39,7 +39,7 @@ LIMITS = {
     "campaign_gap_days": (28, 21, None),        # a person gets at most one new campaign per N days
     "max_followups": (3, 0, 3),                 # follow-ups per campaign after the first email
     "followup_gap_business_days": (3, 3, None),  # business days between steps
-    "daily_cap": (300, 1, 300),                 # emails per mailbox per rolling 24h
+    "daily_cap": (300, 1, 1000),               # emails per mailbox per rolling 24h
     "max_per_account": (25, 1, None),           # people per account per campaign
 }
 

@@ -7,10 +7,44 @@ description: "First-time setup for snowball-campaigns, the campaign email kit: i
 
 One-time, per person, about 15 minutes. Nothing here sends to customers.
 
+**Two modes:**
+- **Sender mode**: the user came from the Snowball web app's "Connect your Gmail" prompt. It names their
+  email and the app's state schema. Follow "Sender mode" below. The app already knows their book and
+  limits, so skip the profile questions.
+- **Local mode** (no web app): follow "Steps".
+
 ## Rules
 - Never ask for or accept a password or API key in chat. The user stores secrets in their own Terminal (suggest `! <command>` so it runs in this session's terminal, hidden prompt only).
 - Never copy another person's profile, signature or keys.
-- Setup is not send approval. Don't start the background sender here.
+- Setup is not send approval. Don't start safe-email-send's background sender (`service-install`) here.
+  The bridge (`snowball-campaigns sender install`) is fine: it only sends batches the user approved in the app.
+
+## Sender mode
+
+1. **Install** as in step 1 below (clone or `git pull` the repo first if the prompt asked).
+2. **Signature** as in step 2.
+3. **Minimal profile** (the app owns book, limits and tests; the bridge syncs them down):
+   ```sh
+   snowball-campaigns init --name "First Last" --email <email from the prompt> \
+     --state-schema <schema from the prompt> --snowflake-connection <their Snowhouse connection name> \
+     --book "<any one owner name; replaced on first sync>" \
+     --signature-html ~/.config/snowball-campaigns/signature.html --signature-text ~/.config/snowball-campaigns/signature.txt
+   ```
+   Find the connection name with `snow connection list` (the Snowhouse one, `SFCOGSOPS-SNOWHOUSE...`).
+4. **Sender**, **ZeroBounce** as in steps 4 and 5. mail-tester and GlockApps are optional here; set them
+   up only if the user wants to require them (Settings in the app).
+5. **Connect:**
+   ```sh
+   snowball-campaigns sender once      # signs in to Snowhouse (a browser may open), checks in, syncs the ledger
+   snowball-campaigns sender install   # keeps it running in the background, starts at login
+   snowball-campaigns sender status
+   ```
+   The app's sender badge turns green within a minute. If `once` fails with a grant error, the user's
+   role needs USAGE on the state schema and its SC_AGENT_* procedures; tell them to ask the app owner.
+6. **Existing local campaigns** (someone who used the local app before): `snowball-campaigns sender migrate`
+   copies campaigns, audiences, the do-not-email list and the full send ledger to the app. Campaigns
+   already in the app are not overwritten.
+7. **Ready for the first campaign**: see "Finish" below.
 
 ## Steps
 
@@ -40,7 +74,8 @@ One-time, per person, about 15 minutes. Nothing here sends to customers.
      --signature-html ~/.config/snowball-campaigns/signature.html --signature-text ~/.config/snowball-campaigns/signature.txt
    ```
    Limits default to the strictest values (one campaign per person per 28 days, max 3 follow-ups,
-   300 emails/day). They can be made stricter, never looser.
+   300 emails/day by default). They can be made stricter, never looser; the daily cap can go up to
+   1,000 from the app's Setup page.
 
 4. **Sender.** Gmail app password: the user creates one at https://myaccount.google.com/apppasswords
    (needs 2-Step Verification; stop if their Google Workspace policy blocks it). Then they run:
@@ -54,17 +89,17 @@ One-time, per person, about 15 minutes. Nothing here sends to customers.
    (or the team's shared key), then in Terminal:
    `security add-generic-password -s zerobounce-api -a "$USER" -w`
 
-6. **mail-tester.com** (required): user creates an account, picks a prefix, buys the API plan.
+6. **mail-tester.com** (optional spot check): user creates an account, picks a prefix, buys the API plan.
    `snowball-campaigns init --mail-tester-user <prefix>`
 
-7. **GlockApps** (required by default): user creates an account with API access (paid or pay-per-test),
+7. **GlockApps** (optional spot check; free plan has 2 tests a month): user creates an account with API access,
    copies the API key, then `security add-generic-password -s glockapps-api -a "$USER" -w`.
    Find the project id: `curl -s -H "x-api-key: $(security find-generic-password -s glockapps-api -w)" https://api.glockapps.com/gateway/spamtest-v2/api/projects`
    (run it in their Terminal; don't echo the key), then `snowball-campaigns init --glockapps-project-id <id>`.
-   If they choose to skip GlockApps for now: `snowball-campaigns init --tests mail_tester` (lint always stays on). Say that this lowers the bar.
+   Only lint is required before sending unless the user asks to require these: `snowball-campaigns init --tests mail_tester,glockapps`.
 
 8. **Check:** `snowball-campaigns doctor` must show `"ok": true`. Fix each failed check with its `fix` text.
-   The app's Setup screen shows the same checklist: `snowball-campaigns app`.
+   The app's Settings page shows the same checklist.
 
 9. **Self-test email.** Build a one-message batch to the user's own address, `safe-email-send prepare`,
    `preview`, show it, approve on their OK, `safe-email-send send-now --confirm SEND`. Confirm it arrived.
@@ -73,3 +108,13 @@ One-time, per person, about 15 minutes. Nothing here sends to customers.
     `safe-email-send service-install --confirm INSTALL` then `service-start --confirm START`, only if the user asks.
 
 Google Postmaster Tools needs DNS access to snowflake.com (IT), so it isn't part of setup.
+
+## Finish (both modes)
+End every setup with a short recap (sender connected, ZeroBounce key stored, daily cap) and this offer:
+
+> You're set up and ready to run your first campaign. Say **"create a campaign"** and I'll walk you
+> through a few quick questions (what you're sending, who it's for, the ask), or **"what should I send?"**
+> for ideas from your book.
+
+If they say yes, start the snowball-campaigns-build skill at its intake step. Don't skip the intake
+just because setup gave you their book: the questions are about this campaign.

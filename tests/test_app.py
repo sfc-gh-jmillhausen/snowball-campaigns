@@ -188,3 +188,59 @@ def test_full_flow_over_http(app, monkeypatch):
     res = ok(app, "POST", "/api/results", {})
     assert res["totals"]["meetings"] == 1 and "Campaign results" in res["html"]
     assert ok(app, "POST", f"/api/campaigns/{cid}/readout")["html"].count("Example Co") >= 1
+
+    # Pipeline board: the unsubscribed replier is stopped; the other two were emailed.
+    b = ok(app, "GET", f"/api/campaigns/{cid}/board")
+    assert b["counts"]["stopped"] == 1 and b["counts"]["emailed"] == 2
+    others = [c["email"] for c in b["cards"] if c["stage"] == "emailed"]
+    moved = ok(app, "POST", f"/api/campaigns/{cid}/board/move", {"emails": others[:1] + [replies[0]["email"]], "stage": "opportunity"})
+    assert moved == {"moved": 1, "outcomes_logged": 1}  # stopped people can't be moved
+    assert call(app, "POST", f"/api/campaigns/{cid}/board/move", {"emails": others, "stage": "nope"})[0] == 400
+    assert ok(app, "GET", f"/api/campaigns/{cid}/board")["counts"]["opportunity"] == 1
+    assert ok(app, "POST", "/api/results", {})["totals"]["meetings"] == 1
+    tl = ok(app, "POST", f"/api/campaigns/{cid}/board/card", {"email": others[0]})["timeline"]
+    assert [r["what"] for r in tl][:1] == ["First email sent"] and "Moved to Opportunity" in [r["what"] for r in tl]
+    ok(app, "POST", f"/api/campaigns/{cid}/board/stages", {"stages": [{"id": "queue", "name": "Queue"}, {"id": "emailed", "name": "Emailed"},
+                                                                     {"name": "Called"}]})
+    b = ok(app, "GET", f"/api/campaigns/{cid}/board")
+    assert [s["name"] for s in b["stages"]] == ["Queue", "Emailed", "Called"]
+    assert b["counts"]["emailed"] == 2  # the card moved to Opportunity went back to the nearest surviving stage
+    home = ok(app, "GET", "/api/home")
+    assert [f["name"] for f in home["campaigns"][0]["funnel"]] == ["Queue", "Emailed", "Called"]
+
+
+def test_people_org_chart_and_linkedin_over_http(app):
+    from snowball_campaigns import service
+    service.init(name="Pat Example", email="pat.example@snowflake.com", book="Avery Owner", sender_cmd=app["fake"])
+    assert ok(app, "GET", "/api/people") == {"loaded": False, "accounts": []}
+    assert "'Avery Owner'" in ok(app, "GET", "/api/people/sql")["sql"]
+    acct = "001A0000000000001"
+    pid = lambda i: f"003X{i:014d}"
+    rows = [{"PERSON_ID": pid(i), "TYPE": "Contact", "FIRST_NAME": f"Name{i}", "LAST_NAME": "Doe", "TITLE": title, "SENIORITY": sen,
+             "EMAIL": f"p{i}@example.com", "ACCOUNT_ID": acct, "ACCOUNT_NAME": "Example Co", "ACCOUNT_OWNER": "Avery Owner",
+             "IS_BUILDER": True}
+            for i, (title, sen) in enumerate([("Chief Executive Officer", "CxO / Founder"), ("CTO", "CxO / Founder"),
+                                              ("VP Engineering", "VP"), ("Director, Engineering", "Director / Head of")], 1)]
+    result = app["tmp"] / "book.json"
+    result.write_text(json.dumps(rows))
+    assert ok(app, "POST", "/api/people/load", {"file": str(result)}) ["people"] == 4
+    accts = ok(app, "GET", "/api/people")["accounts"]
+    assert accts == [{**accts[0], "account": "Example Co", "people": 4, "connected": 0}]
+    d = ok(app, "GET", f"/api/people/{acct}")
+    assert d["tree"]["roots"] == [pid(1)] and d["tree"]["nodes"][pid(3)]["parent"] == pid(2)
+    assert call(app, "GET", "/api/people/not-an-account")[0] == 404
+    assert call(app, "GET", "/api/people", token=None)[0] == 401
+
+    r = ok(app, "POST", "/api/people/org", {"account_id": acct, "person_id": pid(4), "action": "set", "manager_id": pid(1)})
+    assert r["lines"] == {pid(4): pid(1)} and r["tree"]["nodes"][pid(4)]["manual"]
+    status, err = call(app, "POST", "/api/people/org", {"account_id": acct, "person_id": pid(2), "action": "set", "manager_id": pid(3)})
+    assert status == 400 and "own team" in err["error"]
+    assert call(app, "POST", "/api/people/org", {"account_id": "x", "person_id": pid(2), "action": "top"})[0] == 400
+    assert call(app, "POST", "/api/people/org", {"account_id": acct, "person_id": pid(2), "action": "set", "manager_id": "003Y00000000000099"})[0] == 400
+    assert ok(app, "POST", "/api/people/org", {"account_id": acct, "person_id": pid(4), "action": "reset"})["lines"] == {}
+
+    assert ok(app, "POST", "/api/people/linkedin", {"person_id": pid(2), "status": "CONNECTED"})["status"] == "CONNECTED"
+    assert call(app, "POST", "/api/people/linkedin", {"person_id": pid(2), "status": "CONNECTED", "url": "javascript:alert(1)"})[0] == 400
+    assert ok(app, "GET", "/api/people")["accounts"][0]["connected"] == 1
+    status, js = call(app, "GET", "/people.js", token=None)
+    assert status == 200 and b"layoutOrg" in js

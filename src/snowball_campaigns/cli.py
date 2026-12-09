@@ -4,6 +4,7 @@ Order for a campaign:
   new -> (write copy in campaign.json) -> audience-sql/audience-load -> verify -> lint
   -> test (mail-tester, glockapps) -> readout -> batch --step 1 -> safe-email-send prepare/preview/approve
   -> status / batch --step 2..4 for follow-ups -> report
+People: people-sql -> people-load FILE -> people [ACCOUNT] / org / linkedin. Board: board ID [--move EMAIL --to STAGE].
 Or run `snowball-campaigns app` for the local app.
 """
 import argparse
@@ -26,7 +27,7 @@ def parser():
     i = sub.add_parser("init", help="Create or update your profile (no network)")
     for flag in ("name", "first-name", "email", "role", "book", "timezone", "intro", "signature-html", "signature-text",
                  "mail-tester-user", "glockapps-project-id", "tests", "snowflake-connection", "footer-address",
-                 "verification-cache", "sender-cmd"):
+                 "verification-cache", "sender-cmd", "state-schema", "snowflake-warehouse"):
         i.add_argument(f"--{flag}")
     for flag in ("campaign-gap-days", "max-followups", "daily-cap"):
         i.add_argument(f"--{flag}", type=int)
@@ -67,12 +68,47 @@ def parser():
     o.add_argument("email")
     o.add_argument("kind", choices=["meeting", "registered", "opportunity"])
     o.add_argument("--note")
+    im = sub.add_parser("import", help="Turn emails already sent into a campaign you can continue")
+    im.add_argument("name")
+    im.add_argument("--type", required=True, choices=sorted(specs.TYPES))
+    im.add_argument("--source", action="append", required=True,
+                    help="sender source_id prefix, optionally @STEP (e.g. snowball:<id>: or holidata-followup:@2)")
+    im.add_argument("--followup-suffix", help="source_id suffix marking the next step (e.g. #followup)")
+    im.add_argument("--dry-run", action="store_true", help="show what would be imported")
+    for name in ("import-sql",):
+        sub.add_parser(name, help="SQL to refresh imported people from Snowhouse").add_argument("id")
+    il = sub.add_parser("import-load", help="Fill imported people from the Snowhouse result and re-check opt-outs")
+    il.add_argument("id")
+    il.add_argument("file")
     os_ = sub.add_parser("opps-sql", help="SQL: opps created at touched accounts since the first send")
     os_.add_argument("ids", nargs="*")
     r = sub.add_parser("report", help="HTML results across campaigns")
     r.add_argument("ids", nargs="*")
     r.add_argument("--opps", help="result file of the opps-sql query")
     r.add_argument("--window")
+    sub.add_parser("people-sql", help="SQL for Manager-and-up people at every account in your book")
+    pl = sub.add_parser("people-load", help="Load the people-sql result file (your book for org charts)")
+    pl.add_argument("file")
+    pp = sub.add_parser("people", help="Accounts in your book, or one account's people and org chart")
+    pp.add_argument("account", nargs="?", help="account id or part of the name")
+    og = sub.add_parser("org", help="Set a reporting line on an account's org chart")
+    og.add_argument("account")
+    og.add_argument("person", nargs="?")
+    g = og.add_mutually_exclusive_group(required=True)
+    g.add_argument("--under", metavar="MANAGER_ID")
+    g.add_argument("--top", action="store_true")
+    g.add_argument("--reset", action="store_true", help="back to the suggested line")
+    g.add_argument("--reset-all", action="store_true", help="clear every line you set at this account")
+    li = sub.add_parser("linkedin", help="Set your LinkedIn status for a person")
+    li.add_argument("person")
+    li.add_argument("status", choices=["NONE", "PENDING", "CONNECTED"])
+    li.add_argument("--url", help="https://www.linkedin.com/in/... (empty string clears)")
+    bd = sub.add_parser("board", help="Pipeline board counts, or move people to a stage")
+    bd.add_argument("id")
+    bd.add_argument("--move", nargs="+", metavar="EMAIL")
+    bd.add_argument("--to", metavar="STAGE_ID")
+    sd = sub.add_parser("sender", help="Connect this Mac's sender to the Snowball app in Snowhouse")
+    sd.add_argument("action", choices=["install", "uninstall", "run", "once", "status", "migrate"])
     return root
 
 
@@ -81,6 +117,16 @@ def dispatch(a):
     if c == "app":
         from .app.server import serve
         return serve(port=a.port, open_browser=not a.no_open)
+    if c == "sender":
+        from . import agent, launch
+        if a.action == "run":
+            return agent.run()
+        if a.action == "once":
+            out = agent.once(agent.Snowhouse(service.load_profile()), agent.load_state(), {})
+            return {k: (len(v) if isinstance(v, list) else v) for k, v in out.items()}
+        if a.action == "migrate":
+            return agent.migrate()
+        return getattr(launch, a.action)()
     if c == "init":
         fields = {k: v for k, v in vars(a).items() if k != "command"}
         return service.init(**fields)
@@ -109,11 +155,65 @@ def dispatch(a):
         return service.unsubscribe(a.email, a.reason)
     if c == "outcome":
         return service.outcome(a.id, a.email, a.kind, a.note)
+    if c == "import":
+        if a.dry_run:
+            steps, sent, by_step = service.import_preview(a.source, a.followup_suffix)
+            return {"people": len(steps), "sent": len(sent), "sent_by_step": by_step}
+        return service.import_campaign(a.name, a.type, a.source, a.followup_suffix)
+    if c == "import-sql":
+        return service.import_sql(a.id)
+    if c == "import-load":
+        return service.import_load(a.id, a.file)
     if c == "opps-sql":
         return service.opps_sql(a.ids)
     if c == "report":
         return service.report(a.ids, a.opps, a.window)
+    if c == "people-sql":
+        return service.people_sql()
+    if c == "people-load":
+        return service.people_load(a.file)
+    if c == "people":
+        return _people(a.account)
+    if c == "org":
+        action = "set" if a.under else "top" if a.top else "reset" if a.reset else "reset-all"
+        if action != "reset-all" and not a.person:
+            raise KitError("Give the person id")
+        return service.org_set(_account_id(a.account), a.person, action, a.under)
+    if c == "linkedin":
+        return service.linkedin_set(a.person, a.status, a.url)
+    if c == "board":
+        if a.move:
+            if not a.to:
+                raise KitError("--move needs --to STAGE_ID")
+            return service.board_move(a.id, a.move, a.to)
+        b = service.board(a.id)
+        return {"campaign": b["campaign"], "stages": [{**s, "count": b["counts"].get(s["id"], 0)} for s in b["stages"]],
+                "stopped": b["counts"].get("stopped", 0)}
     raise KitError(f"Unknown command {c}")
+
+
+def _account_id(text):
+    """An account id, or a unique part of an account name in your book."""
+    if text.startswith("001"):
+        return text
+    hits = [a for a in service.people_accounts()["accounts"] if text.lower() in a["account"].lower()]
+    if len(hits) != 1:
+        names = ", ".join(a["account"] for a in hits[:8])
+        raise KitError(f"{len(hits)} accounts match {text!r}" + (f": {names}" if names else ""))
+    return hits[0]["account_id"]
+
+
+def _people(account):
+    if not account:
+        return service.people_accounts()
+    d = service.people_account(_account_id(account))
+    nodes = d["tree"]["nodes"]
+    names = {p["id"]: p["name"] for p in d["people"]}
+    return {"account": d["account"], "account_id": d["account_id"], "people": [
+        {"id": p["id"], "name": p["name"], "title": p["title"], "level": d["levels"][p["level"]],
+         "reports_to": names.get(nodes[p["id"]]["parent"]), "set_by_you": nodes[p["id"]]["manual"],
+         "linkedin": p["linkedin"], "last_emailed": (p["touches"][0]["name"] if p["touches"] else None),
+         "replied": p["replied"]} for p in d["people"]]}
 
 
 def main(argv=None):

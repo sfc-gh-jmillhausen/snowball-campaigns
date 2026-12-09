@@ -1,0 +1,30 @@
+-- Row-level scoping for the SC_* tables: anyone querying them directly sees only their own rows.
+-- The sender procedures run as the caller, so they are scoped the same way. The web app reads as its
+-- service user and filters per signed-in user itself, so that user (and only it) is listed in
+-- SC_APP_USERS after the first deploy. Checked by user name, not role: secondary roles would make a
+-- role check true for anyone holding the role. Unknown logins match nothing (fails closed).
+-- Run as the schema's owner role, in the state schema, on a non-ad-hoc warehouse.
+
+CREATE TABLE IF NOT EXISTS SC_APP_USERS (USER_NAME STRING NOT NULL PRIMARY KEY, NOTE STRING);
+
+CREATE ROW ACCESS POLICY IF NOT EXISTS SC_OWNER_ONLY AS (ROW_OWNER STRING) RETURNS BOOLEAN ->
+  EXISTS (SELECT 1 FROM SC_APP_USERS a WHERE a.USER_NAME = CURRENT_USER())
+  OR ROW_OWNER = (SELECT LOWER(MAX(e.WORK_EMAIL)) FROM MDM.MDM_INTERFACES.DIM_EMPLOYEE e
+                   WHERE UPPER(e.SNOWHOUSE_LOGIN_NAME) = UPPER(CURRENT_USER()) AND e.IS_ACTIVE);
+
+ALTER TABLE SC_PROFILE     ADD ROW ACCESS POLICY SC_OWNER_ONLY ON (OWNER_EMAIL);
+ALTER TABLE SC_CAMPAIGN    ADD ROW ACCESS POLICY SC_OWNER_ONLY ON (OWNER_EMAIL);
+ALTER TABLE SC_AUDIENCE    ADD ROW ACCESS POLICY SC_OWNER_ONLY ON (OWNER_EMAIL);
+ALTER TABLE SC_BATCH       ADD ROW ACCESS POLICY SC_OWNER_ONLY ON (OWNER_EMAIL);
+ALTER TABLE SC_MESSAGE     ADD ROW ACCESS POLICY SC_OWNER_ONLY ON (OWNER_EMAIL);
+ALTER TABLE SC_EVENT       ADD ROW ACCESS POLICY SC_OWNER_ONLY ON (OWNER_EMAIL);
+ALTER TABLE SC_DNE         ADD ROW ACCESS POLICY SC_OWNER_ONLY ON (OWNER_EMAIL);
+ALTER TABLE SC_VERIFY      ADD ROW ACCESS POLICY SC_OWNER_ONLY ON (OWNER_EMAIL);
+ALTER TABLE SC_JOB         ADD ROW ACCESS POLICY SC_OWNER_ONLY ON (OWNER_EMAIL);
+ALTER TABLE SC_TEST_RESULT ADD ROW ACCESS POLICY SC_OWNER_ONLY ON (OWNER_EMAIL);
+ALTER TABLE SC_BOARD       ADD ROW ACCESS POLICY SC_OWNER_ONLY ON (OWNER_EMAIL);
+ALTER TABLE SC_ORG         ADD ROW ACCESS POLICY SC_OWNER_ONLY ON (OWNER_EMAIL);
+ALTER TABLE SC_HEARTBEAT   ADD ROW ACCESS POLICY SC_OWNER_ONLY ON (OWNER_EMAIL);
+
+-- After the app is deployed, add its service user (find it with SELECT CURRENT_USER() from the app):
+-- INSERT INTO SC_APP_USERS VALUES ('<app service user>', 'Snowball web app');

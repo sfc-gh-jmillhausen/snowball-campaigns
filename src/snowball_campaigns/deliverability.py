@@ -20,6 +20,9 @@ from .copy_lint import check_message
 from .render import render
 
 GLOCK = "https://api.glockapps.com/gateway/spamtest-v2/api"
+# Inboxes and filters B2B mail meets: Gmail, Google Workspace, Outlook, Office 365, and the Google, Microsoft,
+# Proofpoint and Barracuda spam filters (ids from GET /providers). Override with glockapps_provider_groups.
+GLOCK_GROUPS = ["5", "59", "42", "63", "3", "17", "50", "64", "65", "54"]
 
 
 def content_hash(spec, step, key, profile):
@@ -106,11 +109,15 @@ def gate(spec, step, keys, profile):
 # mail-tester.com ---------------------------------------------------------------
 
 def mail_tester_address(profile):
+    """(token, address). With a paid mail-tester account, `<prefix>-<random>@srv1...`; without one, a free
+    `test-<random>` address, made the same way mail-tester.com's page makes them (3 free tests a day)."""
     user = profile.get("mail_tester_user")
-    if not user:
-        raise KitError("Set mail_tester_user in your profile (your mail-tester.com account prefix).")
-    token = secrets.token_hex(4)
-    return token, f"{user}-{token}@{profile['mail_tester_domain']}"
+    if user:
+        token = secrets.token_hex(4)
+        return token, f"{user}-{token}@{profile['mail_tester_domain']}"
+    alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
+    token = "test-" + "".join(secrets.choice(alphabet) for _ in range(9))
+    return token, f"{token}@{profile['mail_tester_domain']}"
 
 
 def _get_json(url, headers=None, timeout=60):
@@ -139,7 +146,12 @@ def mail_tester_score(data):
 
 def mail_tester_fetch(profile, token, get=None):
     get = get or _get_json
-    data = get(f"https://www.mail-tester.com/{profile['mail_tester_user']}-{token}?format=json")
+    user = profile.get("mail_tester_user")
+    test_id = f"{user}-{token}" if user else token  # free addresses: the token is the whole test id
+    try:
+        data = get(f"https://www.mail-tester.com/{test_id}?format=json")
+    except KitError:
+        data = get(f"https://www.mail-tester.com/{test_id}&format=json")  # the form mail-tester's docs show
     return mail_tester_score(data), data.get("title")
 
 
@@ -154,7 +166,7 @@ def _glock(method, path, profile, body=None):
         with urllib.request.urlopen(req, timeout=60) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
-        raise KitError(f"GlockApps API error {e.code} (the API needs a paid or pay-per-test plan)") from None
+        raise KitError(f"GlockApps API error {e.code} (check the API key; the free plan has 2 tests a month)") from None
     except urllib.error.URLError:
         raise KitError("GlockApps API unreachable") from None
 
@@ -164,7 +176,9 @@ def glockapps_start(profile, note, call=None):
     pid = profile.get("glockapps_project_id")
     if not pid:
         raise KitError("Set glockapps_project_id in your profile (setup skill shows how to find it).")
-    res = call("POST", f"/projects/{pid}/manualTest", profile, {"projectId": pid, "note": note[:200], "linkChecker": True})
+    res = call("POST", f"/projects/{pid}/manualTest", profile,
+               {"testType": "ManualTest", "providerGroupIds": profile.get("glockapps_provider_groups") or GLOCK_GROUPS,
+                "note": note[:200]})
     result = res.get("result", res)
     if not result.get("testId") or not result.get("emails"):
         raise KitError("GlockApps did not return a test id and seed list")

@@ -25,6 +25,9 @@ INLINE_LIMITS = {"count": 6, "bytes": 1_500_000, "total": 5_000_000, "pixels": 4
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 # Verifier statuses that may be sent (ZeroBounce: valid, catch-all).
 VERIFIED = {"valid", "catch-all"}
+# Deliverability test inboxes (mail-tester.com) score the email itself and never reach a person;
+# ZeroBounce rates them do_not_mail, so they skip the gate. Nothing else does.
+TEST_INBOX = re.compile(r"[a-z0-9-]+@srv[0-9]+\.mail-tester\.com")
 
 
 def verification_gate(config, recipients, now):
@@ -40,6 +43,8 @@ def verification_gate(config, recipients, now):
     for recipient in recipients:
         if recipient == config.address:
             continue  # owner self-mail
+        if recipient and TEST_INBOX.fullmatch(recipient):
+            continue  # deliverability test inbox
         entry = cache.get(recipient) if isinstance(cache, dict) else None
         try:
             age = now - datetime.fromisoformat(entry["checked_at"]).timestamp()
