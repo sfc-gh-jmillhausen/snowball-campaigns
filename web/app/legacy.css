@@ -246,3 +246,4 @@ button.link:hover { color: var(--navy); }
 .contact-history td { background: var(--panel); }
 .pager { margin-top: 8px; }
 .pager .row.tight { gap: 8px; align-items: center; }
+.filter-table td button { white-space: nowrap; }

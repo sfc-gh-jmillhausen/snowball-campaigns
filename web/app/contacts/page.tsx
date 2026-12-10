@@ -5,7 +5,6 @@ import { ErrorNote, Shell } from '@/components/shell';
 import { api, when } from '@/lib/client';
 import { LEVELS, RELATIONSHIPS, type Relationship } from '@/lib/contacts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import Link from 'next/link';
 import { Fragment, useMemo, useState } from 'react';
 
 type Contact = { person_id: string; email: string; name: string; title: string; level: number; side: string; account: string;
@@ -65,7 +64,6 @@ export default function ContactsPage() {
               <option value="Not sure">Not sure</option>
             </select>
             <input className="grow" placeholder="Name or title" value={term} onChange={(e) => setTerm(e.target.value)} />
-            {account && <Link className="btn" href={`/people/${account}`}>Org chart</Link>}
           </div>
           {data.capped && <p className="muted small">Showing 5,000 people: everyone you've emailed, then the most senior. Pick an account to narrow it down.</p>}
           {!inTab.length && <div className="empty">Nobody here{account || side || term ? ' with these filters' : ''}.</div>}

@@ -37,7 +37,6 @@ export const GET = route(async ({ me, profile }) => {
   }
   const due = [...acc.values()]
     .filter((a) => a.leaders_not_emailed > 0 && (!a.last_emailed || now - a.last_emailed > DUE_DAYS * 86400))
-    .sort((x, y) => y.leaders_not_emailed - x.leaders_not_emailed || y.people - x.people)
-    .slice(0, 40);
+    .sort((x, y) => y.leaders_not_emailed - x.leaders_not_emailed || y.people - x.people);
   return { due_days: DUE_DAYS, accounts: due };
 });

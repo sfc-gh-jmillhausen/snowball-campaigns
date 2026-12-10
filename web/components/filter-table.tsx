@@ -7,8 +7,8 @@ export type Col<T> = {
   key: string;
   label: string;
   value: (row: T) => string;
-  /** text: type to search; pick: dropdown of the values in this column, with counts. */
-  filter: 'text' | 'pick';
+  /** text: type to search; pick: dropdown of the values in this column, with counts; none: no filter. */
+  filter: 'text' | 'pick' | 'none';
   cell?: (row: T) => React.ReactNode;
 };
 
@@ -26,7 +26,7 @@ export function FilterTable<T>({ rows, cols, rowKey, pageSize = 50, onRow }: {
   })), [rows, cols]);
   const shown = useMemo(() => rows.filter((r) => cols.every((c) => {
     const want = f[c.key];
-    if (!want) return true;
+    if (!want || c.filter === 'none') return true;
     const v = c.value(r);
     return c.filter === 'pick' ? v === want : v.toLowerCase().includes(want.toLowerCase());
   })), [rows, cols, f]);
@@ -42,7 +42,7 @@ export function FilterTable<T>({ rows, cols, rowKey, pageSize = 50, onRow }: {
           <tr className="filters">
             {cols.map((c) => (
               <th key={c.key}>
-                {c.filter === 'text' ? (
+                {c.filter === 'none' ? null : c.filter === 'text' ? (
                   <input aria-label={`Filter ${c.label}`} placeholder="Filter" value={f[c.key] ?? ''}
                     onChange={(e) => setF({ ...f, [c.key]: e.target.value })} />
                 ) : (
