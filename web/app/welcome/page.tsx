@@ -2,7 +2,7 @@
 
 import { Loader } from '@/components/loader';
 import { ErrorNote } from '@/components/shell';
-import { api, connectPrompt, senderConnected, senderState, type Heartbeat } from '@/lib/client';
+import { api, connectPrompt, senderConnected, type Heartbeat } from '@/lib/client';
 import { copyText } from '@/lib/clipboard';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
@@ -216,9 +216,7 @@ function How({ i }: { i: number }) {
 
 function Connect({ data, onDone, busy }: { data: MeData; onDone: () => void; busy: boolean }) {
   const { data: live } = useQuery({ queryKey: ['sender'], queryFn: () => api<{ sender: Heartbeat; state_schema: string }>('/api/sender'), refetchInterval: 5_000 });
-  const currentSender = live?.sender ?? data.sender;
-  const s = senderState(currentSender);
-  const connected = senderConnected(currentSender);
+  const connected = senderConnected(live?.sender ?? data.sender);
   const [copied, setCopied] = useState(false);
   const prompt = useMemo(() => connectPrompt(data.me.email, live?.state_schema ?? ''), [data.me.email, live?.state_schema]);
   return (
@@ -234,10 +232,6 @@ function Connect({ data, onDone, busy }: { data: MeData; onDone: () => void; bus
         </div>
         <div className="code">{prompt}</div>
         {copied && <p className="muted small connect-note" role="status">Paste this into Cortex Code to set up your sender. You can enter the app now or come back later.</p>}
-      </div>
-      <div className="row">
-        <span className={`pill ${s.tone === 'ok' ? 'ok' : 'warn'}`}>{s.label}</span>
-        <span className="muted small">{connected ? s.detail : 'This updates when your sender checks in.'}</span>
       </div>
       <div className="row connect-action">
         <button className="primary" onClick={onDone} disabled={busy}>{connected ? 'Enter Snowball' : 'Enter app and connect later'}</button>

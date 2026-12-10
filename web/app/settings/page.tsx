@@ -1,7 +1,7 @@
 'use client';
 
 import { ErrorNote, Shell } from '@/components/shell';
-import { api, connectPrompt, senderState, type Heartbeat } from '@/lib/client';
+import { api, connectPrompt, type Heartbeat } from '@/lib/client';
 import { copyText } from '@/lib/clipboard';
 import { clampLimits, LIMIT_LABELS, LIMITS, type LimitKey, type Limits } from '@/lib/limits';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -42,12 +42,12 @@ export default function Settings() {
   });
   const live = useQuery({ queryKey: ['sender'], queryFn: () => api<{ sender: Heartbeat; state_schema: string }>('/api/sender') });
   const prompt = data ? connectPrompt(data.me.email, live.data?.state_schema ?? '') : '';
-  const s = senderState(live.data?.sender ?? data?.sender ?? null);
+  const neverConnected = !(live.data?.sender ?? data?.sender);
   return (
     <Shell>
       <h1>Settings</h1>
       <ErrorNote error={error ?? save.error ?? toggleTest.error} />
-      {data && s.tone === 'off' && (
+      {data && neverConnected && (
         <div className="panel">
           <div className="row spread panel-head">
             <h3>Set up your sender with Cortex Code</h3>

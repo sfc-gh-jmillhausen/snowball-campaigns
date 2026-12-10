@@ -17,24 +17,10 @@ export async function api<T = unknown>(path: string, init?: { method?: string; b
 
 export type Heartbeat = { host: string; version: string; status: Record<string, unknown>; seen_at: string; age_s: number } | null;
 
-/** A recent bridge check-in means setup completed. */
+/** A recent bridge check-in means setup completed. Sending turns on and off by itself (approving a
+ * batch starts it), so the app never shows sender status. */
 export function senderConnected(h: Heartbeat): boolean {
   return !!h && h.age_s >= 0 && h.age_s < 180 && !h.status.error;
-}
-
-/** Sender connection, in words. Online if it checked in within 3 minutes. Sending turns on and off by
- * itself (approving a batch starts it), so the only thing worth showing is a safety stop. */
-export function senderState(h: Heartbeat): { tone: 'ok' | 'warn' | 'off'; label: string; detail: string } {
-  if (!h) return { tone: 'off', label: 'Sender not connected', detail: 'Connect your Gmail from Settings to start sending.' };
-  const st = h.status as { attention?: string | null; error?: string; queued?: number };
-  if (h.age_s >= 0 && h.age_s < 180) {
-    const problem = st.attention || st.error;
-    if (problem) return { tone: 'warn', label: 'Needs attention', detail: `${problem}. Ask Cortex Code to check your sender.` };
-    return st.queued
-      ? { tone: 'ok', label: 'Sending', detail: `${st.queued} approved ${st.queued === 1 ? 'email' : 'emails'} going out from ${h.host}, 9 to 5 weekdays.` }
-      : { tone: 'ok', label: 'Sender connected', detail: `On ${h.host}, checked in ${ago(h.age_s)}.` };
-  }
-  return { tone: 'warn', label: 'Sender offline', detail: `Last seen ${ago(h.age_s)} on ${h.host}. Open your laptop and approved emails will go out.` };
 }
 
 export function ago(seconds: number): string {
