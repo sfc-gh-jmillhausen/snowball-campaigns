@@ -56,7 +56,7 @@ export default function Settings() {
             <button onClick={async () => setCopied(await copyText(prompt))}>{copied ? 'Copied' : 'Copy prompt for Cortex Code'}</button>
           </div>
           <div className="code">{prompt}</div>
-          <p className="muted small panel-foot">Type passwords and keys into your own Terminal when asked, never into a chat.</p>
+          <p className="muted small panel-foot">When a password is needed, a small Mac window pops up to paste it into. It goes straight into your Keychain, never into the chat.</p>
         </div>
       )}
       {data && !neverConnected && <GmailPanel email={data.me.email} signature={data.profile?.signature ?? null} />}

@@ -111,6 +111,9 @@ def parser():
     bd.add_argument("--to", metavar="STAGE_ID")
     sg = sub.add_parser("signature", help="Copy your signature from your Gmail Sent mail (read-only; sends nothing)")
     sg.add_argument("action", choices=["import"])
+    ky = sub.add_parser("keys", help="Save an API key to the Keychain through a macOS window (no Terminal needed)")
+    ky.add_argument("action", choices=["set"])
+    ky.add_argument("name", choices=["zerobounce", "glockapps"])
     pl = sub.add_parser("pull", help="Copy a campaign from the Snowball app to this Mac before changing it")
     pl.add_argument("id")
     pb = sub.add_parser("publish", help="Send a campaign you created or changed here to the Snowball app")
@@ -141,6 +144,8 @@ def dispatch(a):
     if c == "signature":
         from . import agent
         return agent.import_signature(service.load_profile())
+    if c == "keys":
+        return service.set_key(a.name)
     if c in ("pull", "publish"):
         from . import agent
         return agent.pull_campaign(a.id) if c == "pull" else agent.publish_campaign(a.id)

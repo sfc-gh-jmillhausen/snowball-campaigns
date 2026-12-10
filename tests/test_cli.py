@@ -282,3 +282,28 @@ def test_people_and_board_commands(env, capsys):
     cid = run(capsys, "new", "Winter update", "--type", "update")["id"]
     b = run(capsys, "board", cid)
     assert [s["id"] for s in b["stages"]][:2] == ["queue", "emailed"] and b["stopped"] == 0
+
+
+def test_keys_set_checks_zerobounce_then_saves_without_echoing(env):
+    from snowball_campaigns import service
+
+    saved, key = {}, "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"
+    good = lambda path, params: {"Credits": "250"} if params["api_key"] == key else {"Credits": "-1"}
+    out = service.set_key("zerobounce", ask=lambda prompt: f" {key}\n", call=good,
+                          store=lambda svc, value: saved.update({svc: value}))
+    assert saved == {"zerobounce-api": key} and out["credits"] == 250 and key not in json.dumps(out)
+
+    with pytest.raises(service.KitError, match="didn't accept"):
+        service.set_key("zerobounce", ask=lambda prompt: "f" * 32, call=good, store=lambda *a: saved.clear())
+    with pytest.raises(service.KitError, match="doesn't look like"):
+        service.set_key("glockapps", ask=lambda prompt: 'x" & do shell script "', store=lambda *a: saved.clear())
+    assert saved == {"zerobounce-api": key}
+
+
+def test_missing_key_points_at_the_window_not_terminal(monkeypatch):
+    from snowball_campaigns import config
+
+    monkeypatch.setattr(config.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError()))
+    with pytest.raises(config.KitError) as e:
+        config.keychain("zerobounce-api")
+    assert "snowball-campaigns keys set zerobounce" in str(e.value) and "Terminal" not in str(e.value)

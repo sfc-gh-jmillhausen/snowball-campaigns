@@ -51,6 +51,9 @@ MIN_GLOCKAPPS_INBOX_RATE = 0.7
 DEFAULT_ADDRESS = "Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025"
 
 
+DEFAULT_KEYCHAIN = {"zerobounce": "zerobounce-api", "glockapps": "glockapps-api"}
+
+
 def default_profile():
     return {
         "name": "",
@@ -68,7 +71,7 @@ def default_profile():
         "min_mail_tester_score": MIN_MAIL_TESTER_SCORE,
         "glockapps_project_id": "",
         "min_glockapps_inbox_rate": MIN_GLOCKAPPS_INBOX_RATE,
-        "keychain": {"zerobounce": "zerobounce-api", "glockapps": "glockapps-api"},
+        "keychain": dict(DEFAULT_KEYCHAIN),
         "verification_cache": str(data_dir() / "email-verification-cache.json"),
         "sender_cmd": "safe-email-send",
         "snowflake_connection": "",
@@ -126,5 +129,38 @@ def keychain(service):
         return subprocess.run(["security", "find-generic-password", "-s", service, "-w"],
                               check=True, capture_output=True, text=True).stdout.strip()
     except (subprocess.CalledProcessError, FileNotFoundError):
-        raise KitError(f'No Keychain item "{service}". Store it yourself in Terminal:\n'
-                       f'  security add-generic-password -s {service} -a "$USER" -w') from None
+        name = next((k for k, v in DEFAULT_KEYCHAIN.items() if v == service), service)
+        raise KitError(f'No {name} key saved on this Mac yet. Run `snowball-campaigns keys set {name}`; '
+                       "it opens a window to paste it into.") from None
+
+
+def ask_in_window(prompt, title="Snowball Campaigns"):
+    """A native macOS window with a hidden text field. The value comes straight back to this process,
+    so a chat assistant running the command never sees it and nobody needs Terminal."""
+    import sys
+
+    if sys.platform != "darwin":
+        raise KitError("The key window requires macOS")
+    quote = lambda t: t.replace("\\", "\\\\").replace('"', '\\"')
+    script = (f'display dialog "{quote(prompt)}" default answer "" with hidden answer with title "{quote(title)}" '
+              'buttons {"Cancel", "Save"} default button "Save" cancel button "Cancel"\n'
+              'text returned of result')
+    try:
+        res = subprocess.run(["/usr/bin/osascript", "-e", script], capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        raise KitError("The key window timed out; run the command again") from None
+    if res.returncode:
+        raise KitError("Cancelled; nothing was saved")
+    return res.stdout.strip()
+
+
+def store_keychain(service, value):
+    """Save a secret to the login Keychain through the Security framework (never on a command line)."""
+    import getpass
+
+    from keyring.backends.macOS import Keyring
+
+    try:
+        Keyring().set_password(service, getpass.getuser(), value)
+    except Exception:
+        raise KitError("Could not save to the macOS Keychain") from None

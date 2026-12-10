@@ -508,7 +508,7 @@ async function viewSetup() {
     doc.error ? el("div", { class: "panel" }, doc.error) : el("div", { class: "row" }, pill(doc.ok ? "Ready to send" : "Not ready yet", doc.ok ? "ok" : "warn"), el("span", { class: "muted small" }, `v${doc.version}`)),
     table([["Check", "check"], ["", (c) => pill(c.ok ? "ok" : "fix", c.ok ? "ok" : "bad")],
       ["How to fix", (c) => c.fix ? el("div", { class: "row" }, el("span", { class: "kbd" }, c.fix), el("button", { onclick: () => copy(c.fix, "Command") }, "Copy")) : ""]], doc.checks),
-    el("p", { class: "muted small" }, "Run commands that store passwords or keys in your own Terminal, never in a chat."),
+    el("p", { class: "muted small" }, "When a password or key is needed, Cortex Code opens a small Mac window to paste it into. Never paste one in a chat."),
     promptBox("Finish setup with Cortex Code", "Use the snowball-campaigns-setup skill to finish my setup."),
     h.has_profile ? el("div", { class: "panel" }, el("h3", {}, "Daily send limit"),
       el("div", { class: "row" },

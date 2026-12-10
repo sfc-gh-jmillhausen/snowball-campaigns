@@ -18,7 +18,11 @@ short sentence with the next action; don't repeat the full checklist at every st
 - **Local mode** (no web app): follow "Steps".
 
 ## Rules
-- Never ask for or accept a password or API key in chat. The user stores secrets in their own Terminal (suggest `! <command>` so it runs in this session's terminal, hidden prompt only).
+- Never ask for or accept a password or API key in chat, and never send the user to the Terminal app.
+  Run the secret commands yourself (`safe-email-send credential-set`, `snowball-campaigns keys set ...`):
+  each opens a macOS window with a hidden field, and the value goes straight into the Keychain without
+  passing through you. Before running one, tell the user a window is about to open and what to paste.
+  If someone pastes a secret in chat anyway, don't use it: tell them to revoke it and make a new one.
 - Never copy another person's profile, signature or keys.
 - Setup is not send approval. Don't start safe-email-send's background sender (`service-install`) here.
   The bridge (`snowball-campaigns sender install`) is fine: it only sends batches the user approved in the app.
@@ -92,25 +96,30 @@ short sentence with the next action; don't repeat the full checklist at every st
    1,000 from the app's Settings page.
 
 4. **Sender.** Gmail app password: the user creates one at https://myaccount.google.com/apppasswords
-   (needs 2-Step Verification; stop if their Google Workspace policy blocks it). Then they run:
+   (needs 2-Step Verification; stop if their Google Workspace policy blocks it). Say: "Copy the
+   16-letter password Google shows you. A window will pop up for you to paste it into." Then run:
    ```sh
    safe-email-send setup --env-file ~/.config/snowball-campaigns/mail.env
-   safe-email-send credential-set          # user types it into the hidden prompt
+   safe-email-send credential-set          # opens the password window; returns once they click Save
    safe-email-send doctor --connect        # login check only, sends nothing
    snowball-campaigns signature import     # now replace the placeholder signature (step 2)
    ```
+   "Cancelled" means they closed the window: ask if they're ready and run it again. If the login check
+   fails, the password was mistyped or revoked: run `credential-set` again (a new app password is fine).
 
-5. **ZeroBounce** (required, checks every address before send). User gets an API key at zerobounce.net
-   (or the team's shared key), then in Terminal:
-   `security add-generic-password -s zerobounce-api -a "$USER" -w`
+5. **ZeroBounce** (required: every address is checked before a customer send). The user gets an API key at
+   zerobounce.net > API > API Keys, or uses the team's shared key. Say a window will pop up, then run
+   `snowball-campaigns keys set zerobounce`. It checks the key with ZeroBounce before saving and
+   returns the credits left. If they don't have a key yet, carry on with setup and the practice email
+   (neither needs it), and say that customer sends wait until the key is saved.
 
 6. **mail-tester.com** (optional spot check): user creates an account, picks a prefix, buys the API plan.
    `snowball-campaigns init --mail-tester-user <prefix>`
 
 7. **GlockApps** (optional spot check; free plan has 2 tests a month): user creates an account with API access,
-   copies the API key, then `security add-generic-password -s glockapps-api -a "$USER" -w`.
-   Find the project id: `curl -s -H "x-api-key: $(security find-generic-password -s glockapps-api -w)" https://api.glockapps.com/gateway/spamtest-v2/api/projects`
-   (run it in their Terminal; don't echo the key), then `snowball-campaigns init --glockapps-project-id <id>`.
+   copies the API key, then you run `snowball-campaigns keys set glockapps` (same window).
+   Find the project id yourself: `curl -s -H "x-api-key: $(security find-generic-password -s glockapps-api -w)" https://api.glockapps.com/gateway/spamtest-v2/api/projects`
+   (never print the key itself), then `snowball-campaigns init --glockapps-project-id <id>`.
    Only lint is required before sending unless the user asks to require these: `snowball-campaigns init --tests mail_tester,glockapps`.
 
 8. **Check:** `snowball-campaigns doctor` must show `"ok": true`. Fix each failed check with its `fix` text.

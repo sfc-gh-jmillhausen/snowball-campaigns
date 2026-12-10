@@ -123,7 +123,7 @@ def doctor():
         if name == "glockapps" and "glockapps" not in p["required_tests"]:
             continue
         found = subprocess.run(["security", "find-generic-password", "-s", service], capture_output=True).returncode == 0
-        check(f"Keychain item {service}", found, f'security add-generic-password -s {service} -a "$USER" -w')
+        check(f"Keychain item {service}", found, f"snowball-campaigns keys set {name}  (opens a window to paste the key)")
     if "mail_tester" in p["required_tests"] and not p.get("mail_tester_user"):
         checks.append({"check": "mail-tester", "ok": True, "detail": "free addresses (3 tests a day); set mail_tester_user for a paid account"})
     if "glockapps" in p["required_tests"]:
@@ -958,3 +958,27 @@ def campaign_detail(cid):
             "status": st, "emails": emails, "batches": batches,
             "pending_tests": specs.read_json(cid, "tests-pending.json", {}),
             "next": _next_action(s, p, aud, st, problems)}
+
+
+KEYS = {"zerobounce": ("ZeroBounce", "Paste your ZeroBounce API key (zerobounce.net > API > API Keys). "
+                                     "It goes straight into your Mac's Keychain; nobody else sees it."),
+        "glockapps": ("GlockApps", "Paste your GlockApps API key. "
+                                   "It goes straight into your Mac's Keychain; nobody else sees it.")}
+
+
+def set_key(name, ask=None, call=None, store=None):
+    """Ask for an API key in a macOS window, check it, and keep it in the Keychain. Never returns the key."""
+    from . import config
+
+    label, prompt = KEYS[name]
+    value = (ask or config.ask_in_window)(prompt).strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{8,200}", value):
+        raise KitError(f"That doesn't look like a {label} key; nothing was saved")
+    out = {"saved": f"{label} key", "where": "macOS Keychain"}
+    if name == "zerobounce":
+        credits = int((call or verify._call)("getcredits", {"api_key": value}).get("Credits", -1))
+        if credits < 0:
+            raise KitError("ZeroBounce didn't accept that key; nothing was saved")
+        out["credits"] = credits
+    (store or config.store_keychain)(load_profile(required=False)["keychain"][name], value)
+    return out

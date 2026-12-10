@@ -223,7 +223,7 @@ function Connect({ data, onDone, busy }: { data: MeData; onDone: () => void; bus
     <>
       <p className="muted">
         Last step: connect your Gmail. Sending runs on your Mac so your Gmail password and keys never leave it. Copy this into Cortex Code.
-        It installs the sender, walks you through your Gmail app password and email verification setup, and keeps it running in the background.
+        It installs the sender, walks you through your Gmail app password and email verification setup, and keeps it running in the background. When it needs a password, a small Mac window pops up to paste it into.
       </p>
       <div className="panel connect-panel">
         <div className="row spread panel-head">

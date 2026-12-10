@@ -24,13 +24,15 @@ Google Cloud project is not required. Do not work around blocked IMAP policy.
 
    Setup persists only nonsecret configuration, disables sending, and never connects.
 4. Revoke any credential exposed in chat. Generate a new Google app password only
-   if organizational policy permits. Then run this **yourself**, not through chat:
+   if organizational policy permits. Then run:
 
    ```sh
    safe-email-send credential-set
    ```
 
-   The hidden prompt saves directly to macOS Keychain. It does not authenticate or send.
+   In a terminal it shows a hidden prompt; run by an assistant (no terminal) it opens a
+   macOS window with a hidden field. Either way the password goes straight to macOS
+   Keychain and never passes through chat. It does not authenticate or send.
 5. Explicitly verify TLS/login and read-only mailbox access (no message fetch or send):
 
    ```sh

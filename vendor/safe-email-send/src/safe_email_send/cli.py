@@ -118,9 +118,13 @@ def run(args):
     # Background services use only persisted config, never incidental shell overrides.
     config = resolve(environ={} if getattr(args, "service", False) else None)
     if args.command == "credential-set":
-        if not sys.stdin.isatty():
-            raise SafetyError("Run credential-set yourself in an interactive terminal")
-        password = getpass.getpass("New Gmail app password (hidden): ")
+        # In a terminal, a hidden prompt; otherwise (e.g. run by Cortex Code) a macOS password window.
+        if sys.stdin.isatty():
+            password = getpass.getpass("New Gmail app password (hidden): ")
+        else:
+            from .credentials import ask_in_window
+            password = ask_in_window(f"Paste the Gmail app password for {config.address}. "
+                                     "It goes straight into your Mac's Keychain; nobody else sees it.")
         store_password(config, password)
         return {"stored": "macOS Keychain", "authenticated": False, "sent": 0}
     if args.command == "signature-from-sent":
