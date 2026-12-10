@@ -10,7 +10,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 
 type Event = { date: string; kind: string; name: string; city: string; persona: string; url: string; online: boolean; why: string };
-type Due = { account_id: string; account: string; owner: string; people: number; leaders: number; leaders_not_emailed: number; last_emailed: number | null };
+type Due = { account_id: string; account: string; owner: string; people: number; leaders: number; leaders_not_emailed: number; last_contacted: number | null };
 
 const GEOS = ['NoAM', 'EMEA', 'APAC', 'LATAM'];
 const TABS = [
@@ -118,13 +118,13 @@ function Accounts() {
     { key: 'owner', label: 'Owner', filter: 'pick', value: (a) => a.owner },
     { key: 'leaders', label: 'Leaders not emailed', filter: 'none', value: (a) => `${a.leaders_not_emailed} of ${a.leaders}` },
     { key: 'people', label: 'People', filter: 'none', value: (a) => a.people.toLocaleString() },
-    { key: 'last', label: 'Last emailed', filter: 'pick', value: (a) => (a.last_emailed ? 'Over 60 days ago' : 'Never'),
-      cell: (a) => (a.last_emailed ? when(a.last_emailed) : <span className="muted">Never</span>) },
+    { key: 'last', label: 'Last contacted', filter: 'pick', value: (a) => (a.last_contacted ? `Over ${due.data?.due_days ?? 60} days ago` : 'Never'),
+      cell: (a) => (a.last_contacted ? when(a.last_contacted) : <span className="muted">Never</span>) },
   ];
   return (
     <>
       <div className="row spread">
-        <p className="muted small" style={{ margin: 0 }}>Accounts you haven&apos;t emailed in {due.data?.due_days ?? 60}+ days, with the most leaders you&apos;ve never emailed first.</p>
+        <p className="muted small" style={{ margin: 0 }}>Accounts nobody has contacted in {due.data?.due_days ?? 60}+ days (Salesforce Last Contacted Date), with the most leaders you&apos;ve never emailed first.</p>
         {chosen.length > 0 && (
           <CopyButton primary label={`Create campaign for ${chosen.length} ${chosen.length === 1 ? 'account' : 'accounts'}`}
             text={createPrompt(`It's for these accounts in my book: ${chosen.map((a) => `${a.account} (${a.account_id})`).join(', ')}. Help me pick the campaign type.`)} />
