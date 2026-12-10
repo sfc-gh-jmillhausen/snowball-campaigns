@@ -2,7 +2,7 @@
 
 import { Loader } from '@/components/loader';
 import { ErrorNote, Shell, Stat } from '@/components/shell';
-import { api, when, type Heartbeat } from '@/lib/client';
+import { api, pct, when } from '@/lib/client';
 import type { Profile } from '@/lib/db';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -13,8 +13,7 @@ type Stats = { emailed: number; followed_up: number; queued: number; replied: nu
 type Home = {
   onboarded: boolean;
   profile: Profile;
-  sender: Heartbeat;
-  sent_24h: number;
+  totals: { people: number; replied: number };
   previews: { batch_id: string; campaign_id: string; step: number; messages: number }[];
   working: { job_id: string; kind: string; campaign_id: string; state: string }[];
   campaigns: { id: string; name: string; type: string; event: { name: string; date: string } | null; versions: number; followups: number; stats: Stats }[];
@@ -37,7 +36,7 @@ export default function HomePage() {
 
 function HomeView({ h }: { h: Home }) {
   const names = Object.fromEntries(h.campaigns.map((c) => [c.id, c.name]));
-  const l = h.profile.limits;
+  const { people, replied: replies } = h.totals;
   return (
     <>
       <div className="row spread">
@@ -48,9 +47,9 @@ function HomeView({ h }: { h: Home }) {
       </div>
       <div className="stats">
         <Stat value={h.campaigns.length} label="campaigns" />
-        <Stat value={`${h.sent_24h} / ${l.daily_cap}`} label="emails sent last 24h" />
-        <Stat value={`${l.campaign_gap_days} days`} label="between campaigns per person" />
-        <Stat value={l.max_followups} label="max follow-ups" />
+        <Stat value={people.toLocaleString()} label="people reached" />
+        <Stat value={replies.toLocaleString()} label="replies" />
+        <Stat value={pct(replies, people)} label="reply rate" />
       </div>
       {h.previews.map((p) => (
         <div key={p.batch_id} className="next">
@@ -82,9 +81,9 @@ function CampaignCard({ c }: { c: Home['campaigns'][number] }) {
       <div className="row spread"><h3>{c.name}</h3><span className="pill info">{c.type}</span></div>
       <div className="muted small">{c.stats.last_sent ? `Last sent ${when(c.stats.last_sent)}` : c.versions ? 'Not sent yet' : 'Draft'}</div>
       <div className="stats">
-        <Stat value={c.stats.emailed} label="people" />
-        <Stat value={c.stats.emailed + c.stats.followed_up} label="emails sent" />
-        <Stat value={c.stats.replied} label="replies" />
+        <Stat value={c.stats.emailed.toLocaleString()} label="people" />
+        <Stat value={c.stats.followed_up.toLocaleString()} label="followed up" />
+        <Stat value={c.stats.replied.toLocaleString()} label="replies" />
       </div>
       {c.stats.queued > 0 && <span className="pill warn">{c.stats.queued} queued</span>}
     </div>
