@@ -44,3 +44,14 @@ Get the kit from ${KIT_REPO} (clone it to ~/snowball-campaigns, or pull if it's 
 Use my Snowhouse connection. The app's state schema is ${stateSchema}.
 When setup is complete, offer the guided practice campaign: preview one fictional email to my own inbox and ask separately before approving or sending it.`;
 }
+
+/** Campaigns are created and changed in Cortex Code, then published to the app. */
+export function createPrompt(detail?: string): string {
+  return `Use the snowball-campaigns-build skill to create a new Snowball campaign with me.${detail ? ` ${detail}` : ''}
+Ask me the intake questions first, then publish it to the Snowball app with \`snowball-campaigns publish\`.`;
+}
+
+export function changePrompt(name: string, id: string): string {
+  return `Use the snowball-campaigns-build skill to change my Snowball campaign "${name}" (${id}).
+Run \`snowball-campaigns pull ${id}\` first, ask me what to change, then \`snowball-campaigns publish ${id}\`.`;
+}

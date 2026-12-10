@@ -66,6 +66,7 @@ def test_full_campaign_flow(env, capsys, monkeypatch):
                                 "why": "Leaders deciding on AI work"},
                      "default": {"subject": "Something new in Snowflake", "paragraphs": ["A short note for builders."]}}
     s["followups"] = [{"after_business_days": 3, "variants": {"default": {"paragraphs": ["Bumping this in case it got buried."]}}}]
+    s["links"] = [{"label": "Docs", "url": "https://docs.snowflake.com/en/release-notes"}]
     specs.save(s)
 
     sql = run(capsys, "audience-sql", cid, "--pad")["sql"]
@@ -174,6 +175,7 @@ def test_new_campaign_is_blocked_by_28_day_gap(env, capsys, monkeypatch):
     cid = run(capsys, "new", "Another one", "--type", "campaign")["id"]
     s = specs.load(cid)
     s["variants"] = {"default": {"subject": "Hello", "paragraphs": ["Hi."]}}
+    s["theme"], s["links"] = "A customer story", [{"label": "Story", "url": "https://www.snowflake.com/story"}]
     specs.save(s)
     result = env["tmp"] / "aud.json"
     result.write_text(json.dumps([{"PERSON_ID": "P1", "EMAIL": "p1@example.com", "ACCOUNT_ID": "001", "FIRST_NAME": "Al",

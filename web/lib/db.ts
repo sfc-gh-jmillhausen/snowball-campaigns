@@ -48,13 +48,16 @@ export type Profile = {
   onboarded_at: string | null; footer_address: string;
   /** Testing aid: show the first sign-in on every page load. */
   test_onboarding: boolean;
+  /** Copied by the sender from the user's Gmail Sent mail; read-only in the app. */
+  signature: { html: string; text: string; imported_at: string } | null;
 };
 
 export async function getProfile(email: string): Promise<Profile | null> {
   // ARRAY columns must be cast: JSON results can't return them exactly.
   const rows = await q(
     `SELECT LOGIN, NAME, FIRST_NAME, INTRO, TIMEZONE, ROLE, BOOK::VARIANT AS BOOK, LIMITS,
-            REQUIRED_TESTS::VARIANT AS REQUIRED_TESTS, ONBOARDED_AT, TEST_ONBOARDING
+            REQUIRED_TESTS::VARIANT AS REQUIRED_TESTS, ONBOARDED_AT, TEST_ONBOARDING,
+            SIGNATURE_HTML, SIGNATURE_TEXT, SIGNATURE_AT
        FROM ${STATE}.SC_PROFILE WHERE OWNER_EMAIL = ?`,
     [email],
   );
@@ -66,6 +69,7 @@ export async function getProfile(email: string): Promise<Profile | null> {
     role: (r.ROLE as string) ?? null, book: json<string[]>(r.BOOK, []), limits: clampLimits(json(r.LIMITS, {})),
     required_tests: json<string[]>(r.REQUIRED_TESTS, DEFAULT_TESTS), onboarded_at: (r.ONBOARDED_AT as string) ?? null,
     footer_address: DEFAULT_ADDRESS, test_onboarding: truthy(r.TEST_ONBOARDING),
+    signature: r.SIGNATURE_HTML ? { html: String(r.SIGNATURE_HTML), text: String(r.SIGNATURE_TEXT ?? ''), imported_at: String(r.SIGNATURE_AT ?? '') } : null,
   };
 }
 

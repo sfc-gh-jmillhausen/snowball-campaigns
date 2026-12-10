@@ -28,7 +28,7 @@ short sentence with the next action; don't repeat the full checklist at every st
 ## Sender mode
 
 1. **Install** as in step 1 below (clone or `git pull` the repo first if the prompt asked).
-2. **Signature** as in step 2.
+2. **Signature**: write the placeholder from step 2 now; the real one is imported after step 4.
 3. **Minimal profile** (the app owns book, limits and tests; the bridge syncs them down):
    ```sh
    snowball-campaigns init --name "First Last" --email <email from the prompt> \
@@ -45,7 +45,7 @@ short sentence with the next action; don't repeat the full checklist at every st
    snowball-campaigns sender install   # keeps it running in the background, starts at login
    snowball-campaigns sender status
    ```
-   The app's sender badge turns green within a minute. If `once` fails with a grant error, the user's
+   Settings > Gmail shows "Sending works" and "Reading replies works" within a minute. If `once` fails with a grant error, the user's
    role needs USAGE on the state schema and its SC_AGENT_* procedures; tell them to ask the app owner.
 6. **Existing local campaigns** (someone who used the local app before): `snowball-campaigns sender migrate`
    copies campaigns, audiences, the do-not-email list and the full send ledger to the app. Campaigns
@@ -62,9 +62,17 @@ short sentence with the next action; don't repeat the full checklist at every st
    ```
    No `uv`? `brew install uv` first.
 
-2. **Signature.** Ask the user to paste their Gmail signature, or create two private files from it:
-   `~/.config/snowball-campaigns/signature.html` (simple HTML; logo only as a static https image) and
-   `~/.config/snowball-campaigns/signature.txt`. Each must contain their email address.
+2. **Signature.** Don't ask the user for it yet. Write a placeholder so the sender can be configured:
+   `~/.config/snowball-campaigns/signature.txt` with their name and email on two lines, and
+   `~/.config/snowball-campaigns/signature.html` with `<div>Name<br>email</div>` (private files,
+   `chmod 600`). After the Gmail app password is stored (step 4), copy the real one from Gmail:
+   ```sh
+   snowball-campaigns signature import    # reads your Gmail Sent mail, read-only; sends nothing
+   ```
+   Show them the imported signature. If it says none was found (nothing composed in Gmail recently),
+   then ask them to paste it and write the two files from that. Each must contain their email address;
+   the logo only as a static https image. In the web app it shows in Settings > Gmail, with "Refresh
+   from Gmail" for later changes.
 
 3. **Profile.** Ask for: full name, @snowflake.com email, role (SE/AE), timezone, and their book:
    the exact Salesforce account owner names they cover (an AE = themselves; an SE = their AEs).
@@ -89,6 +97,7 @@ short sentence with the next action; don't repeat the full checklist at every st
    safe-email-send setup --env-file ~/.config/snowball-campaigns/mail.env
    safe-email-send credential-set          # user types it into the hidden prompt
    safe-email-send doctor --connect        # login check only, sends nothing
+   snowball-campaigns signature import     # now replace the placeholder signature (step 2)
    ```
 
 5. **ZeroBounce** (required, checks every address before send). User gets an API key at zerobounce.net

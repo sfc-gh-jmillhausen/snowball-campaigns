@@ -19,19 +19,9 @@ export function PipelineTab({ id }: { id: string }) {
   });
   if (error) return <ErrorNote error={error} />;
   if (!data) return <Loader messages={['Loading the board']} />;
-  const max = Math.max(1, ...data.stages.map((s) => data.counts[s.id] ?? 0));
   const cols = [...data.stages, ...(data.counts.stopped ? [{ id: 'stopped', name: 'Stopped' }] : [])];
   return (
     <>
-      <div className="funnel" style={{ maxWidth: 520 }}>
-        {data.stages.map((s) => (
-          <div key={s.id} className="funnel-row" title={`${s.name}: ${data.counts[s.id] ?? 0}`}>
-            <span className="small muted">{s.name}</span>
-            <span className="funnel-bar"><i style={{ width: `${Math.round((100 * (data.counts[s.id] ?? 0)) / max)}%` }} /></span>
-            <span className="small">{data.counts[s.id] ?? 0}</span>
-          </div>
-        ))}
-      </div>
       <p className="muted small">Stages fill in on their own from sends and replies. Move someone to Meeting set or Opportunity when it happens; it counts in your results.</p>
       {picked.size > 0 && (
         <div className="bulk row">

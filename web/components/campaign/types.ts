@@ -16,8 +16,9 @@ export type Detail = {
   jobs: Job[];
   tests: { step: number; copy_hash: string; test: string; result: Record<string, unknown>; at: string }[];
   stats: { emailed: number; followed_up: number; queued: number; replied: number; bounced: number;
-    by_step: Record<string, { sent: number; queued: number }>; last_sent: number | null };
+    by_step: Record<string, { sent: number; queued: number; first_at?: number; last_at?: number }>; last_sent: number | null };
   hashes: Record<string, string>;
+  followup_approval: Record<string, 'approved' | 'changed' | 'none'>;
   signer: string;
   book: string[];
   limits: Limits;

@@ -1,0 +1,50 @@
+{
+  "_doc": "The only campaign types. Read by the kit (spec.py), the app (web/lib/campaign-types.json, kept identical by a test) and the build skill. Never add a type in code or chat without changing this file.",
+  "legacy": {"campaign": "content"},
+  "checks": {
+    "event.name": "Add the event name",
+    "event.date": "Add the event date",
+    "event.link": "Add the registration link (https)",
+    "link": "Add the public link this is about (https)",
+    "theme": "Add one line on what this is and why it matters to them",
+    "link_or_ask": "Add a booking link, or proposed times in the ask"
+  },
+  "types": [
+    {
+      "id": "event",
+      "label": "Event invite",
+      "definition": "An invitation to an in-person, virtual or webinar event on a specific date.",
+      "required": ["event.name", "event.date", "event.link"],
+      "recommended": ["event.time", "event.timezone", "event.where"],
+      "default_cta": "Register",
+      "followups": "Short reminders. None on or after the event day."
+    },
+    {
+      "id": "update",
+      "label": "Product update",
+      "definition": "Public Snowflake news: a release, a generally available feature or a docs page.",
+      "required": ["link"],
+      "recommended": ["theme"],
+      "default_cta": "Reply or grab a 15-minute walkthrough",
+      "followups": "Up to 3 short nudges that add something new."
+    },
+    {
+      "id": "content",
+      "label": "Content share",
+      "definition": "A public customer story, blog post, guide or benchmark worth their time.",
+      "required": ["link", "theme"],
+      "recommended": [],
+      "default_cta": "Reply",
+      "followups": "Up to 2."
+    },
+    {
+      "id": "meeting",
+      "label": "Meeting request",
+      "definition": "A direct ask for time: a QBR, roadmap session or architecture review.",
+      "required": ["theme", "link_or_ask"],
+      "recommended": [],
+      "default_cta": "Book 15 to 30 minutes",
+      "followups": "Up to 2."
+    }
+  ]
+}

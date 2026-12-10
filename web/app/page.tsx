@@ -2,9 +2,11 @@
 
 import { Loader } from '@/components/loader';
 import { ErrorNote, Shell, Stat } from '@/components/shell';
-import { api, pct, when } from '@/lib/client';
+import { api, createPrompt, pct, when } from '@/lib/client';
+import { copyText } from '@/lib/clipboard';
+import { typeLabel } from '@/lib/campaign-types';
 import type { Profile } from '@/lib/db';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -67,7 +69,7 @@ function HomeView({ h }: { h: Home }) {
       {h.campaigns.length ? (
         <div className="grid">{h.campaigns.map((c) => <CampaignCard key={c.id} c={c} />)}</div>
       ) : (
-        <div className="empty">No campaigns yet. Create one above.</div>
+        <div className="empty">No campaigns yet. Copy the prompt above into Cortex Code to create one.</div>
       )}
     </>
   );
@@ -78,7 +80,7 @@ function CampaignCard({ c }: { c: Home['campaigns'][number] }) {
   return (
     <div className="card link" onClick={() => router.push(`/campaigns/${c.id}`)} role="link" tabIndex={0}
       onKeyDown={(e) => e.key === 'Enter' && router.push(`/campaigns/${c.id}`)}>
-      <div className="row spread"><h3>{c.name}</h3><span className="pill info">{c.type}</span></div>
+      <div className="row spread"><h3>{c.name}</h3><span className="pill info">{typeLabel(c.type)}</span></div>
       <div className="muted small">{c.stats.last_sent ? `Last sent ${when(c.stats.last_sent)}` : c.versions ? 'Not sent yet' : 'Draft'}</div>
       <div className="stats">
         <Stat value={c.stats.emailed.toLocaleString()} label="people" />
@@ -91,26 +93,16 @@ function CampaignCard({ c }: { c: Home['campaigns'][number] }) {
 }
 
 function NewCampaign() {
-  const router = useRouter();
-  const qc = useQueryClient();
-  const [name, setName] = useState('');
-  const [type, setType] = useState<'event' | 'update' | 'campaign'>('event');
-  const create = useMutation({
-    mutationFn: () => api<{ spec: { id: string } }>('/api/campaigns', { body: { name: name.trim(), type } }),
-    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['home'] }); router.push(`/campaigns/${r.spec.id}`); },
-  });
+  const [copied, setCopied] = useState(false);
   return (
     <div className="panel">
-      <form className="row" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate(); }}>
-        <input aria-label="Campaign name" className="grow" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Holidata LA invite" />
-        <select aria-label="Type" value={type} onChange={(e) => setType(e.target.value as typeof type)}>
-          <option value="event">event</option>
-          <option value="update">update</option>
-          <option value="campaign">campaign</option>
-        </select>
-        <button type="submit" className="primary" disabled={!name.trim() || create.isPending}>{create.isPending ? 'Working...' : 'New campaign'}</button>
-      </form>
-      {create.error && <div className="small" style={{ color: 'var(--bad)', marginTop: 8 }}>{create.error.message}</div>}
+      <div className="row spread panel-head">
+        <div>
+          <h3>Create a campaign with Cortex Code</h3>
+          <p className="muted small" style={{ margin: 0 }}>It asks a few questions, writes the emails and picks who gets them. The campaign then shows up here for you to review and approve.</p>
+        </div>
+        <button className="primary" onClick={async () => setCopied(await copyText(createPrompt()))}>{copied ? 'Copied' : 'Copy prompt for Cortex Code'}</button>
+      </div>
     </div>
   );
 }

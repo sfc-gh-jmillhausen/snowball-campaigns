@@ -1,8 +1,10 @@
-import { body, needProfile, route, UserError } from '@/lib/api';
-import { getCampaign, jobs, json, q, saveCampaign, STATE } from '@/lib/db';
+import { needProfile, route, UserError } from '@/lib/api';
+import { getCampaign, jobs, json, q, STATE } from '@/lib/db';
 import { campaignStats, History, importRules } from '@/lib/history';
 import { contentHash } from '@/lib/hash';
 import { lintCampaign } from '@/lib/lint';
+import { followupApproval } from '@/lib/series';
+import { typeProblems } from '@/lib/campaign-types';
 import { isCampaignId, lockedSteps, validate, type Spec } from '@/lib/spec';
 
 export const dynamic = 'force-dynamic';
@@ -29,9 +31,11 @@ export const GET = route<P>(async ({ me, profile, params }) => {
         ORDER BY AT DESC`, [me.email, spec.id]),
     importRules(me.email).then((r) => History.load(me.email, r)),
   ]);
+  const stats = campaignStats(h, spec.id);
   return {
     spec,
-    problems: validate(spec, p.limits),
+    // What the type needs only matters before anything has gone out.
+    problems: [...validate(spec, p.limits), ...(stats.emailed ? [] : typeProblems(spec))],
     lint: lintCampaign(spec, p),
     locked_steps: lockedSteps(spec),
     audience: aud[0] ? { summary: json(aud[0].SUMMARY, {}), warnings: json(aud[0].WARNINGS, []), loaded_at: aud[0].LOADED_AT } : null,
@@ -41,8 +45,9 @@ export const GET = route<P>(async ({ me, profile, params }) => {
     })),
     jobs: js,
     tests: tests.map((t) => ({ step: Number(t.STEP), copy_hash: t.COPY_HASH, test: t.TEST, result: json(t.RESULT, {}), at: t.AT })),
-    stats: campaignStats(h, spec.id),
+    stats,
     hashes: copyHashes(spec, p),
+    followup_approval: followupApproval(spec, p),
     signer: p.first_name,
     book: p.book,
     limits: p.limits,
@@ -58,26 +63,6 @@ function copyHashes(spec: Spec, p: { email: string; first_name: string; footer_a
     }
   return out;
 }
-
-/** Save the whole spec. Steps sent before an import, and locked copy, can't change. */
-export const PUT = route<P>(async ({ me, params, req }) => {
-  const current = await load(me.email, params.id);
-  const { spec: next } = await body<{ spec: Spec }>(req);
-  if (!next || typeof next !== 'object') throw new UserError('Bad campaign');
-  const merged: Spec = {
-    ...next,
-    id: current.id,
-    created_at: current.created_at,
-    imported: current.imported,
-    variants: { ...(next.variants ?? {}) },
-    followups: [...(next.followups ?? [])],
-  };
-  for (const [k, v] of Object.entries(current.variants ?? {})) if (v.locked) merged.variants[k] = v;
-  (current.followups ?? []).forEach((f, i) => { if (f.locked) merged.followups[i] = f; });
-  if (JSON.stringify(merged).length > 200_000) throw new UserError('That campaign is too large');
-  await saveCampaign(me.email, merged);
-  return { spec: merged };
-});
 
 export const DELETE = route<P>(async ({ me, params }) => {
   await load(me.email, params.id);

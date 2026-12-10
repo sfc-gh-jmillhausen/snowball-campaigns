@@ -3,11 +3,12 @@
 {
   "id": "2026-12-holidata-la",          set by `new`
   "name": "Holidata LA invite",
-  "type": "event" | "update" | "campaign",
+  "type": "event" | "update" | "content" | "meeting"   (campaign_types.json; legacy "campaign" = content),
   "theme": "one line on what this is and why now",
   "cta": "Register / reply / grab 15 minutes",
   "links": [{"label": "Register", "url": "https://..."}],
-  "event": {"name": "...", "date": "2026-12-09", "url": "https://..."},   events only
+  "event": {"name": "...", "date": "2026-12-09", "url": "https://...",   events only
+            "time": "10:00", "timezone": "America/Los_Angeles", "where": "Venue, city | Virtual"},
   "audience": {
     "owners": ["Avery Owner"],          account owners (defaults to your book)
     "segments": ["customer", "prospect"],
@@ -29,10 +30,15 @@
 import json
 import re
 from datetime import date, datetime, timezone
+from pathlib import Path
 
 from .config import KitError, data_dir, write_private
 
-TYPES = {"event", "update", "campaign"}
+# The only campaign types, shared with the app (web/lib/campaign-types.json) and the build skill.
+CAMPAIGN_TYPES = json.loads((Path(__file__).with_name("campaign_types.json")).read_text())
+TYPE_DEFS = {t["id"]: t for t in CAMPAIGN_TYPES["types"]}
+LEGACY_TYPES = CAMPAIGN_TYPES["legacy"]
+TYPES = set(TYPE_DEFS)
 SEGMENTS = {"customer", "prospect"}
 TIERS = {"ic", "leader"}
 SIDES = {"technical", "business"}
@@ -60,6 +66,7 @@ def locked_steps(spec):
 
 
 def new(name, kind, profile, month=None):
+    kind = LEGACY_TYPES.get(kind, kind)
     if kind not in TYPES:
         raise KitError(f"type must be one of {sorted(TYPES)}")
     cid = slug(name, month)
@@ -84,7 +91,27 @@ def load(campaign_id):
     path = campaign_dir(campaign_id) / "campaign.json"
     if not path.exists():
         raise KitError(f"No campaign {campaign_id}. List them with `snowball-campaigns list`.")
-    return json.loads(path.read_text())
+    spec = json.loads(path.read_text())
+    spec["type"] = LEGACY_TYPES.get(spec.get("type"), spec.get("type"))
+    return spec
+
+
+def _https(url):
+    return str(url or "").startswith("https://")
+
+
+def type_problems(spec):
+    """What this campaign's type still needs (campaign_types.json). Checked before the first email
+    and on publish, never for follow-ups of a campaign already under way."""
+    t = TYPE_DEFS.get(LEGACY_TYPES.get(spec.get("type"), spec.get("type")))
+    if not t:
+        return [f"type must be one of: {', '.join(x['label'] for x in CAMPAIGN_TYPES['types'])}"]
+    ev, links = spec.get("event") or {}, [l for l in spec.get("links") or [] if _https(l.get("url"))]
+    have = {"event.name": bool(ev.get("name")), "event.date": bool(ev.get("date")),
+            "event.link": _https(ev.get("url")) or bool(links), "link": bool(links),
+            "theme": bool(str(spec.get("theme") or "").strip()),
+            "link_or_ask": bool(links) or bool(str(spec.get("cta") or "").strip())}
+    return [CAMPAIGN_TYPES["checks"][k] for k in t["required"] if not have.get(k)]
 
 
 def save(spec):
@@ -108,8 +135,8 @@ def all_ids():
 def validate(spec, profile, *, need_copy=True):
     """Return a list of problems. Empty list = valid."""
     p = []
-    if spec.get("type") not in TYPES:
-        p.append("type must be event, update or campaign")
+    if LEGACY_TYPES.get(spec.get("type"), spec.get("type")) not in TYPES:
+        p.append(f"type must be one of {sorted(TYPES)}")
     a = spec.get("audience") or {}
     if not a.get("owners"):
         p.append("audience.owners is empty (whose book?)")

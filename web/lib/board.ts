@@ -1,11 +1,10 @@
-/** Campaign pipeline board. Mirrors src/snowball_campaigns/board.py with the six built-in stages. */
+/** Campaign pipeline board. Mirrors src/snowball_campaigns/board.py. The six stages are fixed
+ * (board-stages.json, identical to the kit's copy); nothing adds, renames or reorders them. */
+import stageFile from '@/lib/board-stages.json';
 import type { History, Send } from '@/lib/history';
 
-export const STAGES = [
-  { id: 'queue', name: 'In queue' }, { id: 'emailed', name: 'Emailed' }, { id: 'followed_up', name: 'Followed up' },
-  { id: 'replied', name: 'Replied' }, { id: 'meeting', name: 'Meeting set' }, { id: 'opportunity', name: 'Opportunity' },
-] as const;
-export const STOPPED = 'stopped';
+export const STAGES = stageFile.stages.map(({ id, name }) => ({ id, name }));
+export const STOPPED = stageFile.stopped.id;
 const ORDER: Record<string, number> = Object.fromEntries(STAGES.map((s, i) => [s.id, i]));
 
 export type Outcome = { email: string; kind: 'meeting' | 'registered' | 'opportunity'; at: string; note?: string };

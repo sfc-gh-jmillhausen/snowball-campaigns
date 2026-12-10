@@ -1,116 +1,122 @@
 'use client';
 
 import { ErrorNote, Stat } from '@/components/shell';
+import { stepName } from '@/components/campaign/batches';
 import { OPEN, type Detail } from '@/components/campaign/types';
-import { api } from '@/lib/client';
-import type { Spec } from '@/lib/spec';
+import { FilterTable, type Col } from '@/components/filter-table';
+import { api, changePrompt } from '@/lib/client';
+import { copyText } from '@/lib/clipboard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 
 type Person = { email: string; first: string; last: string | null; title: string | null; account: string; account_id?: string; tier: string; side: string;
-  type?: string; variant?: string; reason?: string; zerobounce?: string };
-type Aud = { loaded_at: string; source_rows?: number; included: Person[]; excluded: Person[]; warnings: string[];
+  type?: string; variant?: string; version_label?: string; reason?: string; email_check?: string };
+type Aud = { loaded_at: string; included: Person[]; excluded: Person[]; warnings: string[];
   summary: NonNullable<Detail['audience']>['summary'] };
 
+const name = (p: Person) => `${p.first ?? ''} ${p.last ?? ''}`.trim();
+const CHECK_TONE: Record<string, string> = { Verified: 'ok', 'Risky (catch-all)': 'warn', 'Checked before sending': 'info' };
+
+const INCLUDED: Col<Person>[] = [
+  { key: 'name', label: 'Name', filter: 'text', value: name },
+  { key: 'title', label: 'Title', filter: 'text', value: (p) => p.title ?? '' },
+  { key: 'account', label: 'Account', filter: 'pick', value: (p) => p.account ?? '' },
+  { key: 'version', label: 'Gets', filter: 'pick', value: (p) => p.version_label ?? p.variant ?? '' },
+  { key: 'type', label: 'Type', filter: 'pick', value: (p) => p.type ?? '' },
+  { key: 'check', label: 'Email', filter: 'pick', value: (p) => p.email_check ?? 'Checked before sending',
+    cell: (p) => <span className={`pill ${CHECK_TONE[p.email_check ?? ''] ?? 'bad'}`}>{p.email_check ?? 'Checked before sending'}</span> },
+];
+const EXCLUDED: Col<Person>[] = [
+  { key: 'name', label: 'Name', filter: 'text', value: name },
+  { key: 'title', label: 'Title', filter: 'text', value: (p) => p.title ?? '' },
+  { key: 'account', label: 'Account', filter: 'pick', value: (p) => p.account ?? '' },
+  { key: 'reason', label: 'Why they were left out', filter: 'pick', value: (p) => (p.reason ?? '').split(';')[0].split(' (')[0] },
+];
+
+/** Who this campaign goes to, read-only. Cortex Code changes the criteria; the sender refreshes the list. */
 export function AudienceTab({ d }: { d: Detail }) {
   const qc = useQueryClient();
-  const [a, setA] = useState<Spec['audience']>(d.spec.audience);
-  const [dirty, setDirty] = useState(false);
-  useEffect(() => { if (!dirty) setA(d.spec.audience); }, [d.spec.audience, dirty]);
   const job = d.jobs.find((j) => j.kind === 'audience');
   const running = !!job && OPEN.includes(job.state);
   const aud = useQuery({ queryKey: ['audience', d.spec.id, job?.updated_at], queryFn: () => api<{ audience: Aud | null }>(`/api/campaigns/${d.spec.id}/audience`) });
-
   const build = useMutation({
-    mutationFn: async () => {
-      if (dirty) await api(`/api/campaigns/${d.spec.id}`, { method: 'PUT', body: { spec: { ...d.spec, audience: a } } });
-      return api(`/api/campaigns/${d.spec.id}/jobs`, { body: { kind: 'audience' } });
-    },
-    onSuccess: () => { setDirty(false); qc.invalidateQueries({ queryKey: ['campaign', d.spec.id] }); },
+    mutationFn: () => api(`/api/campaigns/${d.spec.id}/jobs`, { body: { kind: 'audience' } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['campaign', d.spec.id] }),
   });
-  const set = (patch: Partial<Spec['audience']>) => { setA({ ...a, ...patch }); setDirty(true); };
-  const toggle = (k: 'segments' | 'tiers' | 'sides' | 'owners', v: string) =>
-    set({ [k]: a[k].includes(v) ? a[k].filter((x) => x !== v) : [...a[k], v] });
-  const box = (label: string, on: boolean, flip: () => void) => (
-    <span className="check" key={label}><input type="checkbox" checked={on} onChange={flip} />{label}</span>
-  );
+  const [copied, setCopied] = useState(false);
   const data = aud.data?.audience;
+  const a = d.spec.audience;
+  const both = (xs: string[], one: Record<string, string>) => xs.map((x) => one[x] ?? x).join(' and ') || 'None';
 
-  const loader = (
+  const criteria = (
     <div className="panel">
-      <h3>{data ? 'Reload the audience' : 'Load the audience'}</h3>
-      <p className="muted">Your sender finds people using your Snowhouse login, applies the sending rules, and checks their email addresses.</p>
-      <label>Books (Salesforce account owners)</label>
-      <div>{d.book.map((o) => box(o, a.owners.includes(o), () => toggle('owners', o)))}</div>
-      <label>Accounts</label>
-      {box('Customers', a.segments.includes('customer'), () => toggle('segments', 'customer'))}
-      {box('Prospects (churned, inactive, suspect)', a.segments.includes('prospect'), () => toggle('segments', 'prospect'))}
-      {box('Include Salesforce leads', a.include_leads, () => set({ include_leads: !a.include_leads }))}
-      <label>Seniority</label>
-      {box('ICs', a.tiers.includes('ic'), () => toggle('tiers', 'ic'))}
-      {box('Leaders (Manager and up)', a.tiers.includes('leader'), () => toggle('tiers', 'leader'))}
-      <label>Side</label>
-      {box('Technical', a.sides.includes('technical'), () => toggle('sides', 'technical'))}
-      {box('Business', a.sides.includes('business'), () => toggle('sides', 'business'))}
-      <label>People per account (leaders first)</label>
-      <input type="number" style={{ width: 90 }} min={1} max={d.limits.max_per_account} value={a.max_per_account}
-        onChange={(e) => set({ max_per_account: Math.min(d.limits.max_per_account, Math.max(1, Number(e.target.value))) })} />
-      <div className="row" style={{ marginTop: 12 }}>
-        <button className="primary" onClick={() => build.mutate()} disabled={build.isPending || running || !a.owners.length}>
-          {running ? 'Your sender is building it...' : data ? 'Reload audience' : 'Load audience'}
-        </button>
-        {job?.state === 'PENDING' && <span className="muted small">Waiting for your sender to check in.</span>}
+      <div className="row spread panel-head">
+        <h3>Who it goes to</h3>
+        <div className="row tight">
+          <button onClick={async () => setCopied(await copyText(changePrompt(d.spec.name, d.spec.id)))}>{copied ? 'Copied' : 'Change with Cortex Code'}</button>
+          <button className="primary" onClick={() => build.mutate()} disabled={build.isPending || running}>
+            {running ? 'Your sender is finding them...' : data ? 'Refresh recipients' : 'Find recipients'}
+          </button>
+        </div>
       </div>
-      {job?.state === 'FAILED' && <ErrorNote error={String((job.result as { error?: string })?.error ?? 'The last build failed.')} />}
+      <table className="brief"><tbody>
+        <tr><th>Books</th><td>{a.owners.join(', ') || 'None'}</td></tr>
+        <tr><th>Accounts</th><td>{both(a.segments, { customer: 'Customers', prospect: 'Prospects' })}{a.accounts?.length ? `, ${a.accounts.length} chosen accounts only` : ''}{a.include_leads ? ', plus Salesforce leads' : ''}</td></tr>
+        <tr><th>People</th><td>{both(a.tiers, { leader: 'Leaders (Manager and up)', ic: 'ICs' })}, {both(a.sides, { technical: 'technical', business: 'business' })}; up to {a.max_per_account} per account, leaders first</td></tr>
+      </tbody></table>
+      <p className="muted small" style={{ margin: '8px 0 0' }}>Your sender finds them with your Snowhouse login, leaves out anyone the sending rules exclude, and checks every address.</p>
+      {job?.state === 'PENDING' && <p className="muted small">Waiting for your sender to check in.</p>}
+      {job?.state === 'FAILED' && <ErrorNote error={String((job.result as { error?: string })?.error ?? 'The last refresh failed.')} />}
       <ErrorNote error={build.error} />
     </div>
   );
-  if (!data) return loader;
-  return <><Result data={data} />{loader}</>;
-}
-
-function Result({ data }: { data: Aud }) {
-  const [term, setTerm] = useState('');
+  if (!data) return criteria;
   const s = data.summary;
-  const list = useMemo(() => {
-    const t = term.toLowerCase();
-    return data.included.filter((p) => !t || [p.first, p.last, p.title, p.account, p.variant].join(' ').toLowerCase().includes(t));
-  }, [data, term]);
-  const unverified = data.included.filter((p) => !p.zerobounce).length;
   return (
     <>
+      {criteria}
       <div className="stats">
-        <Stat value={s.included} label="people in" />
+        <Stat value={s.included} label="included" />
         <Stat value={s.accounts} label="accounts" />
         <Stat value={s.excluded} label="left out" />
-        <Stat value={unverified} label="not yet verified" />
-        {data.source_rows != null && <Stat value={data.source_rows} label="rows from Snowhouse" />}
       </div>
-      <div className="muted small">Loaded {data.loaded_at.replace('T', ' ').slice(0, 16)} UTC. Reload before sending if it&apos;s more than 3 days old.</div>
+      <div className="muted small">Found {new Date(data.loaded_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Refresh if it&apos;s more than 3 days old before the first email goes out.</div>
       {data.warnings?.length > 0 && (
         <div className="panel"><h3>Heads-ups</h3><ul>{data.warnings.map((w) => <li key={w}>{w}</li>)}</ul></div>
       )}
-      <h2>Who was left out and why</h2>
-      <table>
-        <tbody>
-          <tr><th>Reason</th><th>People</th></tr>
-          {Object.entries(s.excluded_by_reason ?? {}).map(([r, n]) => <tr key={r}><td>{r}</td><td>{n}</td></tr>)}
-        </tbody>
-      </table>
+      <Held d={d} />
       <h2>Who&apos;s in</h2>
-      <div className="row" style={{ marginBottom: 10 }}><input className="grow" placeholder="Filter people" value={term} onChange={(e) => setTerm(e.target.value)} /></div>
+      <p className="muted small">Email: Verified and Risky addresses can go out. &quot;Checked before sending&quot; means your sender checks the address right before sending and holds it if it doesn&apos;t pass.</p>
+      <FilterTable rows={data.included} cols={INCLUDED} rowKey={(p) => p.email} />
+      {data.excluded.length > 0 && (
+        <>
+          <h2>Who was left out and why</h2>
+          <FilterTable rows={data.excluded} cols={EXCLUDED} rowKey={(p) => `${p.email}:${p.reason}`} />
+        </>
+      )}
+    </>
+  );
+}
+
+/** For each step, who the last group held back and why (replied, bounced, too soon...). */
+function Held({ d }: { d: Detail }) {
+  const latest = new Map<number, Record<string, number>>();
+  for (const b of d.batches) {
+    const held = b.detail?.held_by_reason as Record<string, number> | undefined;
+    if (b.kind === 'campaign' && !latest.has(b.step) && held && Object.keys(held).length) latest.set(b.step, held);
+  }
+  if (!latest.size) return null;
+  return (
+    <>
+      <h2>Held back at send time</h2>
+      <p className="muted small">Checked again right before each email goes out.</p>
       <table>
         <tbody>
-          <tr><th>Name</th><th>Title</th><th>Account</th><th>Version</th><th>Type</th><th>Email check</th></tr>
-          {list.slice(0, 300).map((p) => (
-            <tr key={p.email}>
-              <td>{p.first} {p.last ?? ''}</td><td>{p.title}</td><td>{p.account}</td><td>{p.variant}</td><td>{p.type ?? `${p.tier} ${p.side}`}</td>
-              <td>{p.zerobounce ? <span className="pill ok">{p.zerobounce}</span> : <span className="pill warn">not checked</span>}</td>
-            </tr>
-          ))}
+          <tr><th>Step</th><th>Reason</th><th>People</th></tr>
+          {[...latest.entries()].sort(([x], [y]) => x - y).flatMap(([step, held]) =>
+            Object.entries(held).map(([r, n]) => <tr key={`${step}:${r}`}><td>{stepName(step)}</td><td>{r}</td><td>{n}</td></tr>))}
         </tbody>
       </table>
-      {list.length > 300 && <p className="muted small">Showing 300 of {list.length}</p>}
     </>
   );
 }

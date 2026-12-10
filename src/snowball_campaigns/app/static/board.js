@@ -21,8 +21,7 @@ async function tabBoard(d, body) {
     sel([["all", "All accounts"], ...accounts.map((a) => [a, a])], "account"),
     sel([["all", "Any level"], ["leader", "Leaders"], ["ic", "ICs"]], "tier"),
     sel([["all", "Any side"], ["technical", "Technical"], ["business", "Business"]], "side"),
-    sel([["all", "Any LinkedIn"], ["CONNECTED", "Connected"], ["PENDING", "Pending"], ["NONE", "Not connected"]], "li"),
-    el("button", { onclick: () => stageEditor(id, b.stages) }, "Edit stages"));
+    sel([["all", "Any LinkedIn"], ["CONNECTED", "Connected"], ["PENDING", "Pending"], ["NONE", "Not connected"]], "li"));
   const bulk = el("div", { class: "row bulk hidden" });
   const cols = el("div", { class: "board" });
   const shown = (c) => (st.account === "all" || c.account === st.account) && (st.tier === "all" || c.tier === st.tier) &&
@@ -123,24 +122,4 @@ async function cardDetail(id, c, d, body) {
     el("h3", { style: "margin-top:16px" }, "Timeline"),
     t.error ? el("div", { class: "small" }, t.error) : t.timeline.length ? table([["When", (r) => (r.at ? new Date(r.at * 1000).toLocaleString() : "")], ["What", "what"], ["", (r) => r.detail || ""]], t.timeline)
       : el("div", { class: "small muted" }, "Nothing yet."));
-}
-
-function stageEditor(id, stages) {
-  const list = stages.map((s) => ({ ...s }));
-  const box = el("div", {});
-  const auto = new Set(["queue", "emailed", "followed_up", "replied", "meeting", "opportunity"]);
-  const draw = () => box.replaceChildren(list.map((s, i) => el("div", { class: "row", style: "margin:6px 0" },
-    el("input", { value: s.name, class: "grow", maxlength: "32", oninput: (e) => (s.name = e.target.value) }),
-    auto.has(s.id) ? pill("auto") : pill("manual"),
-    el("button", { disabled: i === 0, onclick: () => { [list[i - 1], list[i]] = [list[i], list[i - 1]]; draw(); } }, "Up"),
-    el("button", { disabled: i === list.length - 1, onclick: () => { [list[i + 1], list[i]] = [list[i], list[i + 1]]; draw(); } }, "Down"),
-    el("button", { class: "danger", disabled: list.length <= 2, onclick: () => { list.splice(i, 1); draw(); } }, "Remove"))));
-  draw();
-  const save = el("button", { class: "primary", onclick: () => run(save, async () => {
-    await POST(`/api/campaigns/${id}/board/stages`, { stages: list }); toast("Stages saved"); closeModal(); reload();
-  }) }, "Save stages");
-  modal(el("h2", {}, "Board stages"),
-    el("p", { class: "muted small" }, "Auto stages fill in from sends, replies and logged meetings; keep them in order. Stages you add are manual. Cards in a removed stage move to the stage before it."),
-    box, el("div", { class: "row" }, el("button", { disabled: list.length >= 10, onclick: () => { list.push({ name: "New stage" }); draw(); } }, "Add stage"), save,
-      el("button", { onclick: closeModal }, "Cancel")));
 }

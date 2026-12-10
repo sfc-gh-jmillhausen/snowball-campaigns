@@ -1,5 +1,6 @@
-import { body, route, UserError } from '@/lib/api';
-import { json, newJob, q, STATE } from '@/lib/db';
+import { body, needProfile, route, UserError } from '@/lib/api';
+import { getCampaign, json, newJob, q, saveCampaign, STATE } from '@/lib/db';
+import { approveFollowups } from '@/lib/series';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,8 +25,9 @@ export const GET = route<P>(async ({ me, params }) => {
   };
 });
 
-/** Approve exactly what you previewed (by digest), or cancel. */
-export const POST = route<P>(async ({ me, params, req }) => {
+/** Approve exactly what you previewed (by digest), or cancel. Approving a campaign email also approves
+ * the follow-ups after it on their current copy, so they go out on schedule to people who haven't replied. */
+export const POST = route<P>(async ({ me, profile, params, req }) => {
   const { action, digest } = await body<{ action: 'approve' | 'cancel'; digest?: string }>(req);
   const b = await load(me.email, params.id);
   if (action === 'approve') {
@@ -37,6 +39,12 @@ export const POST = route<P>(async ({ me, params, req }) => {
         WHERE OWNER_EMAIL = ? AND BATCH_ID = ? AND STATE = 'PREVIEW' AND DIGEST = ?`,
       [me.login, me.email, params.id, digest]);
     if (!Number(done[0]?.['number of rows updated'] ?? 1)) throw new UserError('This batch isn’t waiting for approval anymore');
+    if (b.KIND === 'campaign') {
+      const spec = await getCampaign(me.email, String(b.CAMPAIGN_ID));
+      if (spec?.followups?.length) {
+        await saveCampaign(me.email, { ...spec, series: approveFollowups(spec, needProfile(profile), me.login, { afterStep: Number(b.STEP) }) });
+      }
+    }
     return { state: 'APPROVED' };
   }
   if (action === 'cancel') {

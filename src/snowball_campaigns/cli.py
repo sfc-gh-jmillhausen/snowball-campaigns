@@ -35,8 +35,9 @@ def parser():
     sub.add_parser("practice", help="Create a fictional self-only practice batch (never sends)")
     n = sub.add_parser("new", help="Start a campaign file")
     n.add_argument("name")
-    n.add_argument("--type", required=True, choices=sorted(specs.TYPES))
+    n.add_argument("--type", required=True, choices=sorted(specs.TYPES | set(specs.LEGACY_TYPES)))
     sub.add_parser("list")
+    sub.add_parser("types", help="The four campaign types, what each needs and its default ask")
     ideas = sub.add_parser("ideas-sql", help="SQL for upcoming events and a snapshot of your book")
     ideas.add_argument("--days", type=int, default=60)
     ideas.add_argument("--geo", default="NoAM")
@@ -71,7 +72,7 @@ def parser():
     o.add_argument("--note")
     im = sub.add_parser("import", help="Turn emails already sent into a campaign you can continue")
     im.add_argument("name")
-    im.add_argument("--type", required=True, choices=sorted(specs.TYPES))
+    im.add_argument("--type", required=True, choices=sorted(specs.TYPES | set(specs.LEGACY_TYPES)))
     im.add_argument("--source", action="append", required=True,
                     help="sender source_id prefix, optionally @STEP (e.g. snowball:<id>: or holidata-followup:@2)")
     im.add_argument("--followup-suffix", help="source_id suffix marking the next step (e.g. #followup)")
@@ -108,6 +109,12 @@ def parser():
     bd.add_argument("id")
     bd.add_argument("--move", nargs="+", metavar="EMAIL")
     bd.add_argument("--to", metavar="STAGE_ID")
+    sg = sub.add_parser("signature", help="Copy your signature from your Gmail Sent mail (read-only; sends nothing)")
+    sg.add_argument("action", choices=["import"])
+    pl = sub.add_parser("pull", help="Copy a campaign from the Snowball app to this Mac before changing it")
+    pl.add_argument("id")
+    pb = sub.add_parser("publish", help="Send a campaign you created or changed here to the Snowball app")
+    pb.add_argument("id")
     sd = sub.add_parser("sender", help="Connect this Mac's sender to the Snowball app in Snowhouse")
     sd.add_argument("action", choices=["install", "uninstall", "run", "once", "status", "migrate"])
     return root
@@ -128,6 +135,15 @@ def dispatch(a):
         if a.action == "migrate":
             return agent.migrate()
         return getattr(launch, a.action)()
+    if c == "types":
+        from . import spec as specs
+        return {"types": specs.CAMPAIGN_TYPES["types"], "rule": "Use only these types."}
+    if c == "signature":
+        from . import agent
+        return agent.import_signature(service.load_profile())
+    if c in ("pull", "publish"):
+        from . import agent
+        return agent.pull_campaign(a.id) if c == "pull" else agent.publish_campaign(a.id)
     if c == "init":
         fields = {k: v for k, v in vars(a).items() if k != "command"}
         return service.init(**fields)

@@ -11,14 +11,15 @@ description: "Test and send a snowball-campaigns campaign: deliverability tests 
 - Never edit `tests.json`, the verification cache, the do-not-email list or sender state to get past a gate.
   If a gate blocks, fix the cause (copy, audience reload, verification) or stop.
 - Limits are fixed: one campaign per person per 28 days, max 3 follow-ups, weekdays 9 to 5.
-  Daily cap: 300 emails/day by default; the user can change it in the app's Setup page (1 to 1,000).
+  Daily cap: 300 emails/day by default; the user can change it in the app's Settings (1 to 1,000).
 - An unsubscribe request is final: `snowball-campaigns unsubscribe <email>` the same day.
 
-## Easiest path: the app
-`snowball-campaigns app` (user runs it in their Terminal). The Tests tab runs mail-tester and
-GlockApps on the exact copy; the Send tab builds the batch, shows every recipient and the exact
-emails, and the user clicks Approve themselves. Prefer this for non-technical users. The CLI steps
-below do the same thing from chat.
+## Easiest path: the web app
+In the Snowball web app the user does it themselves: the banner at the top of the campaign says
+"Prepare the first email", then "Review & approve". The review page shows every recipient, the exact
+emails and the follow-ups. Approving it also schedules the follow-ups, which then send on their own
+(see section 3). Editing a follow-up after that puts it back to "needs approval". Point non-technical
+users there. The CLI steps below are for people without the app.
 
 ## 1. Deliverability tests (per step, per version)
 Every version that will be sent needs: lint pass + mail-tester score >= 8/10. Each step also needs
@@ -47,7 +48,12 @@ test covers them all.
 5. `snowball-campaigns status <id>` to confirm. ACCEPTED means Gmail took it, not that it landed in the inbox.
 
 ## 3. Follow-ups
-`snowball-campaigns status <id>` shows per follow-up how many are ready now and why others are held
+Web app: nothing to do. Approving the first email approved the follow-up copy. When each one is due,
+the sender re-checks who's eligible (no reply, bounce, auto-reply or unsubscribe; gap passed;
+address verified) and queues it. A follow-up the user edits waits until they approve the new copy;
+"Stop follow-ups" on the campaign page cancels the rest. Never approve follow-up copy for the user.
+
+CLI only: `snowball-campaigns status <id>` shows per follow-up how many are ready now and why others are held
 (replied, bounced, auto-reply, not enough business days). When ready: test the follow-up copy (section 1
 with `--step 2`), then `snowball-campaigns batch <id> --step 2` and the same prepare / preview / approve.
 Never more than 3 follow-ups.

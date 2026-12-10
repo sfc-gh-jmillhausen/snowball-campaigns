@@ -126,6 +126,7 @@ def test_full_flow_over_http(app, monkeypatch):
 
     variants = {"default": {"subject": "Something new in Snowflake", "paragraphs": ["A short note for {account}."], "why": "Everyone"}}
     saved = ok(app, "POST", f"/api/campaigns/{cid}/save", {"patch": {"variants": variants, "audience": {"sides": ["technical", "business"]},
+                                                                 "links": [{"label": "Docs", "url": "https://docs.snowflake.com/en/release-notes"}],
                                                                      "followups": [{"after_business_days": 3, "variants": {"default": {"paragraphs": ["Bumping this."]}}}]}})
     assert saved["problems"] == []
     assert call(app, "POST", f"/api/campaigns/{cid}/save", {"patch": {"id": "x"}})[0] == 400  # only editable fields
@@ -200,13 +201,12 @@ def test_full_flow_over_http(app, monkeypatch):
     assert ok(app, "POST", "/api/results", {})["totals"]["meetings"] == 1
     tl = ok(app, "POST", f"/api/campaigns/{cid}/board/card", {"email": others[0]})["timeline"]
     assert [r["what"] for r in tl][:1] == ["First email sent"] and "Moved to Opportunity" in [r["what"] for r in tl]
-    ok(app, "POST", f"/api/campaigns/{cid}/board/stages", {"stages": [{"id": "queue", "name": "Queue"}, {"id": "emailed", "name": "Emailed"},
-                                                                     {"name": "Called"}]})
+    assert call(app, "POST", f"/api/campaigns/{cid}/board/stages", {"stages": [{"name": "Called"}]})[0] == 404
     b = ok(app, "GET", f"/api/campaigns/{cid}/board")
-    assert [s["name"] for s in b["stages"]] == ["Queue", "Emailed", "Called"]
-    assert b["counts"]["emailed"] == 2  # the card moved to Opportunity went back to the nearest surviving stage
+    assert [s["name"] for s in b["stages"]] == ["In queue", "Emailed", "Followed up", "Replied", "Meeting set", "Opportunity"]
+    assert b["counts"]["opportunity"] == 1  # moves into the fixed stages stick
     home = ok(app, "GET", "/api/home")
-    assert [f["name"] for f in home["campaigns"][0]["funnel"]] == ["Queue", "Emailed", "Called"]
+    assert [f["name"] for f in home["campaigns"][0]["funnel"]][:2] == ["In queue", "Emailed"]
 
 
 def test_people_org_chart_and_linkedin_over_http(app):

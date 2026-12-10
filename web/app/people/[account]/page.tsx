@@ -29,7 +29,7 @@ export default function AccountPage() {
   const byId = new Map((data?.people ?? []).map((p) => [p.person_id, p]));
   return (
     <Shell>
-      <Link href="/people" className="small">All accounts</Link>
+      <Link href="/contacts" className="small">All contacts</Link>
       <h1>{data?.account ?? 'Loading'}</h1>
       {data && <div className="muted">{data.owner} | {data.people.length} people</div>}
       <ErrorNote error={error ?? li.error ?? line.error} />

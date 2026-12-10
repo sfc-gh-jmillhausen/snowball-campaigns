@@ -91,7 +91,7 @@ export class History {
 }
 
 export type CampaignStats = { emailed: number; followed_up: number; queued: number; replied: number; bounced: number;
-  by_step: Record<number, { sent: number; queued: number }>; last_sent: number | null };
+  by_step: Record<number, { sent: number; queued: number; first_at?: number; last_at?: number }>; last_sent: number | null };
 
 export function campaignStats(h: History, id: string): CampaignStats {
   const steps = h.campaignSteps(id);
@@ -101,7 +101,10 @@ export function campaignStats(h: History, id: string): CampaignStats {
     for (const [n, r] of recs) {
       s.by_step[n] ??= { sent: 0, queued: 0 };
       if (r.sent) {
-        s.by_step[n].sent++;
+        const b = s.by_step[n];
+        b.sent++;
+        b.first_at = Math.min(b.first_at ?? r.at, r.at);
+        b.last_at = Math.max(b.last_at ?? 0, r.at);
         sentAny = true;
         s.last_sent = Math.max(s.last_sent ?? 0, r.at);
       } else s.by_step[n].queued++;

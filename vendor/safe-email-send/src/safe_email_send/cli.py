@@ -22,6 +22,7 @@ def parser():
     setup = commands.add_parser("setup", help="Save nonsecret configuration; no network or activation")
     setup.add_argument("--env-file", type=Path)
     commands.add_parser("credential-set", help="User-run hidden prompt; save in macOS Keychain only")
+    commands.add_parser("signature-from-sent", help="Read-only: your Gmail signature from recent Sent mail (writes nothing)")
     doctor = commands.add_parser("doctor", help="Offline validation; --connect explicitly tests SMTP/IMAP login")
     doctor.add_argument("--connect", action="store_true")
     prepare = commands.add_parser("prepare", help="Prepare unsigned JSON batch with configured signature")
@@ -122,6 +123,14 @@ def run(args):
         password = getpass.getpass("New Gmail app password (hidden): ")
         store_password(config, password)
         return {"stored": "macOS Keychain", "authenticated": False, "sent": 0}
+    if args.command == "signature-from-sent":
+        from . import signature
+        try:
+            return signature.from_sent(config, get_password(config))
+        except SafetyError:
+            raise
+        except Exception:
+            raise SafetyError("Couldn't read Sent mail; check the Gmail app password") from None
     if args.command == "doctor":
         if args.connect:
             password = get_password(config)

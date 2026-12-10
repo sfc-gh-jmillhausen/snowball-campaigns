@@ -25,7 +25,7 @@ export const PUT = route(async ({ me, profile, req }) => {
   const p: Profile = profile ?? {
     email: me.email, login: me.login, name: me.name, first_name: me.name.split(' ')[0], intro: '',
     timezone: 'America/Los_Angeles', role: detected?.role ?? null, book: detected?.owners.map((o) => o.name) ?? [],
-    limits: clampLimits({}), required_tests: DEFAULT_TESTS, onboarded_at: null, footer_address: DEFAULT_ADDRESS, test_onboarding: false,
+    limits: clampLimits({}), required_tests: DEFAULT_TESTS, onboarded_at: null, footer_address: DEFAULT_ADDRESS, test_onboarding: false, signature: null,
   };
   p.login = me.login;
   p.name = me.name;

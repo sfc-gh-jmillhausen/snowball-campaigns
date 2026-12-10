@@ -112,7 +112,6 @@ def routes(state):
         ("GET", rf"/api/campaigns/{CID}/board", lambda m, b: service.board(m[1])),
         ("POST", rf"/api/campaigns/{CID}/board/card", lambda m, b: service.board_card(m[1], str(b["email"]))),
         ("POST", rf"/api/campaigns/{CID}/board/move", lambda m, b: service.board_move(m[1], b["emails"], str(b["stage"]))),
-        ("POST", rf"/api/campaigns/{CID}/board/stages", lambda m, b: service.board_stages(m[1], b["stages"])),
     ]
 
 

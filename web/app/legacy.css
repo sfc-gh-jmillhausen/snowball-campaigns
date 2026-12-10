@@ -203,6 +203,15 @@ tr:last-child td { border-bottom: 0; }
 .panel-head h3 { margin: 0; }
 .panel-foot { margin: 12px 0 0; }
 .connect-action { margin-top: 24px; }
+/* campaign schedule (components/campaign/schedule.tsx) */
+.schedule { margin: 14px 0 4px; }
+.schedule-steps { display: flex; flex-wrap: wrap; gap: 6px 0; list-style: none; margin: 0 0 10px; padding: 0; }
+.schedule-steps li { display: flex; flex-direction: column; gap: 2px; padding: 8px 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); font-size: 13px; }
+.schedule-steps li + li { margin-left: 22px; position: relative; }
+.schedule-steps li + li::before { content: '\2192'; position: absolute; left: -17px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+.schedule .next { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+button.link { background: none; border: 0; padding: 0; color: var(--accent-ink); text-decoration: underline; }
+button.link:hover { color: var(--navy); }
 .connect-note { margin: 12px 0 0; }
 /* pulse loader (components/loader.tsx) */
 .loader { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 56px 0; color: var(--muted); }
@@ -216,3 +225,24 @@ tr:last-child td { border-bottom: 0; }
 .loader-text { font-size: 15px; animation: sc-fade .4s ease-out; }
 @keyframes sc-fade { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .pulse i, .pulse img { animation: none; } .pulse i { opacity: .15; transform: scale(.8); } .loader-text { animation: none; } }
+/* Emails tab: who gets what and why (components/campaign/copy-tab.tsx) */
+.brief { margin: 14px 0 6px; }
+.brief th { width: 170px; background: var(--panel); }
+.email-step { margin-top: 22px; }
+.email-step h2 { margin: 0; }
+.email-version { display: grid; grid-template-columns: 240px 1fr; gap: 16px; margin-bottom: 12px; }
+.email-who { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+@media (max-width: 860px) { .email-version { grid-template-columns: 1fr; } }
+/* column quick filters (components/filter-table.tsx) */
+.filter-table tr.filters th { background: var(--card); padding: 4px 6px; }
+.filter-table tr.filters input, .filter-table tr.filters select { width: 100%; min-width: 80px; padding: 3px 6px; font-size: 12px; }
+.schedule-steps li.schedule-aside { background: none; border: 0; justify-content: center; padding: 8px 6px; }
+.schedule-steps li.schedule-aside::before { content: none; }
+.frame.sig-frame { min-height: 120px; height: 160px; }
+/* contacts (app/contacts/page.tsx) */
+.contact-level { margin-top: 18px; }
+.contact-row { cursor: pointer; }
+.contact-row:hover td { background: var(--panel); }
+.contact-history td { background: var(--panel); }
+.pager { margin-top: 8px; }
+.pager .row.tight { gap: 8px; align-items: center; }

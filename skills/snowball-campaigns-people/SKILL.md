@@ -32,12 +32,31 @@ Everything is local to the user (`~/.local/share/snowball-campaigns/people/` and
   LinkedIn or call third-party LinkedIn APIs.
 
 ## Pipeline board
-- `snowball-campaigns board <campaign id>` prints stage counts. Built-in stages fill in on their own,
-  forward only: In queue, Emailed, Followed up, Replied, Meeting set, Opportunity. Bounced and
-  do-not-email people sit in Stopped.
-- Move people: `snowball-campaigns board <id> --move <email> [<email>...] --to <stage id>`.
-  Moving to `meeting` or `opportunity` also logs that outcome for Results.
-- Custom stages are edited in the app (Board tab > Edit stages).
+The board has exactly six stages, always in this order (`src/snowball_campaigns/board_stages.json`):
+
+| Stage (`id`) | How someone gets there |
+|---|---|
+| In queue (`queue`) | Approved, not sent yet (automatic) |
+| Emailed (`emailed`) | First email sent (automatic) |
+| Followed up (`followed_up`) | Got at least one follow-up (automatic) |
+| Replied (`replied`) | A human reply; auto-replies don't count (automatic) |
+| Meeting set (`meeting`) | The user moved them, or a meeting or registration was logged |
+| Opportunity (`opportunity`) | The user moved them, or an opportunity was logged |
+
+Bounced, unsubscribed and do-not-email people sit in Stopped, which isn't a stage.
+
+- **The stages are fixed.** Never create, rename, remove or reorder stages, and never offer to.
+  Moving people is the only board action.
+- Move people: `snowball-campaigns board <id> --move <email> [<email>...] --to <stage id>`, and only
+  to Meeting set or Opportunity when the user says it happened. Moving there also logs that outcome
+  for Results. Automatic stages fill in on their own, forward only.
+- `snowball-campaigns board <campaign id>` prints stage counts.
+
+## Contacts and relationships (web app)
+The app's Contacts page puts everyone in the user's book in one of three fixed relationships, the
+only ones that exist: **No contact** (never replied, no meeting or opportunity logged), **Friendly**
+(a human reply or a logged meeting, registration or opportunity) and **Close / champion** (only
+people the user marks). The user changes these in the app; never invent another relationship.
 
 Names, titles and LinkedIn links are customer data: keep them local, don't paste them into Slack
 or docs, and never commit them.

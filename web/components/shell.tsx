@@ -3,7 +3,7 @@
 import { Loader } from '@/components/loader';
 import { api } from '@/lib/client';
 import { useQuery } from '@tanstack/react-query';
-import { Megaphone, Settings, Users, type LucideIcon } from 'lucide-react';
+import { Lightbulb, Megaphone, Settings, Users, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { finishedTestRun } from '@/lib/onboarding-test';
@@ -14,7 +14,8 @@ type Me = { me: { email: string; name: string }; profile: { role: string | null;
 
 const NAV: { href: string; label: string; Icon: LucideIcon; match: (p: string) => boolean }[] = [
   { href: '/', label: 'Campaigns', Icon: Megaphone, match: (p) => p === '/' || p.startsWith('/campaigns') || p.startsWith('/batches') },
-  { href: '/people', label: 'People', Icon: Users, match: (p) => p.startsWith('/people') },
+  { href: '/ideas', label: 'Ideas', Icon: Lightbulb, match: (p) => p.startsWith('/ideas') },
+  { href: '/contacts', label: 'Contacts', Icon: Users, match: (p) => p.startsWith('/contacts') || p.startsWith('/people') },
 ];
 
 const ROLE: Record<string, string> = { SE: 'Sales Engineer', AE: 'Account Executive', BOTH: 'AE and SE' };

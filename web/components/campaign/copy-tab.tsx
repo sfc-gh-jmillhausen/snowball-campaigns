@@ -1,212 +1,141 @@
 'use client';
 
 import { ErrorNote } from '@/components/shell';
+import { Batches, stepName } from '@/components/campaign/batches';
 import type { Detail } from '@/components/campaign/types';
-import { api } from '@/lib/client';
-import { checkMessage } from '@/lib/lint';
+import { typeDef } from '@/lib/campaign-types';
+import { api, changePrompt } from '@/lib/client';
+import { copyText } from '@/lib/clipboard';
+import { DEFAULT_ADDRESS } from '@/lib/limits';
 import { render } from '@/lib/render';
-import { lockedSteps, VARIANT_KEYS, VARIANT_LABELS, type Spec } from '@/lib/spec';
+import { VARIANT_LABELS, type Spec } from '@/lib/spec';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 
-const toText = (ps?: string[]) => (ps ?? []).join('\n\n');
-const toParas = (t: string) => t.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
-const linesToLinks = (t: string) => t.split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((x) => x[0] && x[1]).map(([label, url]) => ({ label, url }));
-
+/**
+ * Who gets what and why. Read-only: campaigns are written and changed in Cortex Code
+ * (`snowball-campaigns publish`). The app shows each step, each version, who it's for and the exact
+ * email, and handles approving follow-up copy and cancelling groups that haven't gone out.
+ */
 export function CopyTab({ d }: { d: Detail }) {
   const qc = useQueryClient();
-  const [spec, setSpec] = useState<Spec>(d.spec);
-  const [dirty, setDirty] = useState(false);
-  const [addKey, setAddKey] = useState('');
-  useEffect(() => { if (!dirty) setSpec(d.spec); }, [d.spec, dirty]);
-
-  const edit = (fn: (s: Spec) => Spec) => { setSpec((s) => fn(structuredClone(s))); setDirty(true); };
-  const save = useMutation({
-    mutationFn: () => api<{ spec: Spec }>(`/api/campaigns/${spec.id}`, { method: 'PUT', body: { spec } }),
-    onSuccess: () => { setDirty(false); qc.invalidateQueries({ queryKey: ['campaign', spec.id] }); },
-  });
-  const locked = lockedSteps(spec);
-  const keys = Object.keys(spec.variants);
-  const signer = d.signer;
-  const left = VARIANT_KEYS.filter((k) => !keys.includes(k));
+  const refresh = () => qc.invalidateQueries({ queryKey: ['campaign', d.spec.id] });
+  const approve = useMutation({ mutationFn: (step: number) => api(`/api/campaigns/${d.spec.id}/series`, { body: { action: 'approve', step } }), onSuccess: refresh });
+  const cancel = useMutation({ mutationFn: (id: string) => api(`/api/batches/${id}`, { body: { action: 'cancel' } }), onSuccess: refresh });
+  const [copied, setCopied] = useState(false);
+  const spec = d.spec;
+  const keys = Object.keys(spec.variants ?? {});
+  const batches = d.batches.filter((b) => b.kind === 'campaign');
 
   return (
     <>
-      <div className="row spread">
-        <div className="row">
-          <button className="primary" onClick={() => save.mutate()} disabled={!dirty || save.isPending}>{save.isPending ? 'Working...' : 'Save emails'}</button>
-          {left.length > 0 && (
-            <>
-              <select aria-label="Version to add" value={addKey || left[0]} onChange={(e) => setAddKey(e.target.value)}>
-                {left.map((k) => <option key={k} value={k}>{k}</option>)}
-              </select>
-              <button onClick={() => { const k = addKey || left[0]; edit((s) => { s.variants[k] = { subject: '', paragraphs: [] }; return s; }); setAddKey(''); }}>Add version</button>
-            </>
-          )}
+      <div className="panel">
+        <div className="row spread panel-head">
+          <h3>Change this campaign with Cortex Code</h3>
+          <button onClick={async () => setCopied(await copyText(changePrompt(spec.name, spec.id)))}>{copied ? 'Copied' : 'Copy prompt for Cortex Code'}</button>
         </div>
+        <p className="muted small" style={{ margin: 0 }}>Cortex Code writes and edits the emails. If you change a follow-up you already approved, it waits for you to approve the new copy here.</p>
       </div>
-      <p className="muted small">The greeting, your sign-off, campaign links and the unsubscribe footer are added for you.</p>
-      <ErrorNote error={save.error} />
+      <ErrorNote error={approve.error ?? cancel.error} />
 
-      <h2>Campaign</h2>
-      <Brief spec={spec} edit={edit} />
+      <Brief spec={spec} />
 
-      {d.problems.length > 0 && !dirty && (
-        <div className="panel"><h3>Still to do</h3><ul className="tight-list">{d.problems.map((p) => <li key={p}>{p}</li>)}</ul></div>
+      {!keys.length && <div className="empty">No emails yet. Use the prompt above to write them with Cortex Code.</div>}
+      {keys.length > 0 && (
+        <Step title="First email" note={sentNote(d, 1)}>
+          {keys.map((k) => (
+            <Version key={k} d={d} step={1} k={k}
+              who={VARIANT_LABELS[k] ?? k} count={d.audience?.summary.by_variant?.[k]} why={spec.variants[k].why} />
+          ))}
+        </Step>
       )}
 
-      <h2>First email</h2>
-      {!keys.length && <div className="empty">No versions yet. Add one above.</div>}
-      {keys.map((k) => {
-        const v = spec.variants[k];
-        const off = locked >= 1 || !!v.locked;
-        return (
-          <div key={k} className="card" style={{ marginBottom: 14 }}>
-            <div className="row spread">
-              <h3>{VARIANT_LABELS[k] ?? k.replace('_', ' ')} {d.audience?.summary.by_variant?.[k] ? <span className="pill info">{d.audience.summary.by_variant[k]} people</span> : null}</h3>
-              {off ? <span className="pill ok">Sent before import</span> : (
-                <button className="danger" onClick={() => { if (confirm(`Remove version ${k}?`)) edit((s) => { delete s.variants[k]; return s; }); }}>Remove</button>
-              )}
-            </div>
-            <Version spec={spec} k={k} step={1} signer={signer} disabled={off}
-              value={{ subject: v.subject ?? '', body: toText(v.paragraphs) }}
-              onChange={(nv) => edit((s) => { s.variants[k] = { ...s.variants[k], subject: nv.subject, paragraphs: toParas(nv.body) }; return s; })} />
-          </div>
-        );
-      })}
-
-      <h2>Follow-ups</h2>
-      <p className="muted small">Same thread, Re: subject; only to people with no reply. Up to {d.limits.max_followups}, at least {d.limits.followup_gap_business_days} business days apart.</p>
-      {spec.followups.map((f, i) => {
+      {keys.length > 0 && spec.followups.map((f, i) => {
         const n = i + 2;
-        const fk = Object.keys(f.variants)[0] ?? 'default';
-        const off = n <= locked || !!f.locked;
+        const gap = Math.max(f.after_business_days, d.limits.followup_gap_business_days);
+        const own = Object.keys(f.variants ?? {});
+        // One follow-up text for everyone is the usual case; per-version copy shows per version.
+        const shown = own.length === 1 && own[0] === 'default' ? [keys[0]] : keys;
+        const approval = d.followup_approval[String(n)];
+        const sent = d.stats.by_step[String(n)]?.sent ?? 0;
         return (
-          <div key={i} className="card" style={{ marginBottom: 14 }}>
-            <div className="row spread">
-              <h3>Follow-up {i + 1}</h3>
-              {off ? <span className="pill ok">Sent before import</span> : (
-                <button className="danger" onClick={() => edit((s) => { s.followups.splice(i, 1); return s; })}>Remove</button>
-              )}
-            </div>
-            {!off && (
-              <>
-                <label>Business days after the previous email</label>
-                <input type="number" style={{ width: 80 }} min={d.limits.followup_gap_business_days} max={20} value={f.after_business_days}
-                  onChange={(e) => edit((s) => { s.followups[i].after_business_days = Number(e.target.value); return s; })} />
-              </>
-            )}
-            <Version spec={spec} k={keys[0]} step={n} signer={signer} disabled={off} noSubject
-              value={{ subject: '', body: toText(f.variants[fk]?.paragraphs) }}
-              onChange={(nv) => edit((s) => { s.followups[i].variants = { ...s.followups[i].variants, [fk]: { paragraphs: toParas(nv.body) } }; return s; })} />
-          </div>
+          <Step key={n} title={stepName(n)} note={`${gap} business days after the previous email, in the same thread, only to people who haven't replied, bounced or unsubscribed.`}
+            status={sent > 0 ? <span className="pill ok">{sent} sent</span>
+              : approval === 'approved' ? <span className="pill ok">Scheduled</span>
+              : approval === 'changed' ? <><span className="pill warn">Edited, needs approval</span>{' '}
+                  <button className="go" disabled={approve.isPending} onClick={() => approve.mutate(n)}>Approve this copy</button></>
+              : n <= d.locked_steps ? <span className="pill">Sent before import</span> : null}>
+            {shown.map((k) => (
+              <Version key={k} d={d} step={n} k={k}
+                who={shown.length === 1 ? 'Everyone from the first email who hasn’t replied' : VARIANT_LABELS[k] ?? k} />
+            ))}
+          </Step>
         );
       })}
-      <div className="row">
-        <button disabled={spec.followups.length >= d.limits.max_followups}
-          onClick={() => edit((s) => { s.followups.push({ after_business_days: Math.max(3, d.limits.followup_gap_business_days), variants: { default: { paragraphs: [] } } }); return s; })}>
-          {spec.followups.length >= d.limits.max_followups ? `Max ${d.limits.max_followups} follow-ups` : 'Add follow-up'}
-        </button>
-      </div>
 
-      <h2>Limits on your account</h2>
-      <div className="muted">
-        One campaign per person per {d.limits.campaign_gap_days} days. Up to {d.limits.max_followups} follow-ups, {d.limits.followup_gap_business_days}+ business days apart.
-        {' '}{d.limits.daily_cap} emails a day, weekdays 9 to 5. Tests: {d.required_tests.join(', ')}.
-      </div>
-
-      {dirty && (
-        <div className="savebar">
-          <span className="muted small">Unsaved changes</span>
-          <button onClick={() => { setSpec(d.spec); setDirty(false); }}>Discard</button>
-          <button className="primary" onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? 'Working...' : 'Save'}</button>
-        </div>
+      {batches.length > 0 && (
+        <>
+          <h2>Sent and sending</h2>
+          <Batches batches={batches} onCancel={(id) => { if (confirm('Cancel the emails in this group that haven’t gone out yet?')) cancel.mutate(id); }} />
+        </>
       )}
-      <div style={{ height: 60 }} />
     </>
   );
 }
 
-function Brief({ spec, edit }: { spec: Spec; edit: (fn: (s: Spec) => Spec) => void }) {
-  const ev = spec.event ?? { name: '', date: '', url: '' };
-  const [links, setLinks] = useState((spec.links ?? []).map((l) => `${l.label} | ${l.url}`).join('\n'));
+function sentNote(d: Detail, step: number): string {
+  const st = d.stats.by_step[String(step)];
+  if (st?.sent) return `${st.sent} sent${st.last_at ? `, last on ${new Date(st.last_at * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''}.`;
+  return 'Not sent yet. You approve the exact emails before anything goes out.';
+}
+
+function Step({ title, note, status, children }: { title: string; note: string; status?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="panel">
-      <label>Theme</label>
-      <textarea value={spec.theme ?? ''} placeholder="What this is and why now (one or two lines)"
-        onChange={(e) => edit((s) => ({ ...s, theme: e.target.value }))} />
-      <label>Call to action</label>
-      <div className="row"><input className="grow" value={spec.cta ?? ''} placeholder="Register / reply / grab 15 minutes"
-        onChange={(e) => edit((s) => ({ ...s, cta: e.target.value }))} /></div>
-      <label>Links (max 3 in an email, public https pages)</label>
-      <textarea value={links} placeholder="One per line: Label | https://..."
-        onChange={(e) => { setLinks(e.target.value); edit((s) => ({ ...s, links: linesToLinks(e.target.value) })); }} />
-      {spec.type === 'event' && (
-        <>
-          <label>Event</label>
-          <div className="row">
-            <input className="grow" value={ev.name} placeholder="Event name" onChange={(e) => edit((s) => ({ ...s, event: { ...ev, name: e.target.value } }))} />
-            <input type="date" value={ev.date} onChange={(e) => edit((s) => ({ ...s, event: { ...ev, date: e.target.value } }))} />
-            <input className="grow" value={ev.url} placeholder="https://..." onChange={(e) => edit((s) => ({ ...s, event: { ...ev, url: e.target.value } }))} />
-          </div>
-        </>
-      )}
+    <section className="email-step">
+      <div className="row spread"><h2>{title}</h2><div className="row tight">{status}</div></div>
+      <p className="muted small">{note}</p>
+      {children}
+    </section>
+  );
+}
+
+/** One version: who it's for, how many, why, and the exact email for a sample person. */
+function Version({ d, step, k, who, count, why }: { d: Detail; step: number; k: string; who: string; count?: number; why?: string }) {
+  let r: { subject: string; html: string } | null = null;
+  try { r = render(d.spec, step, k, 'Alex', { first_name: d.signer, footer_address: DEFAULT_ADDRESS }, { account: 'Example Co' }); } catch { r = null; }
+  const issues = (d.lint[`${step}:${k}`] ?? []).filter(([level]) => level === 'error');
+  return (
+    <div className="card email-version">
+      <div className="email-who">
+        <b>{who}</b>
+        {count !== undefined && <span className="pill info">{count} {count === 1 ? 'person' : 'people'}</span>}
+        {why && <div className="muted small">{why}</div>}
+        {issues.length > 0 && <ul className="lint">{issues.map(([, m], i) => <li key={i} className="error">{m}</li>)}</ul>}
+      </div>
+      {r ? (
+        <div className="mail">
+          <div className="mail-head"><div className="subject" style={{ margin: 0 }}>{r.subject}</div><div className="muted small">To Alex at Example Co</div></div>
+          {/* Rendered by lib/render.ts, which escapes every value. */}
+          <div className="mail-body" dangerouslySetInnerHTML={{ __html: r.html }} />
+        </div>
+      ) : <div className="muted small">This version isn&apos;t finished yet.</div>}
     </div>
   );
 }
 
-function Version({ spec, k, step, signer, value, onChange, disabled, noSubject }: {
-  spec: Spec; k: string; step: number; signer: string; value: { subject: string; body: string };
-  onChange: (v: { subject: string; body: string }) => void; disabled?: boolean; noSubject?: boolean;
-}) {
-  const [ask, setAsk] = useState('');
-  const draft = useMutation({
-    mutationFn: () => api<{ draft: { subject: string; paragraphs: string[] } }>(`/api/campaigns/${spec.id}/draft`, {
-      body: { key: k, step, ask, current: value.body.trim() ? { subject: value.subject, paragraphs: toParas(value.body) } : undefined },
-    }),
-    onSuccess: (r) => onChange({ subject: noSubject ? value.subject : r.draft.subject || value.subject, body: r.draft.paragraphs.join('\n\n') }),
-  });
-  const preview = useMemo(() => {
-    if (!k || !spec.variants[k]) return null;
-    try {
-      const r = render(spec, step, k, 'Alex', { first_name: signer, footer_address: 'Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025' }, { account: 'Example Co' });
-      return { ...r, lint: checkMessage(r.subject, r.text, r.html) };
-    } catch { return null; }
-  }, [spec, k, step, signer]);
-
-  if (disabled) return <p className="muted small">{value.body.replace(/\n+/g, ' ')}</p>;
+function Brief({ spec }: { spec: Spec }) {
+  const t = typeDef(spec.type);
+  const ev = spec.event;
+  const rows: [string, React.ReactNode][] = [
+    ['Type', t ? <>{t.label} <span className="muted small">{t.definition}</span></> : 'Campaign'],
+    ['What and why now', spec.theme || <span className="muted">Not set</span>],
+    ['The ask', spec.cta || <span className="muted">Not set</span>],
+  ];
+  if (ev && (ev.name || ev.date)) rows.push(['Event', [ev.name, ev.date, [ev.time, ev.timezone].filter(Boolean).join(' '), ev.where].filter(Boolean).join(', ')]);
+  if (ev?.url) rows.push(['Registration', <a key="reg" href={ev.url} target="_blank" rel="noreferrer">{ev.url}</a>]);
+  if (spec.links?.length) rows.push(['Links', <ul key="links" className="tight-list">{spec.links.map((l) => <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer">{l.label}</a></li>)}</ul>]);
   return (
-    <div className="email">
-      <div>
-        {!noSubject && (
-          <>
-            <label>Subject</label>
-            <div className="row"><input className="grow" value={value.subject} onChange={(e) => onChange({ ...value, subject: e.target.value })} /></div>
-          </>
-        )}
-        <label>Body (blank line between paragraphs; {'{account}'} = their company)</label>
-        <textarea value={value.body} rows={step === 1 ? 9 : 5} onChange={(e) => onChange({ ...value, body: e.target.value })} />
-        <label>Draft with Cortex</label>
-        <div className="row">
-          <input className="grow" value={ask} onChange={(e) => setAsk(e.target.value)}
-            placeholder={value.body.trim() ? 'Make it shorter, warmer, mention the demo...' : 'Anything Cortex should know (optional)'} />
-          <button onClick={() => draft.mutate()} disabled={draft.isPending}>{draft.isPending ? 'Working...' : value.body.trim() ? 'Improve' : 'Draft'}</button>
-        </div>
-        <ErrorNote error={draft.error} />
-        {preview && (preview.lint.length === 0
-          ? <div className="small" style={{ marginTop: 8 }}><span className="pill ok">Lint clean</span></div>
-          : <ul className="lint">{preview.lint.map(([level, m], i) => <li key={i} className={level}>{m}</li>)}</ul>)}
-      </div>
-      <div>
-        <label>Exact email for Alex at Example Co</label>
-        {preview ? (
-          <div className="mail">
-            <div className="mail-head"><div className="subject" style={{ margin: 0 }}>{preview.subject || <span className="muted">No subject yet</span>}</div></div>
-            {/* Rendered by lib/render.ts, which escapes every value. */}
-            <div className="mail-body" dangerouslySetInnerHTML={{ __html: preview.html }} />
-          </div>
-        ) : <div className="muted small">Nothing to show yet.</div>}
-      </div>
-    </div>
+    <table className="brief"><tbody>{rows.map(([label, value]) => <tr key={label}><th>{label}</th><td>{value}</td></tr>)}</tbody></table>
   );
 }

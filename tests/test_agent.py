@@ -80,3 +80,181 @@ def test_sending_turns_off_when_nothing_is_queued(monkeypatch):
     calls = _fake_sender(monkeypatch, {"enabled": True, "messages": {"QUEUED": 2}})
     agent.settle({})
     assert ("pause",) not in calls
+
+
+# scheduled follow-ups ---------------------------------------------------------
+
+def _series_campaign(tmp_path, monkeypatch):
+    from snowball_campaigns import config, deliverability
+    from snowball_campaigns import spec as specs
+    monkeypatch.setenv("SNOWBALL_CAMPAIGNS_HOME", str(tmp_path))
+    p = config.default_profile()
+    p.update({"name": "Pat Example", "first_name": "Pat", "email": "pat.example@snowflake.com", "book": ["Avery Owner"]})
+    p["limits"] = config.limits(p)
+    s = specs.new("Winter webinar", "update", p)
+    s["variants"] = {"default": {"subject": "A quick Snowflake update", "paragraphs": ["Short note on a new feature."]}}
+    s["followups"] = [{"after_business_days": 3, "variants": {"default": {"paragraphs": ["Bumping this up."]}}},
+                      {"after_business_days": 3, "variants": {"default": {"paragraphs": ["Last note."]}}}]
+    s["series"] = {"steps": {"2": {"default": deliverability.content_hash(s, 2, "default", p)},
+                             "3": {"default": deliverability.content_hash(s, 3, "default", p)}}}
+    return s, p
+
+
+def test_followups_send_only_on_the_copy_that_was_approved(tmp_path, monkeypatch):
+    s, p = _series_campaign(tmp_path, monkeypatch)
+    assert agent.due_followups(s, p, "2026-12-10") == ([2, 3], {})
+    s["followups"][1]["variants"]["default"]["paragraphs"] = ["Edited after approval."]
+    assert agent.due_followups(s, p, "2026-12-10") == ([2], {3: "Edited since it was approved"})
+    del s["series"]["steps"]["2"]
+    assert agent.due_followups(s, p, "2026-12-10")[0] == []
+
+
+def test_no_event_followups_after_the_event(tmp_path, monkeypatch):
+    s, p = _series_campaign(tmp_path, monkeypatch)
+    s.update(type="event", event={"name": "Holidata", "date": "2026-12-10", "url": "https://example.com"})
+    assert agent.due_followups(s, p, "2026-12-10")[0] == []
+    assert agent.due_followups(s, p, "2026-12-09")[0] == [2, 3]
+
+
+def test_due_followups_are_queued_through_the_normal_checks(tmp_path, monkeypatch):
+    from snowball_campaigns import spec as specs
+    s, p = _series_campaign(tmp_path, monkeypatch)
+    specs.save(s)
+    specs.write_json(s["id"], "audience.json", {"included": [{"email": "a@example.com", "first": "Alex", "variant": "default"}]})
+    batch = tmp_path / "b.json"
+    batch.write_text('{"messages": [{"to": "a@example.com", "subject": "Re: x", "text": "t", "html": "h", "source_id": "s"}]}')
+    built = []
+    monkeypatch.setattr(agent.service, "build_batch", lambda cid, step: built.append(step) or {"batch": str(batch)})
+    sent = []
+    monkeypatch.setattr(agent, "send_approved", lambda sh, b, p: sent.append(b["step"]) or {"sender_batch_id": "local1", "sending_enabled": True})
+    st = {}
+    out = agent.send_followups(None, p, st, [s], now=1796940000)
+    assert built == sent == [2, 3]
+    assert {b["state"] for b in out} == {"QUEUED"} and all(b["detail"]["scheduled"] for b in out)
+
+    # A failure is reported once, then retried hours later rather than every cycle.
+    def boom(sh, b, p):
+        raise agent.KitError("Sending stopped for safety: x")
+    monkeypatch.setattr(agent, "send_approved", boom)
+    out = agent.send_followups(None, p, {}, [s], now=1796940000)
+    assert [b["state"] for b in out] == ["FAILED", "FAILED"]
+    st2 = {"series_failed": {f"{s['id']}:2": 1796940000, f"{s['id']}:3": 1796940000}}
+    assert agent.send_followups(None, p, st2, [s], now=1796940000 + 60) == []
+
+
+# campaigns written in Cortex Code ---------------------------------------------------
+
+class FakeSh:
+    def __init__(self, remote=None):
+        self.remote, self.pushed = remote, []
+
+    def call(self, proc, payload=None):
+        assert proc == "SC_AGENT_CAMPAIGN"
+        return {"spec": self.remote}
+
+    def push(self, payload):
+        self.pushed.append(payload)
+
+
+def test_publish_sends_new_campaigns_and_keeps_app_approvals(tmp_path, monkeypatch):
+    import copy
+    from snowball_campaigns import spec as specs
+    s, p = _series_campaign(tmp_path, monkeypatch)
+    s["links"] = [{"label": "Docs", "url": "https://docs.snowflake.com/x"}]
+    monkeypatch.setattr(agent, "load_profile", lambda: p)
+    monkeypatch.setattr(agent.History, "load", staticmethod(lambda p: type("H", (), {"campaign_steps": lambda self, cid: {}})()))
+    specs.save(s)
+    sh = FakeSh()
+    assert agent.publish_campaign(s["id"], sh)["new"] is True
+    assert "series" not in sh.pushed[0]["campaign_updates"][0]
+
+    remote = copy.deepcopy(s)
+    s["followups"][0]["variants"]["default"]["paragraphs"] = ["A better nudge."]
+    specs.save(s)
+    sh = FakeSh(remote)
+    assert agent.publish_campaign(s["id"], sh)["new"] is False
+
+
+def test_publish_refuses_changes_to_a_step_that_went_out(tmp_path, monkeypatch):
+    import copy
+    import pytest
+    from snowball_campaigns import spec as specs
+    s, p = _series_campaign(tmp_path, monkeypatch)
+    s["links"] = [{"label": "Docs", "url": "https://docs.snowflake.com/x"}]
+    remote = copy.deepcopy(s)
+    s["variants"]["default"]["subject"] = "A different subject"
+    specs.save(s)
+    monkeypatch.setattr(agent, "load_profile", lambda: p)
+    sent = {"a@example.com": {1: {"step": 1, "sent": True}}}
+    monkeypatch.setattr(agent.History, "load", staticmethod(lambda p: type("H", (), {"campaign_steps": lambda self, cid: sent})()))
+    with pytest.raises(agent.KitError, match="already went out"):
+        agent.publish_campaign(s["id"], FakeSh(remote))
+
+
+def test_campaign_types_come_from_one_file(tmp_path, monkeypatch):
+    from snowball_campaigns import spec as specs
+    s, p = _series_campaign(tmp_path, monkeypatch)
+    assert specs.TYPES == {"event", "update", "content", "meeting"}
+    assert specs.type_problems(s) == ["Add the public link this is about (https)"]
+    s["type"] = "campaign"
+    specs.save(s)
+    assert specs.load(s["id"])["type"] == "content"
+
+
+# Gmail signature and connection ---------------------------------------------------
+
+def _sig_env(tmp_path, monkeypatch, status, found, doctor_ok=True):
+    import json as _json
+    home = tmp_path / "home"
+    (home / ".config" / "safe-email-send").mkdir(parents=True)
+    html, text = tmp_path / "sig.html", tmp_path / "sig.txt"
+    html.write_text("old html pat@example.com"), text.write_text("old text pat@example.com")
+    (home / ".config" / "safe-email-send" / "config.json").write_text(
+        _json.dumps({"signature_html_path": str(html), "signature_text_path": str(text)}))
+    monkeypatch.setattr(agent.Path, "home", staticmethod(lambda: home))
+    calls = []
+
+    def fake(_p, *args):
+        calls.append(args[0])
+        if args[0] == "status":
+            return status
+        if args[0] == "signature-from-sent":
+            return found
+        if args[0] == "doctor" and not doctor_ok:
+            raise agent.KitError("safe-email-send doctor failed: bad signature")
+        return {}
+
+    monkeypatch.setattr(agent, "sender", fake)
+    return html, text, calls
+
+
+def test_signature_waits_while_mail_is_queued(tmp_path, monkeypatch):
+    html, _, calls = _sig_env(tmp_path, monkeypatch, {"messages": {"QUEUED": 3}}, {"found": True})
+    assert agent.import_signature({})["waiting"] is True
+    assert "signature-from-sent" not in calls and html.read_text().startswith("old")
+
+
+def test_signature_is_applied_and_rolled_back_if_the_sender_rejects_it(tmp_path, monkeypatch):
+    sig = {"found": True, "html": "<b>Pat</b> pat@example.com", "text": "Pat\npat@example.com"}
+    html, text, _ = _sig_env(tmp_path, monkeypatch, {"messages": {}}, sig)
+    assert agent.import_signature({})["applied"] and "<b>Pat</b>" in html.read_text()
+    html, text, _ = _sig_env(tmp_path / "b", monkeypatch, {"messages": {}}, sig, doctor_ok=False)
+    import pytest
+    with pytest.raises(agent.KitError, match="previous one is still in use"):
+        agent.import_signature({})
+    assert html.read_text().startswith("old") and text.read_text().startswith("old")
+
+
+def test_gmail_check_runs_every_six_hours_and_explains_failures(monkeypatch):
+    calls = []
+
+    def fake(_p, *args):
+        calls.append(args)
+        raise agent.KitError("safe-email-send doctor failed: SMTP/IMAP diagnostic failed; verify access policy and credentials")
+
+    monkeypatch.setattr(agent, "sender", fake)
+    st = {}
+    g = agent.check_gmail({"email": "pat@example.com"}, st, now=100000)
+    assert g["sending_ok"] is False and "app password" in g["error"]
+    agent.check_gmail({"email": "pat@example.com"}, st, now=100000 + 3600)
+    assert len(calls) == 1  # not again within 6 hours

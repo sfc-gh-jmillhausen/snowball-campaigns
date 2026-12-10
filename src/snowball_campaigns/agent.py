@@ -21,6 +21,7 @@ import time
 import traceback
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from . import __version__, audience, deliverability, guardrails, launch, service, verify
 from . import spec as specs
@@ -183,6 +184,12 @@ def job_batch(sh, job, p):
         raise KitError("Not ready: " + "; ".join(out["problems"]))
     if not out.get("batch"):
         return {}, {"ready": 0, "held": out.get("held", 0), "held_by_reason": out.get("held_by_reason", {})}
+    nb = app_batch(s, step, out)
+    return {"new_batches": [nb]}, {"ready": len(nb["messages"]), "batch_id": nb["batch_id"], **nb["detail"]}
+
+
+def app_batch(s, step, out):
+    """A built batch as the app shows it: sender-ready messages plus who each one is for."""
     batch = json.loads(Path(out["batch"]).read_text())
     people = {x["email"]: x for x in specs.read_json(s["id"], "audience.json")["included"]}
     messages = []
@@ -193,9 +200,81 @@ def job_batch(sh, job, p):
     batch_id = hashlib.sha256(f"{s['id']}:{step}:{out['batch']}".encode()).hexdigest()[:32]
     detail = {"held": out.get("held", 0), "held_by_reason": out.get("held_by_reason", {}),
               "left_for_next_wave": out.get("left_for_next_wave", 0)}
-    nb = {"batch_id": batch_id, "campaign_id": s["id"], "step": step, "kind": "campaign",
-          "messages": messages, "digest": digest(messages), "detail": detail}
-    return {"new_batches": [nb]}, {"ready": len(messages), "batch_id": batch_id, **detail}
+    return {"batch_id": batch_id, "campaign_id": s["id"], "step": step, "kind": "campaign",
+            "messages": messages, "digest": digest(messages), "detail": detail}
+
+
+# scheduled follow-ups -------------------------------------------------------------
+# Approving a campaign email in the app approves the follow-ups after it, on their exact copy
+# (spec.series.steps[step][version] = content hash). When one is due, the sender builds it with the
+# usual guardrails (no reply, bounce, auto-reply or unsubscribe since; gap passed; addresses
+# verified) and queues it, with no second click. Edited copy no longer matches its hash, so that
+# step waits for a new approval in the app.
+
+SERIES_SECONDS = 900
+SERIES_RETRY_SECONDS = 6 * 3600
+
+
+def due_followups(s, p, today):
+    """Follow-up steps of this campaign approved on their current copy, and why others aren't."""
+    approved = ((s.get("series") or {}).get("steps") or {})
+    if s.get("type") == "event" and (s.get("event") or {}).get("date", "") and s["event"]["date"] <= today:
+        return [], {"event": "The event date has passed"}
+    ready, skipped = [], {}
+    for step in range(max(2, specs.locked_steps(s) + 1), 2 + len(s.get("followups") or [])):
+        want = approved.get(str(step))
+        if not want:
+            continue
+        have = {}
+        for key in s.get("variants") or {}:
+            try:
+                have[key] = deliverability.content_hash(s, step, key, p)
+            except Exception:  # incomplete copy can't match an approval
+                pass
+        if have and have == want:
+            ready.append(step)
+        else:
+            skipped[step] = "Edited since it was approved"
+    return ready, skipped
+
+
+def send_followups(sh, p, st, campaigns, now=None):
+    """Queue every approved follow-up that's due. Returns pushes for the app."""
+    now = now or time.time()
+    today = datetime.fromtimestamp(now, ZoneInfo(p.get("timezone") or "America/Los_Angeles")).date().isoformat()
+    failed = st.setdefault("series_failed", {})
+    out = []
+    for s in campaigns or []:
+        try:
+            mirror_spec(s)
+            if not specs.read_json(s["id"], "audience.json"):
+                continue  # audience lives on another Mac
+            steps, _ = due_followups(s, p, today)
+        except Exception:
+            traceback.print_exc()
+            continue
+        for step in steps:
+            key = f"{s['id']}:{step}"
+            if now - failed.get(key, 0) < SERIES_RETRY_SECONDS:
+                continue
+            nb = None
+            try:
+                built = service.build_batch(s["id"], step)
+                if built.get("blocked"):
+                    raise KitError("Not ready: " + "; ".join(built["problems"]))
+                if not built.get("batch"):
+                    continue  # nobody due yet
+                nb = app_batch(s, step, built)
+                res = send_approved(sh, nb, p)
+                st.setdefault("sent_batches", {})[nb["batch_id"]] = res["sender_batch_id"]
+                out.append({**nb, "state": "QUEUED", "detail": {**nb["detail"], **res, "scheduled": True}})
+            except Exception as e:
+                failed[key] = now
+                if nb:
+                    out.append({**nb, "state": "FAILED", "detail": {**nb["detail"], "error": _plain(e), "scheduled": True}})
+                else:
+                    traceback.print_exc()
+    return out
 
 
 def job_test(sh, job, p, st):
@@ -358,13 +437,98 @@ def ledger_delta(p, st, server_seq=None):
     return changed, events
 
 
-def heartbeat(p):
+# Gmail connection and signature ---------------------------------------------------------
+# The app's Settings shows whether Gmail sending and reading work and the signature that goes on
+# every email. Both are checked here, on this Mac, with the user's own app password.
+
+GMAIL_CHECK_SECONDS = 6 * 3600
+SIGNATURE_RETRY_SECONDS = 1800
+
+
+def _plain_gmail(err):
+    e = str(err)
+    if "credential" in e.lower() or "keychain" in e.lower():
+        return "There's no Gmail app password on this Mac"
+    if "diagnostic failed" in e or "login" in e.lower():
+        return "Gmail didn't accept the app password. It may have been revoked; create a new one"
+    return "Couldn't reach Gmail"
+
+
+def check_gmail(p, st, now=None):
+    """Login check for sending (SMTP) and reading (IMAP), about every 6 hours. Sends nothing."""
+    now = now or time.time()
+    g = st.get("gmail") or {}
+    if now - g.get("checked_at", 0) >= GMAIL_CHECK_SECONDS:
+        try:
+            sender(p, "doctor", "--connect")
+            g = {"address": p.get("email"), "sending_ok": True, "login_ok": True, "checked_at": now, "error": None}
+        except KitError as e:
+            g = {"address": p.get("email"), "sending_ok": False, "login_ok": False, "checked_at": now, "error": _plain_gmail(e)}
+        st["gmail"] = g
+    return g
+
+
+def _signature_paths():
+    cfg = Path.home() / ".config" / "safe-email-send" / "config.json"
+    sc = json.loads(cfg.read_text()) if cfg.exists() else {}
+    if not sc.get("signature_html_path") or not sc.get("signature_text_path"):
+        raise KitError("The sender isn't set up yet; run the setup skill")
+    return Path(sc["signature_html_path"]).expanduser(), Path(sc["signature_text_path"]).expanduser()
+
+
+def import_signature(p, now=None):
+    """Copy the signature from Gmail Sent mail into the sender. Only while nothing is waiting to go
+    out: the signature is part of every approved email, and the sender refuses queued mail if it
+    changes. Rolls back if the sender rejects the new files."""
+    status = sender(p, "status")
+    waiting = {k: v for k, v in (status.get("messages") or {}).items() if k in ("QUEUED", "PENDING_APPROVAL") and v}
+    if waiting:
+        return {"applied": False, "waiting": True, "note": "Updates after the current emails go out"}
+    found = sender(p, "signature-from-sent")
+    if not found.get("found"):
+        return {"applied": False, "found": False, "note": found.get("reason") or "No signature found in recent Gmail Sent mail"}
+    html_path, text_path = _signature_paths()
+    old = (html_path.read_text() if html_path.exists() else None, text_path.read_text() if text_path.exists() else None)
+    write_private(html_path, found["html"] + "\n")
+    write_private(text_path, found["text"] + "\n")
+    try:
+        sender(p, "doctor")  # offline config check, includes both signature files
+    except KitError:
+        for path, value in ((html_path, old[0]), (text_path, old[1])):
+            if value is not None:
+                write_private(path, value)
+        raise KitError("The sender didn't accept the Gmail signature; your previous one is still in use")
+    return {"applied": True, "html": found["html"], "text": found["text"], "imported_at": now_iso()}
+
+
+def maybe_import_signature(p, st, force=False, now=None):
+    """First check-in after setup, a 'Refresh from Gmail' request, or a retry after queued mail went
+    out. Stops trying on its own once it's applied or Gmail has no signature to copy."""
+    now = now or time.time()
+    sig = st.get("signature") or {}
+    settled = sig.get("applied") or sig.get("none_found")
+    if not force and (settled or now - sig.get("tried_at", 0) < SIGNATURE_RETRY_SECONDS):
+        return None
+    try:
+        res = import_signature(p)
+    except KitError as e:
+        res = {"applied": False, "note": str(e)}
+    st["signature"] = {"applied": bool(res.get("applied") or sig.get("applied")), "tried_at": now,
+                       "none_found": res.get("found") is False}
+    return res
+
+
+def heartbeat(p, gmail=None):
     try:
         status = sender(p, "status")
         queued = (status.get("messages") or {}).get("QUEUED", 0)
+        g = dict(gmail or {})
+        if g:
+            g["reading_ok"] = bool(g.get("login_ok")) and not status.get("reader_error")
+            g["last_read"] = status.get("last_sync")
         return {"host": socket.gethostname().split(".")[0], "version": __version__,
                 "status": {"sending": bool(status.get("enabled")), "attention": stop_reason(status),
-                           "queued": queued, "last_sync": status.get("last_sync")}}
+                           "queued": queued, "last_sync": status.get("last_sync"), "gmail": g or None}}
     except KitError as e:
         return {"host": socket.gethostname().split(".")[0], "version": __version__, "status": {"error": str(e)}}
 
@@ -420,6 +584,10 @@ def once(sh, st, last):
                 if local:
                     sender(p, "cancel", local)
                 result = {"cancelled": bid}
+            elif job["kind"] == "signature":
+                extra, result = {}, maybe_import_signature(p, st, force=True) or {}
+                if result.get("applied"):
+                    extra = {"signature": {k: result[k] for k in ("html", "text", "imported_at")}}
             elif job["kind"] in ("pause", "resume"):
                 extra = {}
                 result = sender(p, "pause") if job["kind"] == "pause" else start_sending(p) or {"sending": True}
@@ -440,6 +608,10 @@ def once(sh, st, last):
         except Exception as e:
             out["batches"].append({"batch_id": b["batch_id"], "state": "FAILED", "detail": {"error": _plain(e)}})
 
+    if pulled.get("series") and time.time() - last.get("series", 0) >= SERIES_SECONDS:
+        out["auto_batches"] = send_followups(sh, p, st, pulled["series"])
+        last["series"] = time.time()
+
     merge(check_waiting(p, st))
     if time.time() - last.get("ledger", 0) >= LEDGER_SECONDS or pulled.get("batches"):
         if time.time() - last.get("sync", 0) >= SYNC_SECONDS:
@@ -454,7 +626,11 @@ def once(sh, st, last):
         out["messages"], out["events"] = msgs, events
         last["ledger"] = time.time()
     settle(p)
-    out["heartbeat"] = heartbeat(p)  # after jobs and batches, so the app sees the current state
+    sig = maybe_import_signature(p, st)
+    if sig and sig.get("applied"):
+        out["signature"] = {k: sig[k] for k in ("html", "text", "imported_at")}
+    # after jobs and batches, so the app sees the current state
+    out["heartbeat"] = heartbeat(p, check_gmail(p, st))
     sh.push(out)
     save_state(st)
     return out
@@ -518,3 +694,46 @@ def migrate():
     save_state(st)
     return {"campaigns": len(campaigns), "audiences": len(audiences), "messages": len(msgs), "events": len(events),
             "do_not_email": len(load_dne()), "import_rules": len(seed["import_rules"])}
+
+
+# campaigns Cortex Code writes ------------------------------------------------------
+# Campaigns are created and changed in Cortex Code (the build skill), not in the app. `pull` brings
+# the app's copy to this Mac before an edit; `publish` sends the result back. Copy for a step that
+# already went out can't change, and the app keeps its own approvals (series) and import record.
+
+def _step_copy(spec, step):
+    if step == 1:
+        return {k: {"subject": v.get("subject"), "paragraphs": v.get("paragraphs")} for k, v in (spec.get("variants") or {}).items()}
+    f = (spec.get("followups") or [])[step - 2] if len(spec.get("followups") or []) >= step - 1 else None
+    return {"after": f and f.get("after_business_days"), "variants": f and f.get("variants")}
+
+
+def pull_campaign(cid, sh=None):
+    sh = sh or Snowhouse(load_profile())
+    remote = sh.call("SC_AGENT_CAMPAIGN", {"id": cid}) or {}
+    if not remote.get("spec"):
+        raise KitError(f"{cid} isn't in the Snowball app yet. `snowball-campaigns publish {cid}` adds it.")
+    specs.save(remote["spec"])
+    return {"pulled": cid, "file": str(specs.campaign_dir(cid) / "campaign.json")}
+
+
+def publish_campaign(cid, sh=None):
+    p = load_profile()
+    local = specs.load(cid)
+    problems = specs.validate(local, p, need_copy=False) + specs.type_problems(local)
+    if problems:
+        raise KitError("Fix before publishing: " + "; ".join(problems))
+    sh = sh or Snowhouse(p)
+    remote = (sh.call("SC_AGENT_CAMPAIGN", {"id": cid}) or {}).get("spec")
+    if remote:
+        sent = {r["step"] for recs in History.load(p).campaign_steps(cid).values() for r in recs.values() if r["sent"]}
+        done = max([specs.locked_steps(remote), *sent], default=0)
+        for step in range(1, done + 1):
+            if _step_copy(local, step) != _step_copy(remote, step):
+                name = "the first email" if step == 1 else f"follow-up {step - 1}"
+                raise KitError(f"{name.capitalize()} already went out, so its copy can't change. "
+                               f"Run `snowball-campaigns pull {cid}` and add a new follow-up instead.")
+    clean = {k: v for k, v in local.items() if k not in ("series", "imported")}
+    sh.push({"campaign_updates": [clean]})
+    return {"published": cid, "new": not remote,
+            "note": "Edited follow-ups wait for your approval in the app." if remote else "Open it in the Snowball app."}

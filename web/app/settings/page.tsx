@@ -1,5 +1,6 @@
 'use client';
 
+import { GmailPanel } from '@/components/gmail-panel';
 import { ErrorNote, Shell } from '@/components/shell';
 import { api, connectPrompt, type Heartbeat } from '@/lib/client';
 import { copyText } from '@/lib/clipboard';
@@ -10,7 +11,8 @@ import { useEffect, useState } from 'react';
 
 type MeData = {
   me: { email: string; name: string };
-  profile: { first_name: string; intro: string; book: string[]; limits: Limits; required_tests: string[]; role: string | null } | null;
+  profile: { first_name: string; intro: string; book: string[]; limits: Limits; required_tests: string[]; role: string | null;
+    signature: { html: string; text: string; imported_at: string } | null } | null;
   sender: Heartbeat;
 };
 
@@ -57,6 +59,7 @@ export default function Settings() {
           <p className="muted small panel-foot">Type passwords and keys into your own Terminal when asked, never into a chat.</p>
         </div>
       )}
+      {data && !neverConnected && <GmailPanel email={data.me.email} signature={data.profile?.signature ?? null} />}
 
       {data?.profile && limits && (
         <>

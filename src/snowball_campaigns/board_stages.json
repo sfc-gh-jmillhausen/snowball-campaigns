@@ -1,0 +1,12 @@
+{
+  "_doc": "The only pipeline board stages, in order. Read by the kit (board.py), the app (web/lib/board-stages.json, kept identical by a test) and the skills. Never create, rename, remove or reorder stages.",
+  "stages": [
+    {"id": "queue", "name": "In queue", "how": "Approved, not sent yet (automatic)"},
+    {"id": "emailed", "name": "Emailed", "how": "First email sent (automatic)"},
+    {"id": "followed_up", "name": "Followed up", "how": "Got at least one follow-up (automatic)"},
+    {"id": "replied", "name": "Replied", "how": "A human reply; auto-replies don't count (automatic)"},
+    {"id": "meeting", "name": "Meeting set", "how": "Moved by the user, or a meeting or registration was logged"},
+    {"id": "opportunity", "name": "Opportunity", "how": "Moved by the user, or an opportunity was logged"}
+  ],
+  "stopped": {"id": "stopped", "name": "Stopped", "how": "Bounced, unsubscribed or on the do-not-email list. Not a stage."}
+}

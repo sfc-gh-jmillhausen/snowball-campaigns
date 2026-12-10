@@ -1,16 +1,18 @@
 /** Campaign spec: mirrors src/snowball_campaigns/spec.py (the sender reads the same JSON). */
 import type { Limits } from '@/lib/limits';
+import type { Series } from '@/lib/series';
+import { CAMPAIGN_TYPES, normalType, TYPE_IDS } from '@/lib/campaign-types';
 
 export type Variant = { subject?: string; paragraphs?: string[]; why?: string; locked?: boolean };
 export type Followup = { after_business_days: number; locked?: boolean; variants: Record<string, Variant> };
 export type Spec = {
   id: string;
   name: string;
-  type: 'event' | 'update' | 'campaign';
+  type: 'event' | 'update' | 'content' | 'meeting' | 'campaign';   // lib/campaign-types.json; 'campaign' is legacy
   theme?: string;
   cta?: string;
   links?: { label: string; url: string }[];
-  event?: { name: string; date: string; url: string };
+  event?: { name: string; date: string; url: string; time?: string; timezone?: string; where?: string };
   audience: {
     owners: string[];
     segments: string[];
@@ -24,9 +26,10 @@ export type Spec = {
   followups: Followup[];
   created_at?: string;
   imported?: { steps_sent?: number; [k: string]: unknown };
+  series?: Series | null;      // follow-up copy approved to send on schedule (set by the app only)
 };
 
-export const TYPES = ['event', 'update', 'campaign'] as const;
+export { TYPE_IDS as TYPES } from '@/lib/campaign-types';
 export const SEGMENTS = ['customer', 'prospect'] as const;
 export const TIERS = ['ic', 'leader'] as const;
 export const SIDES = ['technical', 'business'] as const;
@@ -70,7 +73,7 @@ export function lockedSteps(spec: Spec): number {
 
 export function validate(spec: Spec, limits: Limits, needCopy = true): string[] {
   const p: string[] = [];
-  if (!TYPES.includes(spec.type)) p.push('Pick a type: event, update or campaign');
+  if (!TYPE_IDS.includes(normalType(spec.type))) p.push(`Pick a type: ${CAMPAIGN_TYPES.map((t) => t.label).join(', ')}`);
   const a = spec.audience ?? ({} as Spec['audience']);
   if (!a.owners?.length) p.push('Pick whose accounts this goes to');
   if (!a.segments?.length || a.segments.some((s) => !(SEGMENTS as readonly string[]).includes(s)))

@@ -1,29 +1,27 @@
 """Campaign pipeline board: everyone in a campaign, by stage. Pure logic over send history.
 
-Default stages (editable): In queue, Emailed, Followed up, Replied, Meeting set, Opportunity.
-The six built-in stages fill in on their own, forward only:
+Six fixed stages (board_stages.json, shared with the app): In queue, Emailed, Followed up, Replied,
+Meeting set, Opportunity. Nobody can add, rename, remove or reorder them. They fill in on their own,
+forward only:
   queue        in the campaign's people, nothing sent yet
   emailed      first email sent
   followed_up  any follow-up sent
   replied      the reply watcher flagged a reply
   meeting      a meeting or registration was recorded
   opportunity  an opportunity was recorded
-Stages you add have no rule; people only get there when you move them. A card you move stays put
+A card you move stays put
 until a later automatic event would move it further on, never back. Bounced, unsubscribed and
 do-not-email people sit in a separate Stopped lane.
 """
-import secrets
+import json
 from datetime import datetime, timezone
+from pathlib import Path
 
-from .config import KitError
-
-AUTO = ["queue", "emailed", "followed_up", "replied", "meeting", "opportunity"]
-DEFAULT_STAGES = [{"id": "queue", "name": "In queue"}, {"id": "emailed", "name": "Emailed"},
-                  {"id": "followed_up", "name": "Followed up"}, {"id": "replied", "name": "Replied"},
-                  {"id": "meeting", "name": "Meeting set"}, {"id": "opportunity", "name": "Opportunity"}]
+_STAGES = json.loads(Path(__file__).with_name("board_stages.json").read_text())
+DEFAULT_STAGES = [{"id": s["id"], "name": s["name"]} for s in _STAGES["stages"]]
+AUTO = [s["id"] for s in DEFAULT_STAGES]
 OUTCOME_FOR = {"meeting": "meeting", "opportunity": "opportunity"}
-MIN_STAGES, MAX_STAGES, MAX_NAME = 2, 10, 32
-STOPPED = "stopped"
+STOPPED = _STAGES["stopped"]["id"]
 
 
 def _ts(iso):
@@ -31,46 +29,6 @@ def _ts(iso):
         return datetime.fromisoformat(iso).timestamp()
     except (TypeError, ValueError):
         return 0.0
-
-
-def normalize_stages(new, old):
-    """Clean a stage list from the app. Built-in stages keep their id (and rule) and their order;
-    new stages get an id. Returns (stages, {removed_id: where_their_cards_go})."""
-    if not isinstance(new, list):
-        raise KitError("stages must be a list")
-    old_ids = {s["id"] for s in old}
-    out, seen_names, seen_ids = [], set(), set()
-    for raw in new:
-        raw = raw if isinstance(raw, dict) else {}
-        name = " ".join(str(raw.get("name") or "").split())
-        if not name:
-            raise KitError("Every stage needs a name")
-        if len(name) > MAX_NAME:
-            raise KitError(f"Stage names are {MAX_NAME} characters max")
-        if name.lower() in seen_names:
-            raise KitError(f'Two stages are named "{name}"')
-        seen_names.add(name.lower())
-        sid = raw.get("id") if raw.get("id") in old_ids and raw.get("id") not in seen_ids else None
-        sid = sid or "s-" + secrets.token_hex(4)
-        seen_ids.add(sid)
-        out.append({"id": sid, "name": name})
-    if not MIN_STAGES <= len(out) <= MAX_STAGES:
-        raise KitError(f"A board needs {MIN_STAGES} to {MAX_STAGES} stages")
-    auto_order = [AUTO.index(s["id"]) for s in out if s["id"] in AUTO]
-    if auto_order != sorted(auto_order):
-        raise KitError("Keep the built-in stages in their order (In queue before Emailed before Replied...)")
-    keep = {s["id"] for s in out}
-    moved = {}
-    for i, s in enumerate(old):
-        if s["id"] in keep:
-            continue
-        target = out[0]["id"]
-        for j in range(i - 1, -1, -1):
-            if old[j]["id"] in keep:
-                target = old[j]["id"]
-                break
-        moved[s["id"]] = target
-    return out, moved
 
 
 def _auto_events(email, steps, history, outcomes):
@@ -113,8 +71,8 @@ def place(stages, auto_events, manual):
 
 def compute(spec, board_state, aud, steps, history, outcomes, linkedin, now):
     """Cards for the board. aud = audience.json (or None); steps = history.campaign_steps(id)."""
-    stages = board_state.get("stages") or DEFAULT_STAGES
-    manual = board_state.get("manual") or {}
+    stages = DEFAULT_STAGES  # fixed; stages saved by older versions are ignored
+    manual = {e: m for e, m in (board_state.get("manual") or {}).items() if m.get("stage") in AUTO}
     aud = aud or {}
     people = {x["email"]: {**x, "left_out": None} for x in aud.get("included", [])}
     for x in aud.get("excluded", []):

@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS SC_PROFILE (
   LIMITS VARIANT,                 -- stricter-only overrides of the defaults
   REQUIRED_TESTS ARRAY,
   TEST_ONBOARDING BOOLEAN DEFAULT FALSE,   -- testing aid: show the first sign-in on every page load
+  SIGNATURE_HTML STRING, SIGNATURE_TEXT STRING, SIGNATURE_AT TIMESTAMP_TZ,  -- copied from Gmail Sent mail by the sender
   IMPORT_RULES ARRAY,             -- legacy source_id prefixes mapped to campaigns
   ONBOARDED_AT TIMESTAMP_TZ, UPDATED_AT TIMESTAMP_TZ DEFAULT CURRENT_TIMESTAMP());
 
@@ -120,9 +121,29 @@ BEGIN
                   FROM SC_BATCH WHERE OWNER_EMAIL = :em AND STATE = 'CLAIMED'),
       'jobs', (SELECT ARRAY_AGG(OBJECT_CONSTRUCT('job_id', JOB_ID, 'kind', KIND, 'campaign_id', CAMPAIGN_ID, 'payload', PAYLOAD))
                FROM SC_JOB WHERE OWNER_EMAIL = :em AND STATE = 'CLAIMED'),
+      -- Campaigns whose follow-ups were approved to send on schedule
+      'series', (SELECT ARRAY_AGG(SPEC) FROM SC_CAMPAIGN WHERE OWNER_EMAIL = :em AND NOT COALESCE(ARCHIVED, FALSE)
+                   AND IS_OBJECT(SPEC:series:steps) AND ARRAY_SIZE(OBJECT_KEYS(SPEC:series:steps)) > 0),
       'dne', (SELECT ARRAY_AGG(OBJECT_CONSTRUCT('email', EMAIL, 'reason', REASON)) FROM SC_DNE WHERE OWNER_EMAIL = :em),
       'event_seq', (SELECT COALESCE(MAX(SEQ), 0) FROM SC_EVENT WHERE OWNER_EMAIL = :em)));
   RETURN out;
+END;
+$$;
+
+-- One of the caller's campaigns, for `snowball-campaigns pull` and `publish` in Cortex Code.
+CREATE OR REPLACE PROCEDURE SC_AGENT_CAMPAIGN(P VARIANT)
+RETURNS VARIANT LANGUAGE SQL EXECUTE AS OWNER
+AS
+$$
+BEGIN
+  LET em STRING := (SELECT LOWER(MAX(WORK_EMAIL)) FROM MDM.MDM_INTERFACES.DIM_EMPLOYEE
+                     WHERE UPPER(SNOWHOUSE_LOGIN_NAME) = UPPER(CURRENT_USER()) AND IS_ACTIVE);
+  IF (em IS NULL) THEN
+    RETURN OBJECT_CONSTRUCT('error', 'No active employee record for this Snowhouse login');
+  END IF;
+  LET cid STRING := :P:id::STRING;
+  RETURN OBJECT_CONSTRUCT_KEEP_NULL('spec', (SELECT MAX(SPEC) FROM SC_CAMPAIGN
+    WHERE OWNER_EMAIL = :em AND CAMPAIGN_ID = :cid AND NOT COALESCE(ARCHIVED, FALSE)));
 END;
 $$;
 
@@ -184,12 +205,29 @@ BEGIN
     ON t.OWNER_EMAIL = s.E AND t.CAMPAIGN_ID = s.ID
     WHEN NOT MATCHED THEN INSERT (OWNER_EMAIL, CAMPAIGN_ID, SPEC) VALUES (s.E, s.ID, s.V);
 
+  -- Campaigns Cortex Code created or changed (`snowball-campaigns publish`). The app's approvals
+  -- (series) and import record always come from the app's copy, never from the laptop.
+  MERGE INTO SC_CAMPAIGN t USING (
+      SELECT :em AS E, f.value:id::STRING AS ID, OBJECT_DELETE(f.value, 'series', 'imported') AS V
+      FROM TABLE(FLATTEN(INPUT => :P:campaign_updates)) f
+      WHERE IS_OBJECT(f.value) AND RLIKE(f.value:id::STRING, '[a-z0-9][a-z0-9-]{2,60}')) s
+    ON t.OWNER_EMAIL = s.E AND t.CAMPAIGN_ID = s.ID
+    WHEN MATCHED AND NOT COALESCE(t.ARCHIVED, FALSE) THEN UPDATE SET
+      SPEC = OBJECT_INSERT(OBJECT_INSERT(s.V, 'series', t.SPEC:series), 'imported', t.SPEC:imported),
+      UPDATED_AT = CURRENT_TIMESTAMP()
+    WHEN NOT MATCHED THEN INSERT (OWNER_EMAIL, CAMPAIGN_ID, SPEC) VALUES (s.E, s.ID, s.V);
+
   MERGE INTO SC_PROFILE t USING (SELECT :em AS E, :P:profile_seed AS S WHERE :P:profile_seed IS NOT NULL) s
     ON t.OWNER_EMAIL = s.E
     WHEN MATCHED THEN UPDATE SET IMPORT_RULES = s.S:import_rules, UPDATED_AT = CURRENT_TIMESTAMP()
     WHEN NOT MATCHED THEN INSERT (OWNER_EMAIL, LOGIN, NAME, FIRST_NAME, INTRO, TIMEZONE, ROLE, BOOK, LIMITS, REQUIRED_TESTS, IMPORT_RULES)
       VALUES (s.E, UPPER(CURRENT_USER()), s.S:name::STRING, s.S:first_name::STRING, s.S:intro::STRING, s.S:timezone::STRING,
               s.S:role::STRING, s.S:book, s.S:limits, s.S:required_tests, s.S:import_rules);
+
+  -- The signature the sender copied from the user's Gmail Sent mail (shown in Settings).
+  UPDATE SC_PROFILE SET SIGNATURE_HTML = :P:signature:html::STRING, SIGNATURE_TEXT = :P:signature:text::STRING,
+    SIGNATURE_AT = :P:signature:imported_at::TIMESTAMP_TZ, UPDATED_AT = CURRENT_TIMESTAMP()
+    WHERE OWNER_EMAIL = :em AND :P:signature:html IS NOT NULL;
 
   -- New previews from the sender. Approval is a separate step in the app, on this digest.
   MERGE INTO SC_BATCH t USING (
@@ -198,6 +236,15 @@ BEGIN
     WHEN NOT MATCHED THEN INSERT (OWNER_EMAIL, BATCH_ID, CAMPAIGN_ID, STEP, KIND, MESSAGES, DIGEST, STATE, DETAIL)
       VALUES (s.E, s.V:batch_id::STRING, s.V:campaign_id::STRING, s.V:step::INT, s.V:kind::STRING, s.V:messages,
               s.V:digest::STRING, 'PREVIEW', s.V:detail);
+
+  -- Scheduled follow-ups the sender queued under an approval already given in the app (SPEC:series).
+  MERGE INTO SC_BATCH t USING (
+      SELECT :em AS E, f.value AS V FROM TABLE(FLATTEN(INPUT => :P:auto_batches)) f
+      WHERE f.value:state::STRING IN ('QUEUED', 'FAILED')) s
+    ON t.OWNER_EMAIL = s.E AND t.BATCH_ID = s.V:batch_id::STRING
+    WHEN NOT MATCHED THEN INSERT (OWNER_EMAIL, BATCH_ID, CAMPAIGN_ID, STEP, KIND, MESSAGES, DIGEST, STATE, DETAIL, APPROVED_AT, APPROVED_BY)
+      VALUES (s.E, s.V:batch_id::STRING, s.V:campaign_id::STRING, s.V:step::INT, 'campaign', s.V:messages,
+              s.V:digest::STRING, s.V:state::STRING, s.V:detail, CURRENT_TIMESTAMP(), 'scheduled follow-up');
 
   -- Only the sender's own transitions; a batch the user cancelled in the app stays cancelled.
   UPDATE SC_BATCH t SET STATE = s.ST, DETAIL = s.D, UPDATED_AT = CURRENT_TIMESTAMP()
@@ -230,5 +277,13 @@ BEGIN
 END;
 $$;
 
--- Added after the first deploy.
-ALTER TABLE SC_PROFILE ADD COLUMN IF NOT EXISTS TEST_ONBOARDING BOOLEAN DEFAULT FALSE;
+-- Added after the first deploy (new installs get these from CREATE TABLE above).
+ALTER TABLE SC_PROFILE ADD COLUMN IF NOT EXISTS SIGNATURE_HTML STRING;
+ALTER TABLE SC_PROFILE ADD COLUMN IF NOT EXISTS SIGNATURE_TEXT STRING;
+ALTER TABLE SC_PROFILE ADD COLUMN IF NOT EXISTS SIGNATURE_AT TIMESTAMP_TZ;
+
+-- Replacing a procedure drops its grants. Re-run for the role everyone signs in with, e.g.:
+--   GRANT USAGE ON PROCEDURE SC_WHOAMI() TO ROLE SNOWHOUSE_BASIC_RL;
+--   GRANT USAGE ON PROCEDURE SC_AGENT_PULL() TO ROLE SNOWHOUSE_BASIC_RL;
+--   GRANT USAGE ON PROCEDURE SC_AGENT_PUSH(VARIANT) TO ROLE SNOWHOUSE_BASIC_RL;
+--   GRANT USAGE ON PROCEDURE SC_AGENT_CAMPAIGN(VARIANT) TO ROLE SNOWHOUSE_BASIC_RL;

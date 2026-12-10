@@ -368,6 +368,8 @@ def build_batch(cid, step=1, max_=None):
     if step <= specs.locked_steps(s):
         raise KitError(f"Step {step} was sent before this campaign was imported; add a new follow-up instead")
     problems = specs.validate(s, p)
+    if step == 1:
+        problems += specs.type_problems(s)
     if problems:
         raise KitError("Campaign file problems: " + "; ".join(problems))
     aud = _audience(cid)
@@ -825,7 +827,7 @@ def board_move(cid, emails, stage_id):
     if not isinstance(emails, list) or not emails:
         raise KitError("Pick at least one card")
     state = _board_state(cid)
-    stages = state.get("stages") or boards.DEFAULT_STAGES
+    stages = boards.DEFAULT_STAGES
     stage = next((x for x in stages if x["id"] == stage_id), None)
     if stage is None:
         raise KitError("That stage isn't on this board")
@@ -852,20 +854,6 @@ def board_move(cid, emails, stage_id):
         specs.write_json(cid, "outcomes.json", outcomes)
     return {"moved": moved, "outcomes_logged": logged}
 
-
-def board_stages(cid, stages):
-    specs.load(cid)
-    state = _board_state(cid)
-    new, moved = boards.normalize_stages(stages, state.get("stages") or boards.DEFAULT_STAGES)
-    for m in (state.get("manual") or {}).values():
-        if m["stage"] in moved:
-            m["stage"] = moved[m["stage"]]
-    state["stages"] = new
-    specs.write_json(cid, "board.json", state)
-    return {"stages": new}
-
-
-# app views -------------------------------------------------------------------
 
 def _next_action(s, p, aud, status_, problems):
     locked = specs.locked_steps(s)

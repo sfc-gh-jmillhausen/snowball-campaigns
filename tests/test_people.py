@@ -170,16 +170,8 @@ def test_board_auto_stages_forward_only_and_stopped():
     assert {c["email"]: c["stage"] for c in b["cards"]}["p2@example.com"] == "followed_up"
 
 
-def test_custom_stages_keep_cards_and_order():
-    old = board.DEFAULT_STAGES
-    new, moved = board.normalize_stages([{"id": "queue", "name": "To do"}, {"id": "emailed", "name": "Emailed"},
-                                         {"name": "Called"}, {"id": "replied", "name": "Replied"}], old)
-    assert [s["name"] for s in new] == ["To do", "Emailed", "Called", "Replied"] and new[2]["id"].startswith("s-")
-    assert moved == {"followed_up": "emailed", "meeting": "replied", "opportunity": "replied"}
-    for bad in ([{"name": "Only one"}], [{"name": "A"}, {"name": "a"}], [{"name": "x" * 40}, {"name": "B"}],
-                [{"id": "replied", "name": "Replied"}, {"id": "queue", "name": "Queue"}]):
-        with pytest.raises(KitError):
-            board.normalize_stages(bad, old)
-    # Cards land on the furthest stage that still exists.
-    stages = [{"id": "queue", "name": "Q"}, {"id": "emailed", "name": "E"}]
-    assert board.place(stages, [("queue", 0.0), ("emailed", 5.0), ("replied", 9.0)], None) == ("emailed", 5.0)
+def test_stages_are_fixed_and_saved_custom_stages_are_ignored():
+    assert [s["name"] for s in board.DEFAULT_STAGES] == ["In queue", "Emailed", "Followed up", "Replied", "Meeting set", "Opportunity"]
+    assert not hasattr(board, "normalize_stages")
+    assert board.place(board.DEFAULT_STAGES, [("queue", 0.0), ("emailed", 5.0), ("replied", 9.0)], None) == ("replied", 9.0)
+    assert board.place(board.DEFAULT_STAGES, [("queue", 0.0), ("emailed", 5.0)], {"stage": "s-custom", "at": 6}) == ("emailed", 5.0)
