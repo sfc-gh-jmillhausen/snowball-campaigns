@@ -10,10 +10,19 @@ from pathlib import Path
 from .config import KitError, data_dir
 
 LABEL = "local.snowball-campaigns.sender"
+WORKER = "local.safe-email-send.worker"  # safe-email-send's own launchd job; it does the actual sending
 
 
 def plist_path():
     return Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+
+
+def worker_path():
+    return Path.home() / "Library" / "LaunchAgents" / f"{WORKER}.plist"
+
+
+def worker_loaded():
+    return _launchctl("print", f"gui/{os.getuid()}/{WORKER}").returncode == 0
 
 
 def log_path():

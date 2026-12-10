@@ -15,7 +15,7 @@ type MeData = {
 };
 
 const TEST_PROMPT = 'Use the snowball-campaigns-send skill to run a mail-tester check on the first email of my latest Snowball campaign, then tell me the score and what to fix.';
-const PRACTICE_PROMPT = 'Use the snowball-campaigns-setup skill for its guided practice campaign. Create a fictional example for my own inbox only, show me the exact preview, and ask separately before approving and before sending. Do not send to customer contacts or resume my normal sender.';
+const PRACTICE_PROMPT = 'Use the snowball-campaigns-setup skill for its guided practice campaign. Create a fictional example for my own inbox only, show me the exact preview, and ask separately before approving and before sending. Do not send to customer contacts.';
 
 export default function Settings() {
   const qc = useQueryClient();
@@ -43,25 +43,20 @@ export default function Settings() {
   const live = useQuery({ queryKey: ['sender'], queryFn: () => api<{ sender: Heartbeat; state_schema: string }>('/api/sender') });
   const prompt = data ? connectPrompt(data.me.email, live.data?.state_schema ?? '') : '';
   const s = senderState(live.data?.sender ?? data?.sender ?? null);
-  const status = (data?.sender?.status ?? {}) as { queued?: number };
   return (
     <Shell>
       <h1>Settings</h1>
       <ErrorNote error={error ?? save.error ?? toggleTest.error} />
-      <div className="row" id="sender">
-        <span className={`pill ${s.tone === 'ok' ? 'ok' : 'warn'}`}>{s.tone === 'ok' ? 'Ready to send' : s.label}</span>
-        <span className="muted small">{s.detail}{data?.sender ? ` ${status.queued ?? 0} queued. v${data.sender.version}` : ''}</span>
-      </div>
-      {data && (
+      {data && s.tone === 'off' && (
         <div className="panel">
-          <div className="row spread">
-            <h3>{s.tone === 'off' ? 'Set up your sender with Cortex Code' : 'Set up on another Mac, or repair'}</h3>
+          <div className="row spread panel-head">
+            <h3>Set up your sender with Cortex Code</h3>
             <button onClick={async () => setCopied(await copyText(prompt))}>{copied ? 'Copied' : 'Copy prompt for Cortex Code'}</button>
           </div>
           <div className="code">{prompt}</div>
+          <p className="muted small panel-foot">Type passwords and keys into your own Terminal when asked, never into a chat.</p>
         </div>
       )}
-      <p className="muted small">Run commands that store passwords or keys in your own Terminal, never in a chat.</p>
 
       {data?.profile && limits && (
         <>
@@ -107,7 +102,7 @@ export default function Settings() {
           </div>
 
           <div className="panel">
-            <div className="row spread">
+            <div className="row spread panel-head">
               <h3>Practice campaign</h3>
               <button onClick={async () => setPracticeCopied(await copyText(PRACTICE_PROMPT))}>{practiceCopied ? 'Copied' : 'Copy prompt for Cortex Code'}</button>
             </div>
@@ -116,7 +111,7 @@ export default function Settings() {
           </div>
 
           <div className="panel">
-            <div className="row spread">
+            <div className="row spread panel-head">
               <h3>Check deliverability</h3>
               <button onClick={async () => setTestCopied(await copyText(TEST_PROMPT))}>{testCopied ? 'Copied' : 'Copy prompt for Cortex Code'}</button>
             </div>

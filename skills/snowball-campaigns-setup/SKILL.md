@@ -105,7 +105,7 @@ short sentence with the next action; don't repeat the full checklist at every st
    Only lint is required before sending unless the user asks to require these: `snowball-campaigns init --tests mail_tester,glockapps`.
 
 8. **Check:** `snowball-campaigns doctor` must show `"ok": true`. Fix each failed check with its `fix` text.
-   Keep the sender paused until the user chooses to send.
+   Sending turns on by itself when the user approves a batch in the app, and off once nothing is queued.
 
 9. **Practice and finish**: use the guided self-send and closing prompt below.
 
@@ -127,18 +127,17 @@ and send it only to your inbox if you approve. Or we can skip this." If they ski
    Verify again that the preview has exactly one message, its `to` is the user's own email, and
    `source_id` begins `practice:self:`. Show the exact subject, text and HTML (with the user's
    signature), recipient, expiry and digest. If any check fails, cancel; never proceed to send.
-   Check `safe-email-send status` first. Normal sending must be paused before preparing: if it is
-   enabled, stop and ask the user to pause it before continuing. Do not pause a user's running
-   campaign as a setup side effect.
+   Check `safe-email-send status` first. If `enabled` is true, a campaign is still sending: tell the
+   user the practice can run once it finishes, and don't pause it.
 3. **Approve this exact preview.** Ask separately whether to approve this batch. Only after a yes,
    run `safe-email-send approve <batch_id> --digest <digest> --confirm APPROVE`. Approval alone
-   does not send mail, especially when the sender is paused.
+   does not send this practice email.
 4. **Send one to yourself.** Ask separately: "Send this one practice email to your own inbox now?"
    `practice-send` ignores only the weekday/hour window for this approved self-only batch. It still
-   enforces caps, spacing, suppression, sync freshness and reply holds. Normal sending must be
-   paused; do not resume it. After the user's explicit yes, run
+   enforces caps, spacing, suppression, sync freshness and reply holds. Don't run `resume`. After the
+   user's explicit yes, run
    `safe-email-send practice-send <batch_id> --digest <digest> --confirm SEND`.
-   It targets this batch only, never drains other queued mail and leaves the worker paused.
+   It targets this batch only and never drains other queued mail.
    Report the result; do not repeat an UNKNOWN send. Ask the user to check their inbox.
 
 This practice batch is not a Snowball campaign or part of its send history. The exercise teaches

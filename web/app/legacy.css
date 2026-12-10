@@ -198,8 +198,10 @@ tr:last-child td { border-bottom: 0; }
 .book-accounts li span:last-child { white-space: nowrap; color: var(--muted); }
 .safety-list { margin: 8px 0 0; padding-left: 20px; list-style: disc outside; }
 .safety-list li + li { margin-top: 8px; }
-.connect-heading { gap: 12px; align-items: center; margin-bottom: 14px; }
-.connect-heading h3 { margin: 0; }
+/* panel title with a button on the right */
+.panel-head { gap: 12px; align-items: center; margin-bottom: 12px; }
+.panel-head h3 { margin: 0; }
+.panel-foot { margin: 12px 0 0; }
 .connect-action { margin-top: 24px; }
 .connect-note { margin: 12px 0 0; }
 /* pulse loader (components/loader.tsx) */

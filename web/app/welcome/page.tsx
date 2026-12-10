@@ -2,7 +2,7 @@
 
 import { Loader } from '@/components/loader';
 import { ErrorNote } from '@/components/shell';
-import { api, connectPrompt, senderState, type Heartbeat } from '@/lib/client';
+import { api, connectPrompt, senderConnected, senderState, type Heartbeat } from '@/lib/client';
 import { copyText } from '@/lib/clipboard';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
@@ -216,7 +216,9 @@ function How({ i }: { i: number }) {
 
 function Connect({ data, onDone, busy }: { data: MeData; onDone: () => void; busy: boolean }) {
   const { data: live } = useQuery({ queryKey: ['sender'], queryFn: () => api<{ sender: Heartbeat; state_schema: string }>('/api/sender'), refetchInterval: 5_000 });
-  const s = senderState(live?.sender ?? data.sender);
+  const currentSender = live?.sender ?? data.sender;
+  const s = senderState(currentSender);
+  const connected = senderConnected(currentSender);
   const [copied, setCopied] = useState(false);
   const prompt = useMemo(() => connectPrompt(data.me.email, live?.state_schema ?? ''), [data.me.email, live?.state_schema]);
   return (
@@ -226,7 +228,7 @@ function Connect({ data, onDone, busy }: { data: MeData; onDone: () => void; bus
         It installs the sender, walks you through your Gmail app password and email verification setup, and keeps it running in the background.
       </p>
       <div className="panel connect-panel">
-        <div className="row spread connect-heading">
+        <div className="row spread panel-head">
           <h3>Set up with Cortex Code</h3>
           <button onClick={async () => setCopied(await copyText(prompt))}>{copied ? 'Copied' : 'Copy prompt for Cortex Code'}</button>
         </div>
@@ -235,10 +237,10 @@ function Connect({ data, onDone, busy }: { data: MeData; onDone: () => void; bus
       </div>
       <div className="row">
         <span className={`pill ${s.tone === 'ok' ? 'ok' : 'warn'}`}>{s.label}</span>
-        <span className="muted small">{s.tone === 'ok' ? s.detail : 'This turns green on its own when your sender checks in.'}</span>
+        <span className="muted small">{connected ? s.detail : 'This updates when your sender checks in.'}</span>
       </div>
       <div className="row connect-action">
-        <button className="primary" onClick={onDone} disabled={busy}>{s.tone === 'ok' ? 'Enter Snowball' : 'Enter app and connect later'}</button>
+        <button className="primary" onClick={onDone} disabled={busy}>{connected ? 'Enter Snowball' : 'Enter app and connect later'}</button>
       </div>
       <p className="muted small connect-note">Once connected, Cortex Code can walk you through a practice email to your own inbox before your first real campaign.</p>
     </>

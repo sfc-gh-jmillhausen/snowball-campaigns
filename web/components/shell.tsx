@@ -1,7 +1,7 @@
 'use client';
 
 import { Loader } from '@/components/loader';
-import { api, senderState, type Heartbeat } from '@/lib/client';
+import { api } from '@/lib/client';
 import { useQuery } from '@tanstack/react-query';
 import { Megaphone, Settings, Users, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
@@ -24,7 +24,7 @@ function initials(name: string) {
 }
 
 /**
- * Page frame: top bar with the brand and sender pill, and the old Snowball left rail. The rail is an
+ * Page frame: top bar with the brand, and the old Snowball left rail. The rail is an
  * icon strip that slides open on hover and closes 150ms after the mouse leaves; you, your role and
  * Settings (where setup lives) sit at the bottom.
  */
@@ -35,14 +35,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const expand = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; setOpen(true); };
   const collapse = () => { if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setOpen(false), 150); };
 
-  const { data } = useQuery({
-    queryKey: ['sender'],
-    queryFn: () => api<{ sender: Heartbeat; state_schema: string }>('/api/sender'),
-    refetchInterval: 60_000,
-  });
   const meQ = useQuery({ queryKey: ['me-full'], queryFn: () => api<Me>('/api/me') });
   const me = meQ.data;
-  const s = senderState(data?.sender ?? null);
   const name = me?.me.name ?? '';
   const role = me?.profile?.role ? ROLE[me.profile.role] ?? me.profile.role : '';
   const settingsOn = path.startsWith('/settings');
@@ -56,8 +50,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <>
       <header className="top">
         <Link className="brand" href="/"><img src="/icon.png" alt="" /><span>Snowball <b>Campaigns</b></span></Link>
-        <span style={{ flex: 1 }} />
-        <Link href="/settings#sender" title={s.detail} className={`pill ${s.tone === 'ok' ? 'ok' : 'warn'}`}>{s.label}</Link>
       </header>
       <div className="frame-body">
         <aside className={`rail ${open ? 'open' : ''}`} onMouseEnter={expand} onMouseLeave={collapse} aria-label="Main">

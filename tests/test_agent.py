@@ -34,3 +34,49 @@ def test_state_schema_is_required(monkeypatch):
     monkeypatch.setitem(sys.modules, "snowflake.connector", mod)
     with pytest.raises(KitError, match="state_schema"):
         agent.Snowhouse({"state_schema": "not a schema; drop"})
+
+
+def _fake_sender(monkeypatch, status, *, installed=True, loaded=True):
+    calls = []
+
+    def fake(_p, *args):
+        calls.append(args)
+        if args[0] == "status":
+            return dict(status)
+        if args[0] == "resume":
+            status.update(enabled=True, pause_reason=None)
+        if args[0] == "pause":
+            status.update(enabled=False, pause_reason="User paused sending")
+        return {}
+
+    monkeypatch.setattr(agent, "sender", fake)
+    monkeypatch.setattr(agent.launch, "worker_path", lambda: type("P", (), {"exists": lambda self: installed})())
+    monkeypatch.setattr(agent.launch, "worker_loaded", lambda: loaded)
+    return calls
+
+
+def test_approval_turns_sending_on_and_starts_the_worker(monkeypatch):
+    calls = _fake_sender(monkeypatch, {"enabled": False, "pause_reason": "Setup complete; disabled until explicit resume"},
+                         installed=False, loaded=False)
+    agent.start_sending({})
+    names = [c[0] for c in calls]
+    assert names == ["status", "service-install", "service-start", "resume"]
+
+
+def test_safety_stops_are_never_cleared(monkeypatch):
+    import pytest
+    from snowball_campaigns.config import KitError
+    calls = _fake_sender(monkeypatch, {"enabled": False, "pause_reason": "Interrupted submission requires reconciliation"})
+    with pytest.raises(KitError, match="stopped for safety"):
+        agent.start_sending({})
+    assert [c[0] for c in calls] == ["status"]
+    assert agent.stop_reason({"enabled": False, "pause_reason": "User paused sending"}) is None
+
+
+def test_sending_turns_off_when_nothing_is_queued(monkeypatch):
+    calls = _fake_sender(monkeypatch, {"enabled": True, "messages": {"ACCEPTED": 4}})
+    agent.settle({})
+    assert ("pause",) in calls
+    calls = _fake_sender(monkeypatch, {"enabled": True, "messages": {"QUEUED": 2}})
+    agent.settle({})
+    assert ("pause",) not in calls
