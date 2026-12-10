@@ -15,7 +15,7 @@ from .credentials import get_password
 LABEL = "local.safe-email-send.worker"
 
 
-def tick(store, config, now=None, *, ignore_hours=False, budget=50, lock_wait=0):
+def tick(store, config, now=None, *, ignore_hours=False, budget=50, lock_wait=0, practice_batch_id=None):
     """Send approved mail one message at a time, spaced by the configured interval.
 
     `now` (tests) sends at most one message. `budget` bounds a scheduled tick in
@@ -32,7 +32,17 @@ def tick(store, config, now=None, *, ignore_hours=False, budget=50, lock_wait=0)
             with store.lock(wait=lock_wait):
                 current = now if supplied else time.time()
                 store.recover(current)
-                if not store.get("enabled", False):
+                if practice_batch_id:
+                    # Practice is only allowed with the ordinary worker paused. Never drain other approvals.
+                    if store.get("enabled", False):
+                        raise SafetyError("Pause normal sending before the practice self-send")
+                    row, payload = store.batch(practice_batch_id)
+                    messages = payload["messages"]
+                    if (row["approved_at"] is None or payload["scope"] != "individual" or len(messages) != 1
+                            or messages[0]["to"] != config.address
+                            or not messages[0]["source_id"].startswith("practice:self:")):
+                        raise SafetyError("Only an approved self-addressed practice batch may be sent")
+                elif not store.get("enabled", False):
                     result = {"state": "DISABLED", "network": sent > 0}
                     break
                 if password is None:
@@ -60,7 +70,8 @@ def tick(store, config, now=None, *, ignore_hours=False, budget=50, lock_wait=0)
                         result = {"state": "SYNC_CATCHUP", **progress}
                         break
                     current = now if supplied else time.time()
-                item = store.claim(config, current, monotonic=time.monotonic(), ignore_hours=ignore_hours)
+                item = store.claim(config, current, monotonic=time.monotonic(), ignore_hours=ignore_hours,
+                                   practice_batch_id=practice_batch_id)
                 if item is None:
                     result = {"state": "IDLE", **store.status()}
                     break
@@ -69,7 +80,7 @@ def tick(store, config, now=None, *, ignore_hours=False, budget=50, lock_wait=0)
                 store.finish(item, outcome, now if supplied else time.time())
                 if outcome.state == "ACCEPTED":
                     sent += 1
-                if outcome.state != "ACCEPTED" or supplied:
+                if outcome.state != "ACCEPTED" or supplied or practice_batch_id:
                     result = {"state": outcome.state, "message_id": item["message_id"], "reason": outcome.reason}
                     break
             wait = config.min_interval_seconds + 0.05

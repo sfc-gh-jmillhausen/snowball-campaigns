@@ -47,5 +47,6 @@ export const pct = (n: number, d: number) => (d ? `${((100 * n) / d).toFixed(1)}
 export function connectPrompt(email: string, stateSchema: string): string {
   return `Set up my Snowball Campaigns sender on this Mac for ${email}.
 Get the kit from ${KIT_REPO} (clone it to ~/snowball-campaigns, or pull if it's already there), add its skills, then use the snowball-campaigns-setup skill in sender mode.
-Use my Snowhouse connection. The app's state schema is ${stateSchema}.`;
+Use my Snowhouse connection. The app's state schema is ${stateSchema}.
+When setup is complete, offer the guided practice campaign: preview one fictional email to my own inbox and ask separately before approving or sending it.`;
 }

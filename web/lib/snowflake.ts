@@ -20,7 +20,7 @@
  */
 
 import { createSarClient, type CallerClient, type SarClient } from '@snowflake/sar-sdk';
-import { createConnectionOptions, fromDefault } from '@snowflake/sar-sdk/auth';
+import { createConnectionOptions, fromDefault, fromToml } from '@snowflake/sar-sdk/auth';
 import { createConnectionManager } from '@snowflake/sar-sdk/connections';
 import { createFetchClient } from '@snowflake/sar-sdk/http';
 import { createQueryClient } from '@snowflake/sar-sdk/query';
@@ -40,7 +40,10 @@ function createClient(): SarClient {
   // fromDefault() reads the mounted platform token when one exists, and the default SnowCLI
   // profile otherwise. Cache the local SSO token: a dev server started in the background has
   // no TTY, and without this every query can open a new browser tab.
-  const connection = fromDefault();
+  const connection = development && process.env.SC_DEV_CONNECTION
+    ? fromToml({ name: process.env.SC_DEV_CONNECTION })
+    : fromDefault();
+  if (development && process.env.SC_DEV_ROLE) connection.role = process.env.SC_DEV_ROLE;
   connection.clientStoreTemporaryCredential = true;
   const options = createConnectionOptions(connection, { callerAsOwner: development });
   const connections = createConnectionManager(options, {

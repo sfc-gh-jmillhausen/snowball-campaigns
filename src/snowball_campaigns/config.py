@@ -43,7 +43,7 @@ LIMITS = {
     "max_per_account": (25, 1, None),           # people per account per campaign
 }
 
-DEFAULT_TESTS = ["lint", "mail_tester", "glockapps"]
+DEFAULT_TESTS = ["lint"]
 MIN_MAIL_TESTER_SCORE = 8.0
 MIN_GLOCKAPPS_INBOX_RATE = 0.7
 

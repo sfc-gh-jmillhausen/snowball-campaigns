@@ -32,6 +32,7 @@ def parser():
     for flag in ("campaign-gap-days", "max-followups", "daily-cap"):
         i.add_argument(f"--{flag}", type=int)
     sub.add_parser("doctor", help="Check profile, sender, keys")
+    sub.add_parser("practice", help="Create a fictional self-only practice batch (never sends)")
     n = sub.add_parser("new", help="Start a campaign file")
     n.add_argument("name")
     n.add_argument("--type", required=True, choices=sorted(specs.TYPES))
@@ -130,6 +131,9 @@ def dispatch(a):
     if c == "init":
         fields = {k: v for k, v in vars(a).items() if k != "command"}
         return service.init(**fields)
+    if c == "practice":
+        from .practice import build
+        return build()
     simple = {"doctor": service.doctor, "list": service.list_campaigns}
     if c in simple:
         return simple[c]()

@@ -15,6 +15,7 @@ type MeData = {
 };
 
 const TEST_PROMPT = 'Use the snowball-campaigns-send skill to run a mail-tester check on the first email of my latest Snowball campaign, then tell me the score and what to fix.';
+const PRACTICE_PROMPT = 'Use the snowball-campaigns-setup skill for its guided practice campaign. Create a fictional example for my own inbox only, show me the exact preview, and ask separately before approving and before sending. Do not send to customer contacts or resume my normal sender.';
 
 export default function Settings() {
   const qc = useQueryClient();
@@ -24,6 +25,7 @@ export default function Settings() {
   const [intro, setIntro] = useState('');
   const [copied, setCopied] = useState(false);
   const [testCopied, setTestCopied] = useState(false);
+  const [practiceCopied, setPracticeCopied] = useState(false);
   const [testOnboard, setTestOnboard] = useState(false);
   useEffect(() => { if (data?.profile) setTestOnboard(!!(data.profile as { test_onboarding?: boolean }).test_onboarding); }, [data]);
   const toggleTest = useMutation({
@@ -45,7 +47,7 @@ export default function Settings() {
   return (
     <Shell>
       <h1>Settings</h1>
-      <ErrorNote error={error ?? save.error} />
+      <ErrorNote error={error ?? save.error ?? toggleTest.error} />
       <div className="row" id="sender">
         <span className={`pill ${s.tone === 'ok' ? 'ok' : 'warn'}`}>{s.tone === 'ok' ? 'Ready to send' : s.label}</span>
         <span className="muted small">{s.detail}{data?.sender ? ` ${status.queued ?? 0} queued. v${data.sender.version}` : ''}</span>
@@ -74,8 +76,8 @@ export default function Settings() {
           </div>
 
           <div className="panel">
-            <h3>Limits</h3>
-            <p className="muted small">Stricter than the defaults only. Your sender enforces them too.</p>
+            <h3>Sending limits</h3>
+            <p className="muted small">Adjust these within the ranges shown. The sender applies them before each campaign send.</p>
             <table>
               <tbody>
                 {(Object.keys(LIMITS) as LimitKey[]).map((k) => {
@@ -85,12 +87,32 @@ export default function Settings() {
                       <td><label htmlFor={k} style={{ margin: 0, fontSize: 13, color: 'var(--ink)' }}>{LIMIT_LABELS[k]}</label></td>
                       <td><input id={k} type="number" style={{ width: 100 }} value={limits[k]}
                         onChange={(e) => setLimits({ ...limits, [k]: Number(e.target.value) })} onBlur={() => setLimits(clampLimits(limits))} /></td>
-                      <td className="muted small">Default {r.def}{r.ceiling !== null ? `, max ${r.ceiling}` : ''}</td>
+                      <td className="muted small">Default {r.def}{r.floor !== null ? `, min ${r.floor}` : ''}{r.ceiling !== null ? `, max ${r.ceiling}` : ''}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+          </div>
+
+          <div className="panel">
+            <h3>Always on</h3>
+            <p className="muted small">These checks cannot be turned off in Settings.</p>
+            <ul className="safety-list">
+              <li>Only accounts in your selected book. Salesforce opt-outs, deleted records, employees, shared or personal addresses, and active or bounced Outreach sequences are left out.</li>
+              <li>Unsubscribes, bounces, recent replies and people emailed too recently are left out. Follow-ups stop after a reply or bounce.</li>
+              <li>Recipient addresses are verified and copy is checked before a campaign can send. You review the exact recipients and email before approving a batch.</li>
+              <li>Your Gmail signature and unsubscribe line are added. Sends are paced on weekdays from 9 to 5, subject to your daily cap.</li>
+            </ul>
+          </div>
+
+          <div className="panel">
+            <div className="row spread">
+              <h3>Practice campaign</h3>
+              <button onClick={async () => setPracticeCopied(await copyText(PRACTICE_PROMPT))}>{practiceCopied ? 'Copied' : 'Copy prompt for Cortex Code'}</button>
+            </div>
+            <p className="muted small">Try a fictional campaign from start to finish. If you choose to send it, the only recipient is your own inbox.</p>
+            <div className="code">{PRACTICE_PROMPT}</div>
           </div>
 
           <div className="panel">

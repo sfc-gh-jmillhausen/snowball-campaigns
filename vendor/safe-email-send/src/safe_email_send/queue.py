@@ -164,7 +164,7 @@ class Store:
             self.db.execute("UPDATE message SET state='ACCEPTED',reason='reconciled: seen in Sent' WHERE id=?", (message_id,))
             self.event("reconciled:" + message_id, "RECONCILED_SENT", message_id, now, {})
 
-    def claim(self, config, now, *, monotonic=None, ignore_hours=False):
+    def claim(self, config, now, *, monotonic=None, ignore_hours=False, practice_batch_id=None):
         monotonic = time.monotonic() if monotonic is None else monotonic
         previous = self.get("clock")
         jumped = bool(previous) and (now < previous[0] or monotonic < previous[1]
@@ -178,7 +178,7 @@ class Store:
                 self.event(f"clock:{now}", "CLOCK_SKIP", None, now, {"previous": previous})
         if jumped:
             return None
-        if not self.get("enabled", False):
+        if not self.get("enabled", False) and practice_batch_id is None:
             return None
         local = datetime.fromtimestamp(now, ZoneInfo(config.timezone))
         if not ignore_hours and ((config.weekdays_only and local.weekday() >= 5)
@@ -192,7 +192,11 @@ class Store:
         # Spacing also counts from the end of the last submission, so slow SMTP sessions cannot bunch sends.
         if now - self.get("last_finished", 0) < config.min_interval_seconds:
             return None
-        rows = self.db.execute("SELECT * FROM message WHERE state='QUEUED' AND retry_at<=? ORDER BY rowid", (now,)).fetchall()
+        if practice_batch_id is None:
+            rows = self.db.execute("SELECT * FROM message WHERE state='QUEUED' AND retry_at<=? ORDER BY rowid", (now,)).fetchall()
+        else:
+            rows = self.db.execute("SELECT * FROM message WHERE state='QUEUED' AND retry_at<=? AND batch_id=? ORDER BY rowid",
+                                   (now, practice_batch_id)).fetchall()
         for row in rows:
             batch, payload = self.batch(row["batch_id"])
             item = next(item for item in payload["messages"] if item["message_id"] == row["id"])

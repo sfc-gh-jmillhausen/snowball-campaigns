@@ -55,7 +55,7 @@ def zb(valid_except=()):
 
 
 def test_full_campaign_flow(env, capsys, monkeypatch):
-    out = run(capsys, "init", "--name", "Pat Example", "--email", "pat.example@snowflake.com", "--book", "Avery Owner",
+    out = run(capsys, "init", "--name", "Pat Example", "--email", "pat.example@snowflake.com", "--book", "Avery Owner", "--tests", "mail_tester,glockapps",
               "--mail-tester-user", "pat", "--glockapps-project-id", "proj", "--sender-cmd", env["fake"])
     assert out["missing"] == [] and out["limits"]["campaign_gap_days"] == 28
     cid = run(capsys, "new", "Winter update", "--type", "update")["id"]
@@ -184,7 +184,7 @@ def test_new_campaign_is_blocked_by_28_day_gap(env, capsys, monkeypatch):
 
 def test_import_existing_campaign_and_continue_it(env, capsys, monkeypatch):
     run(capsys, "init", "--name", "Pat Example", "--email", "pat.example@snowflake.com", "--book", "Avery Owner",
-        "--mail-tester-user", "pat", "--glockapps-project-id", "proj", "--sender-cmd", env["fake"])
+        "--mail-tester-user", "pat", "--glockapps-project-id", "proj", "--sender-cmd", env["fake"], "--tests", "mail_tester,glockapps")
     ago = lambda d: time.time() - d * 86400
     cid_ = lambda i: f"003TEST{i:011d}"
     m = lambda i, sid, at, subject, state="ACCEPTED": {"message_id": f"<{sid}@x>", "recipient": f"p{i}@example.com",

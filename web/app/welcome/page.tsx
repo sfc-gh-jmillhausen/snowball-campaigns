@@ -23,9 +23,9 @@ const HOW = [
   { title: 'Create a campaign',
     body: 'Start with an idea, not a finished email. In the app, you can name your campaign and choose who it is for. Or ask Cortex Code to help shape the idea, draft the email, and pick the audience.',
     examples: [
-      'Invite data leaders to an upcoming Snowflake event',
-      'Share a product update with technical teams',
-      'Follow up with accounts after a webinar',
+      'Invite data leaders in your book to a local Snowflake event, with a version for technical and business roles.',
+      'Share a public product update with accounts you select; tailor the message for a director versus an engineer.',
+      'Follow up with webinar attendees who have not replied, with a short note matched to their role.',
     ] },
   { title: 'Review every email before sending',
     body: 'Every recipient’s email address is checked before sending, and every message gets a copy check. You see who will receive it and the exact email they’ll get. Nothing sends until you approve the batch.' },
@@ -35,7 +35,10 @@ const HOW = [
 
 export default function Welcome() {
   const router = useRouter();
-  const { data, error } = useQuery({ queryKey: ['me-full'], queryFn: () => api<MeData>('/api/me') });
+  const { data, error, refetch, isFetching } = useQuery({
+    queryKey: ['me-full'], queryFn: () => api<MeData>('/api/me'),
+    retry: false, refetchOnWindowFocus: false,
+  });
   const [step, setStep] = useState(0);
   const [book, setBook] = useState<Owner[] | null>(null);
   const [first, setFirst] = useState('');
@@ -72,8 +75,16 @@ export default function Welcome() {
       <div className="tabs" aria-label="Progress">
         {steps.map((t, i) => <button key={t} className={i === step ? 'active' : ''} disabled={i > step} onClick={() => setStep(i)}>{t}</button>)}
       </div>
-      <ErrorNote error={error ?? save.error} />
-      {!data ? <Loader full messages={['Looking you up', 'Finding accounts where you\'re the AE or lead SE', 'Counting contacts in your book', 'Almost there']} /> : (
+      <ErrorNote error={save.error} />
+      {!data && error ? (
+        <div className="panel" role="alert">
+          <h3>Couldn&apos;t load your accounts</h3>
+          <p className="muted">The Snowhouse connection may need a moment or a new sign-in.</p>
+          <button className="primary" onClick={() => void refetch()} disabled={isFetching}>
+            {isFetching ? 'Trying again...' : 'Try again'}
+          </button>
+        </div>
+      ) : !data ? <Loader full messages={['Connecting to Snowhouse', 'Checking your accounts', 'Still connecting; the first sign-in can take a minute']} /> : (
         <>
           {step === 0 && book && (
             <You data={data} book={book} setBook={setBook} first={first} setFirst={setFirst} intro={intro} setIntro={setIntro} />
@@ -214,20 +225,22 @@ function Connect({ data, onDone, busy }: { data: MeData; onDone: () => void; bus
         Last step: connect your Gmail. Sending runs on your Mac so your Gmail password and keys never leave it. Copy this into Cortex Code.
         It installs the sender, walks you through your Gmail app password and email verification setup, and keeps it running in the background.
       </p>
-      <div className="panel">
-        <div className="row spread">
+      <div className="panel connect-panel">
+        <div className="row spread connect-heading">
           <h3>Set up with Cortex Code</h3>
           <button onClick={async () => setCopied(await copyText(prompt))}>{copied ? 'Copied' : 'Copy prompt for Cortex Code'}</button>
         </div>
         <div className="code">{prompt}</div>
+        {copied && <p className="muted small connect-note" role="status">Paste this into Cortex Code to set up your sender. You can enter the app now or come back later.</p>}
       </div>
       <div className="row">
         <span className={`pill ${s.tone === 'ok' ? 'ok' : 'warn'}`}>{s.label}</span>
         <span className="muted small">{s.tone === 'ok' ? s.detail : 'This turns green on its own when your sender checks in.'}</span>
       </div>
-      <div className="row" style={{ marginTop: 16 }}>
-        <button className="primary" onClick={onDone} disabled={busy}>{s.tone === 'ok' ? 'Start my first campaign' : "I'll connect later"}</button>
+      <div className="row connect-action">
+        <button className="primary" onClick={onDone} disabled={busy}>{s.tone === 'ok' ? 'Enter Snowball' : 'Enter app and connect later'}</button>
       </div>
+      <p className="muted small connect-note">Once connected, Cortex Code can walk you through a practice email to your own inbox before your first real campaign.</p>
     </>
   );
 }

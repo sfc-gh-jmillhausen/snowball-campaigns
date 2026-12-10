@@ -221,6 +221,7 @@ def test_lint_link_rules():
 # deliverability gate -----------------------------------------------------------
 
 def test_gate_requires_all_tests_on_current_copy(profile, camp):
+    profile["required_tests"] = ["lint", "mail_tester", "glockapps"]
     assert deliverability.gate(camp, 1, ["default"], profile)  # nothing run
     deliverability.run_lint(camp, 1, "default", profile)
     deliverability.record(camp, 1, "default", profile, "mail_tester", {"score": 7.5})

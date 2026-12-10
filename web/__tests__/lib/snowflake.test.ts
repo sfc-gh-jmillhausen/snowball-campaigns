@@ -25,6 +25,7 @@ const sdk = vi.hoisted(() => {
     createFetchClient: vi.fn(() => fetchClient),
     createSecretsClient: vi.fn(() => secretsClient),
     fromDefault: vi.fn(() => ({ account: 'test' })),
+    fromToml: vi.fn(() => ({ account: 'dev' })),
     configure: vi.fn(),
   };
 });
@@ -33,6 +34,7 @@ vi.mock('@snowflake/sar-sdk', () => ({ createSarClient: sdk.createSarClient }));
 vi.mock('@snowflake/sar-sdk/auth', () => ({
   createConnectionOptions: sdk.createConnectionOptions,
   fromDefault: sdk.fromDefault,
+  fromToml: sdk.fromToml,
 }));
 vi.mock('@snowflake/sar-sdk/connections', () => ({
   createConnectionManager: sdk.createConnectionManager,
@@ -55,6 +57,8 @@ describe('lib/snowflake', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('SC_DEV_CONNECTION', '');
+    vi.stubEnv('SC_DEV_ROLE', '');
   });
 
   it('reads the connection on first use, not at import', async () => {
@@ -105,6 +109,19 @@ describe('lib/snowflake', () => {
       fetchClient: sdk.fetchClient,
       secretsClient: sdk.secretsClient,
     });
+  });
+
+  it('uses a named local dev connection and role without changing deployed auth', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('SC_DEV_CONNECTION', 'local-snowhouse');
+    vi.stubEnv('SC_DEV_ROLE', 'SALES_ENGINEER');
+    (await load()).snowflake.query('SELECT 1');
+    expect(sdk.fromToml).toHaveBeenCalledWith({ name: 'local-snowhouse' });
+    expect(sdk.fromDefault).not.toHaveBeenCalled();
+    expect(sdk.createConnectionOptions).toHaveBeenCalledWith(
+      { account: 'dev', role: 'SALES_ENGINEER', clientStoreTemporaryCredential: true },
+      { callerAsOwner: true },
+    );
   });
 
   it('passes the structured SDK logger to the connection manager', async () => {

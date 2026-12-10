@@ -1,7 +1,7 @@
 import { bookSummary, detectOwners, searchOwners } from '@/lib/accounts';
 import { body, route, UserError } from '@/lib/api';
 import { getProfile, heartbeat, saveProfile, type Profile } from '@/lib/db';
-import { clampLimits, DEFAULT_ADDRESS, DEFAULT_TESTS, OPTIONAL_TESTS } from '@/lib/limits';
+import { clampLimits, DEFAULT_ADDRESS, DEFAULT_TESTS, LIMITS, OPTIONAL_TESTS } from '@/lib/limits';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +37,18 @@ export const PUT = route(async ({ me, profile, req }) => {
     if (!book.length) throw new UserError('Keep at least one book');
     p.book = book;
   }
-  if (patch.limits !== undefined) p.limits = clampLimits({ ...p.limits, ...patch.limits });
+  if (patch.limits !== undefined) {
+    if (!patch.limits || typeof patch.limits !== 'object' || Array.isArray(patch.limits)) throw new UserError('Check your sending limits');
+    for (const [key, value] of Object.entries(patch.limits)) {
+      const rule = LIMITS[key as keyof typeof LIMITS];
+      if (!rule || typeof value !== 'number' || !Number.isInteger(value)
+          || (rule.floor !== null && value < rule.floor)
+          || (rule.ceiling !== null && value > rule.ceiling)) {
+        throw new UserError(`Choose a valid value for ${key}`);
+      }
+    }
+    p.limits = clampLimits({ ...p.limits, ...patch.limits });
+  }
   if (patch.required_tests !== undefined)
     p.required_tests = ['lint', ...patch.required_tests.filter((t) => (OPTIONAL_TESTS as readonly string[]).includes(t))];
   if (patch.test_onboarding !== undefined) p.test_onboarding = !!patch.test_onboarding;

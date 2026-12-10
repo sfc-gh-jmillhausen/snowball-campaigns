@@ -131,7 +131,7 @@ def sync_profile(remote):
     """The app owns your settings; keep the local profile (keys, paths) and take the rest from it."""
     p = load_profile()
     for key in ("first_name", "timezone", "book", "required_tests", "footer_address"):
-        if remote.get(key):
+        if remote.get(key) is not None:
             p[key] = remote[key]
     if remote.get("limits"):
         p["limits"] = {**p["limits"], **remote["limits"]}

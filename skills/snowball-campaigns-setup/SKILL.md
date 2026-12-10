@@ -5,7 +5,11 @@ description: "First-time setup for snowball-campaigns, the campaign email kit: i
 
 # snowball-campaigns setup
 
-One-time, per person, about 15 minutes. Nothing here sends to customers.
+One-time, per person. Nothing here sends to customers.
+
+Open with: "Welcome to Snowball. I'll connect your Gmail, set up address checks, then we can practice
+with one email to your own inbox. No customer email sends during setup." Keep each update to one
+short sentence with the next action; don't repeat the full checklist at every step.
 
 **Two modes:**
 - **Sender mode**: the user came from the Snowball web app's "Connect your Gmail" prompt. It names their
@@ -18,6 +22,8 @@ One-time, per person, about 15 minutes. Nothing here sends to customers.
 - Never copy another person's profile, signature or keys.
 - Setup is not send approval. Don't start safe-email-send's background sender (`service-install`) here.
   The bridge (`snowball-campaigns sender install`) is fine: it only sends batches the user approved in the app.
+- A practice send is a separate, opt-in step. Never infer approval to send from setup consent or
+  approval of a preview. It goes only to the sender's own configured address.
 
 ## Sender mode
 
@@ -31,8 +37,8 @@ One-time, per person, about 15 minutes. Nothing here sends to customers.
      --signature-html ~/.config/snowball-campaigns/signature.html --signature-text ~/.config/snowball-campaigns/signature.txt
    ```
    Find the connection name with `snow connection list` (the Snowhouse one, `SFCOGSOPS-SNOWHOUSE...`).
-4. **Sender**, **ZeroBounce** as in steps 4 and 5. mail-tester and GlockApps are optional here; set them
-   up only if the user wants to require them (Settings in the app).
+4. **Sender**, **ZeroBounce** as in steps 4 and 5. mail-tester and GlockApps are optional spot checks;
+   set them up only if the user asks for them.
 5. **Connect:**
    ```sh
    snowball-campaigns sender once      # signs in to Snowhouse (a browser may open), checks in, syncs the ledger
@@ -44,7 +50,7 @@ One-time, per person, about 15 minutes. Nothing here sends to customers.
 6. **Existing local campaigns** (someone who used the local app before): `snowball-campaigns sender migrate`
    copies campaigns, audiences, the do-not-email list and the full send ledger to the app. Campaigns
    already in the app are not overwritten.
-7. **Ready for the first campaign**: see "Finish" below.
+7. **Practice and finish**: use the guided self-send and closing prompt below.
 
 ## Steps
 
@@ -75,7 +81,7 @@ One-time, per person, about 15 minutes. Nothing here sends to customers.
    ```
    Limits default to the strictest values (one campaign per person per 28 days, max 3 follow-ups,
    300 emails/day by default). They can be made stricter, never looser; the daily cap can go up to
-   1,000 from the app's Setup page.
+   1,000 from the app's Settings page.
 
 4. **Sender.** Gmail app password: the user creates one at https://myaccount.google.com/apppasswords
    (needs 2-Step Verification; stop if their Google Workspace policy blocks it). Then they run:
@@ -99,18 +105,48 @@ One-time, per person, about 15 minutes. Nothing here sends to customers.
    Only lint is required before sending unless the user asks to require these: `snowball-campaigns init --tests mail_tester,glockapps`.
 
 8. **Check:** `snowball-campaigns doctor` must show `"ok": true`. Fix each failed check with its `fix` text.
-   The app's Settings page shows the same checklist.
+   Keep the sender paused until the user chooses to send.
 
-9. **Self-test email.** Build a one-message batch to the user's own address, `safe-email-send prepare`,
-   `preview`, show it, approve on their OK, `safe-email-send send-now --confirm SEND`. Confirm it arrived.
+9. **Practice and finish**: use the guided self-send and closing prompt below.
 
 10. Optional background sending (sends approved mail 9 to 5 weekdays while the laptop is awake):
     `safe-email-send service-install --confirm INSTALL` then `service-start --confirm START`, only if the user asks.
 
 Google Postmaster Tools needs DNS access to snowflake.com (IT), so it isn't part of setup.
 
+## Guided practice (optional, both modes)
+Offer: "Want to try a practice campaign? We'll draft a fictional workshop invite, review one email,
+and send it only to your inbox if you approve. Or we can skip this." If they skip, go to Finish.
+
+1. **Create, without sending.** Run `snowball-campaigns practice`. Check its `recipient` equals the
+   configured user's email and `messages` is exactly 1. It writes a private `scope: individual`
+   batch with fictional copy, no Salesforce contacts, no audience query and no imported data.
+   Don't modify its recipient, scope or source id. If the profile or sender isn't ready, stop and
+   fix setup, not the practice batch.
+2. **Review.** Run `safe-email-send prepare <batch path>` and `safe-email-send preview <batch_id>`.
+   Verify again that the preview has exactly one message, its `to` is the user's own email, and
+   `source_id` begins `practice:self:`. Show the exact subject, text and HTML (with the user's
+   signature), recipient, expiry and digest. If any check fails, cancel; never proceed to send.
+   Check `safe-email-send status` first. Normal sending must be paused before preparing: if it is
+   enabled, stop and ask the user to pause it before continuing. Do not pause a user's running
+   campaign as a setup side effect.
+3. **Approve this exact preview.** Ask separately whether to approve this batch. Only after a yes,
+   run `safe-email-send approve <batch_id> --digest <digest> --confirm APPROVE`. Approval alone
+   does not send mail, especially when the sender is paused.
+4. **Send one to yourself.** Ask separately: "Send this one practice email to your own inbox now?"
+   `practice-send` ignores only the weekday/hour window for this approved self-only batch. It still
+   enforces caps, spacing, suppression, sync freshness and reply holds. Normal sending must be
+   paused; do not resume it. After the user's explicit yes, run
+   `safe-email-send practice-send <batch_id> --digest <digest> --confirm SEND`.
+   It targets this batch only, never drains other queued mail and leaves the worker paused.
+   Report the result; do not repeat an UNKNOWN send. Ask the user to check their inbox.
+
+This practice batch is not a Snowball campaign or part of its send history. The exercise teaches
+the create -> check -> preview -> approve -> send path without touching customer data.
+
 ## Finish (both modes)
-End every setup with a short recap (sender connected, ZeroBounce key stored, daily cap) and this offer:
+End with a short recap (sender connected, address checks ready, daily cap, practice sent or skipped)
+and this offer:
 
 > You're set up and ready to run your first campaign. Say **"create a campaign"** and I'll walk you
 > through a few quick questions (what you're sending, who it's for, the ask), or **"what should I send?"**

@@ -35,6 +35,12 @@ SC_STATE_SCHEMA=DB.SCHEMA npm run dev      # uses your default Snowflake connect
 npm test && npx tsc --noEmit && npm run build
 ```
 
+For a named local Snowhouse profile, run
+`SC_STATE_SCHEMA=DB.SCHEMA SC_DEV_CONNECTION=<connection-name> SC_DEV_ROLE=<role> npm run dev -- -p 8000`
+and open `http://localhost:8000/welcome`. This selects the local role only; deployed apps
+still use their service identity. The first OAuth connection may take a minute. If it fails,
+the welcome page shows a retry button instead of continuing to spin.
+
 Deploy: copy `app.template.yml` to `app.yml` (untracked) and set `SC_STATE_SCHEMA`, run
 `snow app setup --app-name=snowball_campaigns --role SALES_ENGINEER`, then `snow app deploy`. Create the
 tables first by running `../sql/schema.sql` in that schema as the owner role. Users need USAGE on the

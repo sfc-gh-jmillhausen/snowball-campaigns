@@ -17,5 +17,6 @@ web/output/
 web/app.yml
 web/app.yml.builder
 web/snowflake.yml
+web/snowflake.log
 .snowflake/
 web/*.tsbuildinfo

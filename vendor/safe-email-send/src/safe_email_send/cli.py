@@ -52,6 +52,10 @@ def parser():
     tick.add_argument("--service", action="store_true", help=argparse.SUPPRESS)
     send_now = commands.add_parser("send-now", help="Ad hoc: send approved queued mail now, ignoring send hours")
     send_now.add_argument("--confirm", required=True, choices=["SEND"])
+    practice_send = commands.add_parser("practice-send", help="Send one approved self-only practice batch while normal sending stays paused")
+    practice_send.add_argument("batch_id")
+    practice_send.add_argument("--digest", required=True)
+    practice_send.add_argument("--confirm", required=True, choices=["SEND"])
     events = commands.add_parser("events")
     events.add_argument("--after", type=int, default=0)
     commands.add_parser("messages", help="List tracked messages (no bodies) for local reporting or integrations")
@@ -129,6 +133,17 @@ def run(args):
         return {"configuration": "valid", "smtp_imap_login_tested": args.connect, "sent": 0}
     store = Store(config.state_dir())
     try:
+        if args.command == "practice-send":
+            with store.lock(wait=30):
+                row, payload = store.batch(args.batch_id)
+                if row["digest"] != args.digest or row["approved_digest"] != args.digest:
+                    raise SafetyError("Practice preview and approval must match the exact batch")
+                if (payload["scope"] != "individual" or len(payload["messages"]) != 1
+                        or payload["messages"][0]["to"] != config.address
+                        or not payload["messages"][0]["source_id"].startswith("practice:self:")):
+                    raise SafetyError("Practice must target your own address only")
+            return worker.tick(store, config, ignore_hours=True, budget=50, lock_wait=30,
+                               practice_batch_id=args.batch_id)
         if args.command == "tick":
             return worker.tick(store, config)
         if args.command == "send-now":
