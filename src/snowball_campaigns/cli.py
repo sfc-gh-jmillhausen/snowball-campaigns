@@ -112,8 +112,9 @@ def parser():
     sg = sub.add_parser("signature", help="Copy your signature from your Gmail Sent mail (read-only; sends nothing)")
     sg.add_argument("action", choices=["import"])
     ky = sub.add_parser("keys", help="Save an API key to the Keychain through a macOS window (no Terminal needed)")
-    ky.add_argument("action", choices=["set"])
+    ky.add_argument("action", choices=["set", "share"], help="set: this Mac only. share: app owner stores the team's key in the app")
     ky.add_argument("name", choices=["zerobounce", "glockapps"])
+    ky.add_argument("--role", help="share: the Snowflake role that owns the app")
     pl = sub.add_parser("pull", help="Copy a campaign from the Snowball app to this Mac before changing it")
     pl.add_argument("id")
     pb = sub.add_parser("publish", help="Send a campaign you created or changed here to the Snowball app")
@@ -145,6 +146,11 @@ def dispatch(a):
         from . import agent
         return agent.import_signature(service.load_profile())
     if c == "keys":
+        if a.action == "share":
+            from . import agent
+            if a.name != "zerobounce":
+                raise KitError("Only the ZeroBounce key can be shared with the team")
+            return agent.share_key(a.name, role=a.role)
         return service.set_key(a.name)
     if c in ("pull", "publish"):
         from . import agent

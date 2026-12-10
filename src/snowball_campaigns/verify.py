@@ -34,6 +34,28 @@ def _call(path, params=None, body=None, timeout=150):
         raise KitError("ZeroBounce API unreachable") from None
 
 
+_team_key = None  # set by the sender bridge: returns the team's shared key from the Snowball app
+
+
+def use_team_key(fetch):
+    global _team_key
+    _team_key = fetch
+
+
+def api_key(profile):
+    """The team's shared key when the Snowball app has one, else this Mac's own Keychain key."""
+    if _team_key is None and profile.get("state_schema"):
+        from . import agent  # a CLI run outside the bridge: ask the app once
+
+        try:
+            sh = agent.Snowhouse(profile)
+            use_team_key(lambda: agent.team_key(sh))
+        except Exception:
+            use_team_key(lambda: None)
+    key = _team_key() if _team_key else None
+    return key or keychain(profile["keychain"]["zerobounce"])
+
+
 def _cache(profile):
     return Path(profile["verification_cache"])
 
@@ -66,7 +88,7 @@ def verify(emails, profile, call=None):
     cache = load_cache(profile)
     todo = [e for e in emails if not fresh(cache.get(e))]
     if todo:
-        key = keychain(profile["keychain"]["zerobounce"])
+        key = api_key(profile)
         for i in range(0, len(todo), BATCH):
             chunk = todo[i:i + BATCH]
             res = call("validatebatch", body={"api_key": key, "email_batch": [{"email_address": e} for e in chunk]})
@@ -84,4 +106,4 @@ def verify(emails, profile, call=None):
 
 def credits(profile, call=None):
     call = call or _call
-    return int(call("getcredits", {"api_key": keychain(profile["keychain"]["zerobounce"])}).get("Credits", -1))
+    return int(call("getcredits", {"api_key": api_key(profile)}).get("Credits", -1))

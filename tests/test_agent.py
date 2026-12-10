@@ -258,3 +258,62 @@ def test_gmail_check_runs_every_six_hours_and_explains_failures(monkeypatch):
     assert g["sending_ok"] is False and "app password" in g["error"]
     agent.check_gmail({"email": "pat@example.com"}, st, now=100000 + 3600)
     assert len(calls) == 1  # not again within 6 hours
+
+
+def test_team_key_comes_from_the_app_and_is_reused_for_an_hour(monkeypatch):
+    from snowball_campaigns import verify
+
+    calls = []
+
+    class Sh:
+        def call(self, proc, payload=None):
+            calls.append((proc, payload))
+            return {"key": "team-key-123"}
+
+    monkeypatch.setattr(agent, "_team_keys", {})
+    monkeypatch.setattr(verify, "_team_key", None)
+    sh = Sh()
+    verify.use_team_key(lambda: agent.team_key(sh))
+    local = {"keychain": {"zerobounce": "zerobounce-api"}}
+    monkeypatch.setattr(verify, "keychain", lambda s: (_ for _ in ()).throw(AssertionError("local key used")))
+    assert verify.api_key(local) == "team-key-123" == verify.api_key(local)
+    assert calls == [("SC_AGENT_KEY", {"name": "zerobounce"})]
+
+
+def test_no_team_key_falls_back_to_this_macs_key(monkeypatch):
+    from snowball_campaigns import verify
+
+    class Sh:
+        def call(self, proc, payload=None):
+            raise RuntimeError("proc not granted yet")
+
+    monkeypatch.setattr(agent, "_team_keys", {})
+    monkeypatch.setattr(verify, "_team_key", None)
+    verify.use_team_key(lambda: agent.team_key(Sh()))
+    monkeypatch.setattr(verify, "keychain", lambda s: f"local:{s}")
+    assert verify.api_key({"keychain": {"zerobounce": "zerobounce-api"}}) == "local:zerobounce-api"
+
+
+def test_share_key_binds_the_key_server_side(monkeypatch):
+    from snowball_campaigns import config, verify
+
+    seen = {}
+
+    class Cur:
+        def execute(self, sql, params):
+            seen["sql"], seen["params"] = sql, params
+
+        def close(self):
+            pass
+
+    class Sh:
+        def __init__(self, p, role=None, qmark=False):
+            seen["role"], seen["qmark"], self.schema = role, qmark, "DB.SC"
+            self.conn = type("C", (), {"cursor": lambda s: Cur()})()
+
+    monkeypatch.setattr(agent, "load_profile", lambda: {"keychain": {"zerobounce": "zerobounce-api"}})
+    monkeypatch.setattr(config, "keychain", lambda s: "a1b2c3d4e5f6")
+    monkeypatch.setattr(verify, "_call", lambda path, params: {"Credits": "10"})
+    out = agent.share_key("zerobounce", role="OWNER_RL", connect=Sh)
+    assert seen["qmark"] and seen["role"] == "OWNER_RL" and seen["params"] == ["zerobounce", "a1b2c3d4e5f6"]
+    assert "a1b2c3d4e5f6" not in seen["sql"] and "a1b2c3d4e5f6" not in str(out)

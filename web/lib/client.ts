@@ -42,7 +42,7 @@ export function connectPrompt(email: string, stateSchema: string): string {
   return `Set up my Snowball Campaigns sender on this Mac for ${email}.
 Get the kit from ${KIT_REPO} (clone it to ~/snowball-campaigns, or pull if it's already there), add its skills, then use the snowball-campaigns-setup skill in sender mode.
 Use my Snowhouse connection. The app's state schema is ${stateSchema}.
-Run every command yourself. For my Gmail app password and ZeroBounce key, run the commands that open a Mac window for me to paste into; don't ask me to use Terminal or to paste them in chat.
+Run every command yourself. For my Gmail app password, run the command that opens a Mac window for me to paste into; don't ask me to use Terminal or to paste it in chat. Email checks use the team's key from the app, so don't ask me for one.
 When setup is complete, offer the guided practice campaign: preview one fictional email to my own inbox and ask separately before approving or sending it.`;
 }
 

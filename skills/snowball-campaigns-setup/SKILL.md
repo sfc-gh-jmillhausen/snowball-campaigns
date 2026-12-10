@@ -41,7 +41,9 @@ short sentence with the next action; don't repeat the full checklist at every st
      --signature-html ~/.config/snowball-campaigns/signature.html --signature-text ~/.config/snowball-campaigns/signature.txt
    ```
    Find the connection name with `snow connection list` (the Snowhouse one, `SFCOGSOPS-SNOWHOUSE...`).
-4. **Sender**, **ZeroBounce** as in steps 4 and 5. mail-tester and GlockApps are optional spot checks;
+4. **Sender** as in step 4. Skip step 5: address checks use the team's ZeroBounce key, which the
+   Snowball app supplies automatically. Don't mention ZeroBounce or ask for any key besides the Gmail
+   app password. mail-tester and GlockApps are optional spot checks;
    set them up only if the user asks for them.
 5. **Connect:**
    ```sh
@@ -107,7 +109,8 @@ short sentence with the next action; don't repeat the full checklist at every st
    "Cancelled" means they closed the window: ask if they're ready and run it again. If the login check
    fails, the password was mistyped or revoked: run `credential-set` again (a new app password is fine).
 
-5. **ZeroBounce** (required: every address is checked before a customer send). The user gets an API key at
+5. **ZeroBounce** (local mode only; with the Snowball app the team key is supplied, so skip this).
+   Every address is checked before a customer send. The user gets an API key at
    zerobounce.net > API > API Keys, or uses the team's shared key. Say a window will pop up, then run
    `snowball-campaigns keys set zerobounce`. It checks the key with ZeroBounce before saving and
    returns the credits left. If they don't have a key yet, carry on with setup and the practice email

@@ -59,6 +59,13 @@ CREATE TABLE IF NOT EXISTS SC_VERIFY (
   OWNER_EMAIL STRING NOT NULL, EMAIL STRING NOT NULL, STATUS STRING, SUB_STATUS STRING, CHECKED_AT TIMESTAMP_TZ,
   PRIMARY KEY (OWNER_EMAIL, EMAIL));
 
+-- Keys shared with everyone using the app (e.g. the team's ZeroBounce key). Grant nothing on this
+-- table: senders read it only through SC_AGENT_KEY, and only the owner's role can write it. If the
+-- schema has future grants, revoke them here after creating it (SHOW GRANTS ON TABLE SC_TEAM_KEY).
+CREATE TABLE IF NOT EXISTS SC_TEAM_KEY (
+  NAME STRING NOT NULL PRIMARY KEY, VALUE STRING NOT NULL, SET_BY STRING,
+  SET_AT TIMESTAMP_TZ DEFAULT CURRENT_TIMESTAMP());
+
 -- Work the app asks the sender to do: verify (ZeroBounce), test (mail-tester / GlockApps), sync
 CREATE TABLE IF NOT EXISTS SC_JOB (
   OWNER_EMAIL STRING NOT NULL, JOB_ID STRING NOT NULL, KIND STRING NOT NULL, CAMPAIGN_ID STRING,
@@ -277,6 +284,29 @@ BEGIN
 END;
 $$;
 
+-- A shared key for a registered sender (someone with a Snowball profile). Never logged by the kit.
+CREATE OR REPLACE PROCEDURE SC_AGENT_KEY(P VARIANT)
+RETURNS VARIANT LANGUAGE SQL EXECUTE AS OWNER
+AS
+$$
+BEGIN
+  LET em STRING := (SELECT LOWER(MAX(WORK_EMAIL)) FROM MDM.MDM_INTERFACES.DIM_EMPLOYEE
+                     WHERE UPPER(SNOWHOUSE_LOGIN_NAME) = UPPER(CURRENT_USER()) AND IS_ACTIVE);
+  IF (em IS NULL) THEN
+    RETURN OBJECT_CONSTRUCT('error', 'No active employee record for this Snowhouse login');
+  END IF;
+  LET registered INT := (SELECT COUNT(*) FROM SC_PROFILE WHERE OWNER_EMAIL = :em);
+  IF (registered = 0) THEN
+    RETURN OBJECT_CONSTRUCT('error', 'Open the Snowball app once to set up your profile');
+  END IF;
+  LET nm STRING := P:name::STRING;
+  IF (nm IS NULL OR nm NOT IN ('zerobounce')) THEN
+    RETURN OBJECT_CONSTRUCT('error', 'Unknown key');
+  END IF;
+  RETURN OBJECT_CONSTRUCT('key', (SELECT MAX(VALUE) FROM SC_TEAM_KEY WHERE NAME = :nm));
+END;
+$$;
+
 -- Added after the first deploy (new installs get these from CREATE TABLE above).
 ALTER TABLE SC_PROFILE ADD COLUMN IF NOT EXISTS SIGNATURE_HTML STRING;
 ALTER TABLE SC_PROFILE ADD COLUMN IF NOT EXISTS SIGNATURE_TEXT STRING;
@@ -287,3 +317,5 @@ ALTER TABLE SC_PROFILE ADD COLUMN IF NOT EXISTS SIGNATURE_AT TIMESTAMP_TZ;
 --   GRANT USAGE ON PROCEDURE SC_AGENT_PULL() TO ROLE SNOWHOUSE_BASIC_RL;
 --   GRANT USAGE ON PROCEDURE SC_AGENT_PUSH(VARIANT) TO ROLE SNOWHOUSE_BASIC_RL;
 --   GRANT USAGE ON PROCEDURE SC_AGENT_CAMPAIGN(VARIANT) TO ROLE SNOWHOUSE_BASIC_RL;
+--   GRANT USAGE ON PROCEDURE SC_AGENT_KEY(VARIANT) TO ROLE SNOWHOUSE_BASIC_RL;
+-- Then, from the owner's Mac: snowball-campaigns keys share zerobounce --role <owner role>

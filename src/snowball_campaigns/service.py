@@ -122,6 +122,8 @@ def doctor():
     for name, service in p["keychain"].items():
         if name == "glockapps" and "glockapps" not in p["required_tests"]:
             continue
+        if name == "zerobounce" and p.get("state_schema"):
+            continue  # the Snowball app supplies the team's key
         found = subprocess.run(["security", "find-generic-password", "-s", service], capture_output=True).returncode == 0
         check(f"Keychain item {service}", found, f"snowball-campaigns keys set {name}  (opens a window to paste the key)")
     if "mail_tester" in p["required_tests"] and not p.get("mail_tester_user"):

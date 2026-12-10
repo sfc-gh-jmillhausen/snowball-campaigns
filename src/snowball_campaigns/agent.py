@@ -62,7 +62,7 @@ def digest(messages):
 
 
 class Snowhouse:
-    def __init__(self, profile):
+    def __init__(self, profile, role=None, qmark=False):
         import snowflake.connector  # imported here so the CLI works without it
         self.schema = profile.get("state_schema") or ""
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*\.[A-Za-z_][A-Za-z0-9_$]*", self.schema):
@@ -78,6 +78,10 @@ class Snowhouse:
         if "ADHOC" in wh:
             raise KitError(f"{wh} is for ad hoc SELECTs only. Set snowflake_warehouse to SNOWHOUSE or your team's warehouse.")
         kwargs["warehouse"] = wh
+        if role:
+            kwargs["role"] = role
+        if qmark:
+            kwargs["paramstyle"] = "qmark"
         self.conn = snowflake.connector.connect(**kwargs)
         cur = self.conn.cursor()
         try:
@@ -549,8 +553,54 @@ def merge_dne(remote):
 HANDLERS = {"audience": job_audience, "batch": job_batch}
 
 
+TEAM_KEY_SECONDS = 3600
+_team_keys = {}
+
+
+def team_key(sh, name="zerobounce"):
+    """The shared key the app owner stored in the Snowball app, held in memory only (an hour, so a
+    rotated key is picked up). None when the app has none; the caller falls back to this Mac's key."""
+    hit = _team_keys.get(name)
+    if hit and time.time() - hit[1] < TEAM_KEY_SECONDS:
+        return hit[0]
+    try:
+        key = (sh.call("SC_AGENT_KEY", {"name": name}) or {}).get("key")
+    except Exception:
+        key = None
+    _team_keys[name] = (key, time.time())
+    return key
+
+
+def share_key(name, role=None, ask=None, connect=None):
+    """App owner: copy this Mac's key (or one pasted into a window) into the Snowball app for the team."""
+    from .config import ask_in_window, keychain
+
+    p = load_profile()
+    label, prompt = service.KEYS[name]
+    try:
+        value = keychain(p["keychain"][name])
+    except KitError:
+        value = (ask or ask_in_window)(prompt).strip()
+    if name == "zerobounce" and int(verify._call("getcredits", {"api_key": value}).get("Credits", -1)) < 0:
+        raise KitError("ZeroBounce didn't accept that key; nothing was shared")
+    sh = (connect or Snowhouse)(p, role=role, qmark=True)
+    cur = sh.conn.cursor()
+    try:  # bound server-side, so the key isn't in the query text or query history
+        cur.execute(f"MERGE INTO {sh.schema}.SC_TEAM_KEY t USING (SELECT ? N, ? V) s ON t.NAME = s.N "
+                    "WHEN MATCHED THEN UPDATE SET VALUE = s.V, SET_BY = CURRENT_USER(), SET_AT = CURRENT_TIMESTAMP() "
+                    "WHEN NOT MATCHED THEN INSERT (NAME, VALUE, SET_BY) VALUES (s.N, s.V, CURRENT_USER())",
+                    [name, value])
+    except Exception:
+        raise KitError("Couldn't save it to the Snowball app. Only the app owner's role can; "
+                       "pass --role with that role.") from None
+    finally:
+        cur.close()
+    return {"shared": f"{label} key", "with": "everyone using the Snowball app", "stored_in": f"{sh.schema}.SC_TEAM_KEY"}
+
+
 def once(sh, st, last):
     p = load_profile()
+    verify.use_team_key(lambda: team_key(sh))
     pulled = sh.call("SC_AGENT_PULL")
     if pulled.get("profile"):
         p = sync_profile(pulled["profile"])
