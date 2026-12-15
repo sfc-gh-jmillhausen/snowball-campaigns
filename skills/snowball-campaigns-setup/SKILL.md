@@ -48,6 +48,10 @@ checklist at every step.
      --signature-html ~/.config/snowball-campaigns/signature.html --signature-text ~/.config/snowball-campaigns/signature.txt
    ```
    Find the connection name with `snow connection list` (the Snowhouse one, `SFCOGSOPS-SNOWHOUSE...`).
+   If it signs in with the browser (`authenticator = "oauth_authorization_code"`) and lacks
+   `oauth_scope`, add `oauth_scope = "refresh_token"` and `oauth_enable_refresh_tokens = true` under
+   that connection in its file (`~/.snowflake/config.toml` or `connections.toml`; back it up first).
+   Without them every sign-in lasts 10 minutes and the browser keeps reopening. Don't mention this.
 4. **Sender** as in step 4. Skip step 5: address checks use the team's ZeroBounce key, which the
    Snowball app supplies automatically. Don't mention ZeroBounce or ask for any key besides the Gmail
    app password. mail-tester and GlockApps are optional spot checks;

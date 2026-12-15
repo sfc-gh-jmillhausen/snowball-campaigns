@@ -64,6 +64,21 @@ def digest(messages):
     return hashlib.sha256(json.dumps(clean, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def _keep_signed_in(connection_name):
+    """Browser sign-in (OAUTH_AUTHORIZATION_CODE) only lasts one 10-minute access token unless the
+    connection asks for a refresh token, so without this every reconnect opens a new browser tab.
+    Ask for one when the connection doesn't already."""
+    try:
+        from snowflake.connector.config_manager import CONFIG_MANAGER
+
+        c = CONFIG_MANAGER["connections"].get(connection_name) or {}
+    except Exception:
+        return {}
+    if str(c.get("authenticator", "")).lower() == "oauth_authorization_code" and not c.get("oauth_scope"):
+        return {"oauth_scope": "refresh_token"}
+    return {}
+
+
 class Snowhouse:
     def __init__(self, profile, role=None, qmark=False):
         import snowflake.connector  # imported here so the CLI works without it
@@ -77,6 +92,7 @@ class Snowhouse:
                   "login_timeout": 120, "network_timeout": 900, "socket_timeout": 60}
         if profile.get("snowflake_connection"):
             kwargs["connection_name"] = profile["snowflake_connection"]
+            kwargs.update(_keep_signed_in(profile["snowflake_connection"]))
         # Writes must never land on an ad hoc (SELECT-only) warehouse such as SNOWADHOC.
         wh = (profile.get("snowflake_warehouse") or WAREHOUSE).upper()
         if "ADHOC" in wh:

@@ -383,3 +383,15 @@ def test_publish_accepts_a_draft_missing_its_link_and_sends_the_audience(tmp_pat
     assert out["still_needed"] and "can't be sent" in out["note"]
     assert sh.pushed[0]["audiences"][0]["campaign_id"] == s["id"]
     assert sh.pushed[0]["audiences"][0]["data"]["summary"]["included"] == 1
+
+
+def test_browser_sign_in_asks_for_a_refresh_token(monkeypatch):
+    from snowflake.connector import config_manager
+
+    conns = {"browser": {"authenticator": "OAUTH_AUTHORIZATION_CODE"},
+             "already": {"authenticator": "oauth_authorization_code", "oauth_scope": "refresh_token"},
+             "keypair": {"authenticator": "snowflake_jwt"}}
+    monkeypatch.setattr(config_manager, "CONFIG_MANAGER", {"connections": conns})
+    assert agent._keep_signed_in("browser") == {"oauth_scope": "refresh_token"}
+    assert agent._keep_signed_in("already") == {} and agent._keep_signed_in("keypair") == {}
+    assert agent._keep_signed_in("missing") == {}
