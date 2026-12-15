@@ -27,17 +27,24 @@ use the snowball-campaigns-ideas skill first.
 2. **The details:** everything the type's "Must have" column lists.
 3. **Why now:** one line on what's in it for them. This becomes the theme.
 4. **The ask:** register, reply, or grab 15 minutes. One ask only.
-5. **Who:** which books (default: all of theirs); customers, prospects or both; leaders, ICs or both;
-   technical, business or both; include Salesforce leads?; any accounts to add or leave out;
-   people per account (default 25, leaders first).
+5. **Who:** always ask this as its own question, even if they named the accounts. Which books (default:
+   all of theirs); customers, prospects or both; include Salesforce leads?; any accounts to add or
+   leave out; people per account (default 25, leaders first). Then the personas, as one multi-select
+   question so they see the options: technical leaders (VP, Director, Head of Data or Engineering),
+   business leaders (CxO, VP or Director outside tech), technical ICs (engineers, architects,
+   analysts), business ICs. Each persona they pick gets its own email version (section 4).
 6. **Follow-ups:** none, or up to 3. Timing (at least 3 business days apart) and what each one adds
    (a reminder, a new link). For events, nothing after the event date.
 7. **Voice:** a past email of theirs, or "like my last campaign" (reuse that campaign's copy as the
    style guide). Ask once; remember it for next time in their profile intro.
 8. **Timing:** when the first email should go out, and any deadline.
 
-Then play the brief back in a few lines (what, why now, the ask, who with a rough count, follow-ups,
-start date) and get a yes before creating anything. Fix whatever they correct.
+Then show the whole brief as a short table in your reply, not a one-line summary: type and name,
+what (with date, time and link for events), why now, the ask, who (books, customers or prospects,
+each persona picked, rough count), follow-ups with timing, voice, start date, and anything still a
+placeholder. Only after that, ask "Does this brief look right?" and get a yes before creating
+anything. Fix whatever they correct. Once published, the app's Emails tab shows the same brief
+(type, what and why now, the ask, event and links) from the campaign file.
 
 **The web app** (profile has `state_schema`): campaigns are created and changed only here, in Cortex
 Code; the app shows them and is where the user approves sends. After creating or changing a campaign,

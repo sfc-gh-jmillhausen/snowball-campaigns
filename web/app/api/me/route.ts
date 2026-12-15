@@ -1,5 +1,7 @@
 import { bookSummary, detectOwners, searchOwners } from '@/lib/accounts';
 import { body, route, UserError } from '@/lib/api';
+import { allowedBooks, myRequests, requestBook } from '@/lib/book-requests';
+import { splitBook } from '@/lib/book-rules';
 import { getProfile, heartbeat, saveProfile, type Profile } from '@/lib/db';
 import { clampLimits, DEFAULT_ADDRESS, DEFAULT_TESTS, LIMITS, OPTIONAL_TESTS } from '@/lib/limits';
 
@@ -7,12 +9,13 @@ export const dynamic = 'force-dynamic';
 
 /** Who you are, what we detected, and whether your sender is connected. */
 export const GET = route(async ({ me, profile }) => {
-  const detected = await detectOwners(me.email);
+  const [detected, requests] = await Promise.all([detectOwners(me.email), myRequests(me.email)]);
   const book = profile?.book?.length ? await bookSummary(profile.book) : [];
   const detectedNames = new Set(detected.owners.map((o) => o.name));
+  const approved = new Set(requests.filter((r) => r.state === 'APPROVED').map((r) => r.owner_name));
   return {
-    me, profile, detected,
-    book: book.map((b) => ({ ...b, how: detectedNames.has(b.name) ? detected.owners.find((o) => o.name === b.name)!.how : 'added' })),
+    me, profile, detected, requests,
+    book: book.map((b) => ({ ...b, how: detectedNames.has(b.name) ? detected.owners.find((o) => o.name === b.name)!.how : approved.has(b.name) ? 'approved' : 'added' })),
     sender: await heartbeat(me.email),
   };
 });
@@ -32,9 +35,14 @@ export const PUT = route(async ({ me, profile, req }) => {
   if (patch.first_name !== undefined) p.first_name = String(patch.first_name).trim().slice(0, 40);
   if (patch.intro !== undefined) p.intro = String(patch.intro).slice(0, 400);
   if (patch.timezone !== undefined) p.timezone = String(patch.timezone);
+  let requested: string[] = [];
   if (patch.book !== undefined) {
-    const book = [...new Set(patch.book.map((b) => String(b).trim()).filter(Boolean))].slice(0, 20);
-    if (!book.length) throw new UserError('Keep at least one book');
+    // Only your own books go straight in (and any already saved). Anyone else's is a request to that AE.
+    const { keep: book, ask } = splitBook(patch.book, await allowedBooks(me.email), profile?.book ?? []);
+    requested = ask;
+    for (const owner of ask) await requestBook(me, owner);
+    const waiting = (await myRequests(me.email)).some((r) => r.state === 'PENDING');
+    if (!book.length && !waiting) throw new UserError('Keep at least one book');
     p.book = book;
   }
   if (patch.limits !== undefined) {
@@ -55,7 +63,7 @@ export const PUT = route(async ({ me, profile, req }) => {
   if (patch.onboarded) p.onboarded_at = p.onboarded_at ?? new Date().toISOString();
   if (!p.role) p.role = (detected ?? (await detectOwners(me.email))).role;
   await saveProfile(p);
-  return { profile: await getProfile(me.email) };
+  return { profile: await getProfile(me.email), requested };
 });
 
 export const POST = route(async ({ req }) => {

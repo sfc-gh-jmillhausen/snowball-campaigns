@@ -15,9 +15,25 @@ type Contact = { person_id: string; email: string; name: string; title: string; 
 export default function ContactsPage() {
   const qc = useQueryClient();
   const { data, error } = useQuery({ queryKey: ['contacts'], queryFn: () => api<{ contacts: Contact[]; capped: boolean }>('/api/contacts') });
+  type Contacts = { contacts: Contact[]; capped: boolean };
   const move = useMutation({
     mutationFn: (b: { email: string; relationship: string }) => api('/api/contacts', { body: b }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['contacts'] }),
+    // Move the person right away; the save and the reload happen behind it.
+    onMutate: async (b) => {
+      await qc.cancelQueries({ queryKey: ['contacts'] });
+      const before = qc.getQueryData<Contacts>(['contacts']);
+      if (before) {
+        qc.setQueryData<Contacts>(['contacts'], {
+          ...before,
+          contacts: before.contacts.map((c) => c.email !== b.email ? c
+            : b.relationship === 'auto' ? { ...c, manual: false }
+            : { ...c, relationship: b.relationship as Relationship, manual: true }),
+        });
+      }
+      return { before };
+    },
+    onError: (_e, _b, ctx) => { if (ctx?.before) qc.setQueryData(['contacts'], ctx.before); },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['contacts'] }),
   });
   const [tab, setTab] = useState<Relationship>('friendly');
   const [account, setAccount] = useState('');
@@ -85,7 +101,7 @@ export default function ContactsPage() {
                             <td>{c.title}</td><td>{c.account}</td><td>{c.side}</td>
                             <td>{c.last_emailed ? <>{c.last_emailed.campaign} <span className="muted small">{when(c.last_emailed.at)}</span></> : <span className="muted">Never</span>}</td>
                             <td onClick={(e) => e.stopPropagation()}>
-                              <select aria-label={`Relationship for ${c.name}`} value={c.manual ? c.relationship : 'auto'} disabled={move.isPending}
+                              <select aria-label={`Relationship for ${c.name}`} value={c.manual ? c.relationship : 'auto'}
                                 onChange={(e) => move.mutate({ email: c.email, relationship: e.target.value })}>
                                 <option value="auto">Automatic ({RELATIONSHIPS.find((r) => r.id === c.relationship)?.label})</option>
                                 {RELATIONSHIPS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}

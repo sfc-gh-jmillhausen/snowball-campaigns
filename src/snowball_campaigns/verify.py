@@ -50,10 +50,22 @@ def api_key(profile):
         try:
             sh = agent.Snowhouse(profile)
             use_team_key(lambda: agent.team_key(sh))
-        except Exception:
+        except Exception as e:
+            agent._team_key_problems["zerobounce"] = (str(e).splitlines() or ["couldn't reach Snowhouse"])[0][:200]
             use_team_key(lambda: None)
     key = _team_key() if _team_key else None
-    return key or keychain(profile["keychain"]["zerobounce"])
+    if key:
+        return key
+    try:
+        return keychain(profile["keychain"]["zerobounce"])
+    except KitError:
+        if not profile.get("state_schema"):
+            raise
+        from . import agent
+
+        why = agent.team_key_problem() or "no answer from Snowhouse"
+        raise KitError(f"Address checks use the team's ZeroBounce key from the Snowball app, and it didn't come "
+                       f"back ({why}). Don't ask for a key: fix that, then run this again.") from None
 
 
 def _cache(profile):

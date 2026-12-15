@@ -135,6 +135,7 @@ def dispatch(a):
             return agent.run()
         if a.action == "once":
             out = agent.once(agent.Snowhouse(service.load_profile()), agent.load_state(), {})
+            agent.clear_sign_in()  # signed in here, so the background sender can stop waiting
             return {k: (len(v) if isinstance(v, list) else v) for k, v in out.items()}
         if a.action == "migrate":
             return agent.migrate()

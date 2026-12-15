@@ -66,7 +66,9 @@ short sentence with the next action; don't repeat the full checklist at every st
    uv tool install --editable <repo>
    snowball-campaigns --version && safe-email-send --version
    ```
-   No `uv`? `brew install uv` first.
+   No `uv`? Install it without asking (no Homebrew needed; uv brings its own Python):
+   `curl -LsSf https://astral.sh/uv/install.sh | sh`, then use `~/.local/bin/uv`. Never ask the user to
+   install Python.
 
 2. **Signature.** Don't ask the user for it yet. Write a placeholder so the sender can be configured:
    `~/.config/snowball-campaigns/signature.txt` with their name and email on two lines, and
@@ -97,11 +99,17 @@ short sentence with the next action; don't repeat the full checklist at every st
    300 emails/day by default). They can be made stricter, never looser; the daily cap can go up to
    1,000 from the app's Settings page.
 
-4. **Sender.** Gmail app password: the user creates one at https://myaccount.google.com/apppasswords
-   (needs 2-Step Verification; stop if their Google Workspace policy blocks it). Say: "Copy the
-   16-letter password Google shows you. A window will pop up for you to paste it into." Then run:
+4. **Sender.** Do these in order. Never open the password window before the user has the password.
+   1. Configure (no secret): `safe-email-send setup --env-file ~/.config/snowball-campaigns/mail.env`
+   2. Open Google's page for them yourself: `open "https://myaccount.google.com/apppasswords"`. Then say:
+      "I opened Google's App passwords page. Name it Snowball, click Create, and copy the 16 letters.
+      If Google says the setting isn't available, 2-Step Verification is off: I'll open that page."
+   3. If 2-Step Verification is off: `open "https://myaccount.google.com/signinoptions/twosv"`. Tell them
+      to turn it on (Google prompt on their phone or an authenticator app both work), then reopen the
+      App passwords page. If their Google Workspace policy blocks app passwords, stop and say so.
+   4. Ask (one question, two options): "Copied the password?" Ready, a window will open / I'm stuck.
+      Only after Ready:
    ```sh
-   safe-email-send setup --env-file ~/.config/snowball-campaigns/mail.env
    safe-email-send credential-set          # opens the password window; returns once they click Save
    safe-email-send doctor --connect        # login check only, sends nothing
    snowball-campaigns signature import     # now replace the placeholder signature (step 2)

@@ -4,18 +4,19 @@ import { Loader } from '@/components/loader';
 import { ErrorNote } from '@/components/shell';
 import { api, connectPrompt, senderConnected, type Heartbeat } from '@/lib/client';
 import { copyText } from '@/lib/clipboard';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { finishTestOnboarding } from '@/lib/onboarding-test';
 
-type Owner = { name: string; email: string | null; accounts: number; people: number; how: 'yours' | 'assigned' | 'added' };
+type Owner = { name: string; email: string | null; accounts: number; people: number; how: 'yours' | 'assigned' | 'approved' | 'added' | 'requested' };
 type AccountPreview = { id: string; name: string; contacts: number };
 type MeData = {
   me: { login: string; email: string; name: string };
   profile: { first_name: string; intro: string; book: string[]; onboarded_at: string | null; test_onboarding?: boolean } | null;
   detected: { role: string | null; owners: Owner[] };
   book: Owner[];
+  requests: { owner_name: string; state: 'PENDING' | 'APPROVED' | 'DECLINED' }[];
   sender: Heartbeat;
 };
 
@@ -35,6 +36,7 @@ const HOW = [
 
 export default function Welcome() {
   const router = useRouter();
+  const qc = useQueryClient();
   const { data, error, refetch, isFetching } = useQuery({
     queryKey: ['me-full'], queryFn: () => api<MeData>('/api/me'),
     retry: false, refetchOnWindowFocus: false,
@@ -48,7 +50,10 @@ export default function Welcome() {
     if (!data || book) return;
     // Test mode starts from scratch, as a brand-new user would see it.
     const fresh = !!data.profile?.test_onboarding;
-    setBook(!fresh && data.profile?.book?.length ? data.book : data.detected.owners);
+    const start = !fresh && data.profile?.book?.length ? data.book : data.detected.owners;
+    const waiting = (data.requests ?? []).filter((r) => r.state === 'PENDING' && !start.some((b) => b.name === r.owner_name))
+      .map((r): Owner => ({ name: r.owner_name, email: null, accounts: 0, people: 0, how: 'requested' }));
+    setBook([...start, ...waiting]);
     setFirst((!fresh && data.profile?.first_name) || data.me.name.split(' ')[0]);
     setIntro((!fresh && data.profile?.intro) || '');
   }, [data, book]);
@@ -90,7 +95,14 @@ export default function Welcome() {
             <You data={data} book={book} setBook={setBook} first={first} setFirst={setFirst} intro={intro} setIntro={setIntro} />
           )}
           {step >= 1 && step <= HOW.length && <How i={step - 1} />}
-          {step === steps.length - 1 && <Connect data={data} onDone={async () => { await save.mutateAsync(true); finishTestOnboarding(); router.replace('/'); }} busy={save.isPending} />}
+          {step === steps.length - 1 && <Connect data={data} onDone={async () => {
+            await save.mutateAsync(true);
+            finishTestOnboarding();
+            // Reload the profile first: the page frame reads the same cached copy and would send a
+            // just-finished user back to step 1 if it still said "not onboarded".
+            await qc.refetchQueries({ queryKey: ['me-full'] });
+            router.replace('/');
+          }} busy={save.isPending} />}
         </>
       )}
       {data && step < steps.length - 1 && (
@@ -109,12 +121,15 @@ function You({ data, book, setBook, first, setFirst, intro, setIntro }: {
   data: MeData; book: Owner[]; setBook: (b: Owner[]) => void; first: string; setFirst: (s: string) => void; intro: string; setIntro: (s: string) => void;
 }) {
   const role = data.detected.role;
-  const accounts = book.reduce((n, b) => n + b.accounts, 0);
-  const people = book.reduce((n, b) => n + b.people, 0);
+  const owned = book.filter((b) => b.how !== 'requested');
+  const accounts = owned.reduce((n, b) => n + b.accounts, 0);
+  const people = owned.reduce((n, b) => n + b.people, 0);
+  const asking = book.filter((b) => b.how === 'requested');
+  const [copied, setCopied] = useState(false);
   return (
     <>
       <p style={{ margin: '0 0 14px' }}>
-        Hi {data.me.name.split(' ')[0]}! {role ? <>You&apos;re {role === 'AE' ? 'an AE' : role === 'SE' ? 'an SE' : 'an AE and SE'}, and these are the books you&apos;ll email. </> : <>We didn&apos;t find accounts assigned to you, so add the books you work. </>}
+        Hi {data.me.name.split(' ')[0]}! {role ? <>You&apos;re {role === 'AE' ? 'an AE' : role === 'SE' ? 'an SE' : 'an AE and SE'}, and these are the books you&apos;ll email. </> : <>We didn&apos;t find accounts assigned to you. If you support AEs, ask for their books below; each AE approves before you can email their contacts. </>}
         {accounts > 0 && <>That&apos;s <b>{accounts}</b> accounts and <b>{people.toLocaleString()}</b> contacts.</>}
       </p>
       {book.length > 0 && (
@@ -122,12 +137,22 @@ function You({ data, book, setBook, first, setFirst, intro, setIntro }: {
           <tbody>
             <tr><th>Book</th><th>How</th><th>Contacts</th><th></th></tr>
             {book.map((b) => (
-              <BookRow key={b.name} book={b} onRemove={() => setBook(book.filter((x) => x.name !== b.name))} canRemove={book.length > 1} />
+              <BookRow key={b.name} book={b} onRemove={() => setBook(book.filter((x) => x.name !== b.name))} canRemove={book.length > 1 || b.how === 'requested'} />
             ))}
           </tbody>
         </table></div>
       )}
-      {!role && <div className="panel"><AddBook onAdd={(o) => !book.some((b) => b.name === o.name) && setBook([...book, o])} /></div>}
+      {asking.length > 0 && (
+        <div className="next">
+          {asking.map((b) => b.name).join(' and ')} {asking.length === 1 ? 'needs' : 'need'} to approve before you can email their contacts.
+          After you confirm, send them this link:{' '}
+          <button onClick={async () => setCopied(await copyText(`${window.location.origin}/requests`))}>{copied ? 'Copied' : 'Copy approval link'}</button>
+        </div>
+      )}
+      <div className="panel"><AddBook onAdd={(o) => {
+        if (book.some((b) => b.name === o.name)) return;
+        setBook([...book, data.detected.owners.find((d) => d.name === o.name) ?? o]); // re-adding your own isn't a request
+      }} /></div>
     </>
   );
 }
@@ -143,10 +168,10 @@ function BookRow({ book, onRemove, canRemove }: { book: Owner; onRemove: () => v
     <>
       <tr>
         <td>{book.name}&apos;s accounts</td>
-        <td>{book.how === 'yours' ? 'You own these' : book.how === 'assigned' ? 'You\'re the lead SE' : 'Added by you'}</td>
+        <td>{{ yours: 'You own these', assigned: 'You\'re the lead SE', approved: 'Approved by the AE', added: 'Added by you', requested: 'Waiting for the AE to approve' }[book.how]}</td>
         <td>{book.people ? book.people.toLocaleString() : ''}</td>
         <td className="book-actions">
-          {book.how !== 'added' && (
+          {(book.how === 'yours' || book.how === 'assigned') && (
             <button aria-expanded={expanded} aria-label={`${expanded ? 'Hide' : 'Preview'} accounts in ${book.name}'s book`}
               onClick={() => setExpanded((value) => !value)}>{expanded ? 'Hide accounts' : 'Preview accounts'}</button>
           )}
@@ -181,13 +206,13 @@ function AddBook({ onAdd }: { onAdd: (o: Owner) => void }) {
   });
   return (
     <div>
-      <label htmlFor="addbook">Work another AE&apos;s accounts too? Add their book</label>
+      <label htmlFor="addbook">Support another AE? Ask for their book (they approve it)</label>
       <input id="addbook" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Type an AE's name" style={{ width: 320 }} />
       {!!data?.owners.length && (
         <table style={{ maxWidth: 420, marginTop: 6 }}>
           <tbody>
             {data.owners.map((o) => (
-              <tr key={o.name} style={{ cursor: 'pointer' }} onClick={() => { onAdd({ name: o.name, email: null, accounts: o.accounts, people: 0, how: 'added' }); setTerm(''); }}>
+              <tr key={o.name} style={{ cursor: 'pointer' }} onClick={() => { onAdd({ name: o.name, email: null, accounts: o.accounts, people: 0, how: 'requested' }); setTerm(''); }}>
                 <td>{o.name}</td><td className="muted">{o.accounts} accounts</td>
               </tr>
             ))}

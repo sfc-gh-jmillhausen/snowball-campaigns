@@ -66,7 +66,7 @@ export default function Settings() {
           <div className="panel">
             <h3>Profile</h3>
             <div>{data.me.name} ({data.me.email}){data.profile.role ? `, ${data.profile.role}` : ''}</div>
-            <div className="muted">Book: {data.profile.book.join(', ')} <Link href="/welcome">Change</Link></div>
+            <div className="muted">Book: {data.profile.book.join(', ') || 'none yet'} <Link href="/welcome">Change</Link> · <Link href="/requests">Book requests</Link></div>
             <div className="row" style={{ marginTop: 6 }}>
               <div><label>Sign emails as</label><input value={first} onChange={(e) => setFirst(e.target.value)} /></div>
               <div className="grow"><label>One line about you, for drafts</label><input style={{ width: '100%' }} value={intro} onChange={(e) => setIntro(e.target.value)} /></div>

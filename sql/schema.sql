@@ -227,9 +227,11 @@ BEGIN
   MERGE INTO SC_PROFILE t USING (SELECT :em AS E, :P:profile_seed AS S WHERE :P:profile_seed IS NOT NULL) s
     ON t.OWNER_EMAIL = s.E
     WHEN MATCHED THEN UPDATE SET IMPORT_RULES = s.S:import_rules, UPDATED_AT = CURRENT_TIMESTAMP()
+    -- A new profile starts with no book: the welcome steps fill in the books Salesforce assigns, and
+    -- anyone else's needs that AE's approval (SC_BOOK_REQUEST), so a local profile can't pick one.
     WHEN NOT MATCHED THEN INSERT (OWNER_EMAIL, LOGIN, NAME, FIRST_NAME, INTRO, TIMEZONE, ROLE, BOOK, LIMITS, REQUIRED_TESTS, IMPORT_RULES)
       VALUES (s.E, UPPER(CURRENT_USER()), s.S:name::STRING, s.S:first_name::STRING, s.S:intro::STRING, s.S:timezone::STRING,
-              s.S:role::STRING, s.S:book, s.S:limits, s.S:required_tests, s.S:import_rules);
+              s.S:role::STRING, ARRAY_CONSTRUCT(), s.S:limits, s.S:required_tests, s.S:import_rules);
 
   -- The signature the sender copied from the user's Gmail Sent mail (shown in Settings).
   UPDATE SC_PROFILE SET SIGNATURE_HTML = :P:signature:html::STRING, SIGNATURE_TEXT = :P:signature:text::STRING,

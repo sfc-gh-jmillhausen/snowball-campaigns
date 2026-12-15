@@ -16,6 +16,7 @@ import json
 import os
 import re
 import socket
+import subprocess
 import threading
 import time
 import traceback
@@ -31,6 +32,8 @@ from .history import History, add_dne, load_dne, sender
 WAREHOUSE = "SNOWHOUSE"  # IT data platform: DML and DDL go here, not SNOWADHOC
 POLL_SECONDS = 15
 WATCHDOG_SECONDS = 45 * 60  # longest a cycle may run (big audiences and ZeroBounce checks take a while)
+SIGN_IN_LATER_SECONDS = 2 * 3600  # "Later" on the Snowhouse sign-in window
+SIGN_IN_RETRY_SECONDS = 600  # after "Sign in", before asking again if the browser sign-in wasn't finished
 LEDGER_SECONDS = 60
 SYNC_SECONDS = 300
 TEST_WAIT_SECONDS = 1800
@@ -69,8 +72,9 @@ class Snowhouse:
             raise KitError("Set state_schema in your profile (the app shows it in Settings): "
                            "snowball-campaigns init --state-schema DB.SCHEMA")
         kwargs = {"client_store_temporary_credential": True, "session_parameters": {"QUERY_TAG": "snowball-sender"},
-                  # Without these a dropped VPN or Wi-Fi leaves a call waiting forever and the app shows offline.
-                  "login_timeout": 120, "network_timeout": 120, "socket_timeout": 60}
+                  # socket_timeout catches a dropped VPN or Wi-Fi (a read that hears nothing for a minute).
+                  # network_timeout caps a whole query: publishing a big audience can take minutes.
+                  "login_timeout": 120, "network_timeout": 900, "socket_timeout": 60}
         if profile.get("snowflake_connection"):
             kwargs["connection_name"] = profile["snowflake_connection"]
         # Writes must never land on an ad hoc (SELECT-only) warehouse such as SNOWADHOC.
@@ -555,6 +559,7 @@ HANDLERS = {"audience": job_audience, "batch": job_batch}
 
 TEAM_KEY_SECONDS = 3600
 _team_keys = {}
+_team_key_problems = {}
 
 
 def team_key(sh, name="zerobounce"):
@@ -565,10 +570,16 @@ def team_key(sh, name="zerobounce"):
         return hit[0]
     try:
         key = (sh.call("SC_AGENT_KEY", {"name": name}) or {}).get("key")
-    except Exception:
-        key = None
+        why = None if key else "the app has no team key yet"
+    except Exception as e:  # e.g. "Open the Snowball app once to set up your profile"
+        key, why = None, (str(e).splitlines() or ["no answer from Snowhouse"])[0][:200]
     _team_keys[name] = (key, time.time())
+    _team_key_problems[name] = why
     return key
+
+
+def team_key_problem(name="zerobounce"):
+    return _team_key_problems.get(name)
 
 
 def share_key(name, role=None, ask=None, connect=None):
@@ -694,29 +705,89 @@ def _plain(e):
 
 
 def run(forever=True):
-    p = load_profile()
+    gate_sign_in()
     st = load_state()
     last = {}
-    sh = Snowhouse(p)
+    sh = None
     while True:
+        if sign_in_waiting():
+            if not forever:
+                return
+            time.sleep(60)
+            continue
         # Backstop for anything the network timeouts miss: a stuck cycle exits and launchd restarts us.
         dog = threading.Timer(WATCHDOG_SECONDS, lambda: (print("sender: cycle stuck, restarting", flush=True), os._exit(3)))
         dog.daemon = True
         dog.start()
         try:
+            sh = sh or Snowhouse(load_profile())
             once(sh, st, last)
+            clear_sign_in()
         except Exception:
             traceback.print_exc()
+            sh = None
             time.sleep(30)
-            try:
-                sh = Snowhouse(load_profile())
-            except Exception:
-                traceback.print_exc()
         finally:
             dog.cancel()
         if not forever:
             return
         time.sleep(POLL_SECONDS)
+
+
+# Snowhouse sign-in -------------------------------------------------------------
+# When the saved Snowhouse sign-in runs out, the connector opens a browser tab on every retry. The
+# background sender asks first in a Mac window instead, and waits quietly if the answer is Later.
+
+def _sign_in_file():
+    return data_dir() / "sign-in.json"
+
+
+def sign_in_waiting(now=None):
+    try:
+        until = json.loads(_sign_in_file().read_text()).get("wait_until", 0)
+    except (OSError, ValueError):
+        return False
+    return (now or time.time()) < until
+
+
+def wait_to_sign_in(seconds):
+    write_private(_sign_in_file(), json.dumps({"wait_until": time.time() + seconds}))
+
+
+def clear_sign_in():
+    _sign_in_file().unlink(missing_ok=True)
+
+
+def ask_to_sign_in(run=None):
+    script = ('display dialog "Snowhouse needs you to sign in again so your Snowball emails keep sending and '
+              'replies keep syncing. It takes a few seconds in your browser." with title "Snowball" '
+              'buttons {"Later", "Sign in"} default button "Sign in" giving up after 900')
+    try:
+        out = (run or subprocess.run)(["/usr/bin/osascript", "-e", script], capture_output=True, text=True, timeout=960)
+    except Exception:
+        return False
+    return out.returncode == 0 and "Sign in" in out.stdout and "gave up:true" not in out.stdout
+
+
+class SignInLater(KitError):
+    pass
+
+
+def gate_sign_in(ask=None):
+    """Background sender only (CLI runs keep the normal browser sign-in)."""
+    import webbrowser
+
+    real = webbrowser.open
+
+    def open_(url, *args, **kwargs):
+        if sign_in_waiting() or not (ask or ask_to_sign_in)():
+            wait_to_sign_in(SIGN_IN_LATER_SECONDS)
+            # Raise rather than return False: on False the connector asks for the code on stdin.
+            raise SignInLater("Waiting for you to sign in to Snowhouse")
+        wait_to_sign_in(SIGN_IN_RETRY_SECONDS)  # this attempt continues; cleared once a cycle succeeds
+        return real(url, *args, **kwargs)
+
+    webbrowser.open = open_
 
 
 def migrate():

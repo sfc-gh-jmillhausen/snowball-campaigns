@@ -238,6 +238,13 @@ button.link:hover { color: var(--navy); }
 .filter-table tr.filters input, .filter-table tr.filters select { width: 100%; min-width: 80px; padding: 3px 6px; font-size: 12px; }
 .schedule-steps li.schedule-aside { background: none; border: 0; justify-content: center; padding: 8px 6px; }
 .schedule-steps li.schedule-aside::before { content: none; }
+.progress { margin: 0 0 10px; display: flex; flex-direction: column; gap: 6px; }
+.progress-bar { display: flex; gap: 4px; max-width: 420px; }
+.progress-bar span { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+.progress-bar span.done { background: var(--accent); }
+.progress-bar span.now { background: linear-gradient(90deg, var(--accent) 0 40%, var(--tint-line) 40%); background-size: 200% 100%; animation: progress-move 1.4s linear infinite; }
+@keyframes progress-move { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .progress-bar span.now { animation: none; } }
 .frame.sig-frame { min-height: 120px; height: 160px; }
 /* contacts (app/contacts/page.tsx) */
 .contact-level { margin-top: 18px; }

@@ -30,6 +30,7 @@ export function Schedule({ d, go }: { d: Detail; go: (tab: string) => void }) {
   const campaignBatches = d.batches.filter((b) => b.kind === 'campaign');
   const preview = campaignBatches.find((b) => b.state === 'PREVIEW');
   const building = d.jobs.find((j) => j.kind === 'batch' && OPEN.includes(j.state));
+  const working = d.jobs.find((j) => (j.kind === 'batch' || j.kind === 'audience') && OPEN.includes(j.state));
   const lastFirst = campaignBatches.find((b) => b.step === 1);
   const moreFirst = Number(lastFirst?.detail?.left_for_next_wave ?? 0);
   const changed = steps.filter((n) => d.followup_approval[String(n)] === 'changed');
@@ -96,10 +97,31 @@ export function Schedule({ d, go }: { d: Detail; go: (tab: string) => void }) {
           <li key={n}><b>{stepName(n)}</b><span className="muted small">{status(n)}</span></li>
         ))}
         {stop}
-        {building && <li className="schedule-aside muted small">Preparing your emails...</li>}
       </ol>
+      {working && <Progress job={working} />}
       {action && <div className="next">{action}</div>}
       <ErrorNote error={job.error ?? series.error} />
+    </div>
+  );
+}
+
+const WORK: Record<string, [string, string, string]> = {
+  audience: ['Sent to your Mac', 'Finding people and checking addresses', 'Recipients ready'],
+  batch: ['Sent to your Mac', 'Writing each email for review', 'Ready to review'],
+};
+
+/** What your Mac is doing for this campaign right now, so a big audience doesn't look stuck. */
+function Progress({ job }: { job: Detail['jobs'][number] }) {
+  const labels = WORK[job.kind] ?? WORK.batch;
+  const at = job.state === 'PENDING' ? 0 : 1;
+  const mins = Math.max(0, Math.round((Date.now() - new Date(job.state === 'PENDING' ? job.created_at : job.updated_at).getTime()) / 60_000));
+  const note = job.state === 'PENDING'
+    ? (mins >= 3 ? 'Your Mac hasn\'t picked this up yet. Make sure it\'s awake; it may be asking you to sign in to Snowhouse.' : 'Your Mac picks this up within a minute.')
+    : `${mins ? `${mins} min so far. ` : ''}Big audiences can take a few minutes; you can leave this page.`;
+  return (
+    <div className="progress" role="status" aria-label={labels[at]}>
+      <div className="progress-bar">{labels.map((l, i) => <span key={l} className={i < at ? 'done' : i === at ? 'now' : ''} />)}</div>
+      <div className="small"><b>{labels[at]}</b> <span className="muted">{note}</span></div>
     </div>
   );
 }

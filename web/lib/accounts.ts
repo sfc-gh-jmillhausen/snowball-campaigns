@@ -1,7 +1,7 @@
 /** Which accounts are yours: AE ownership and SE assignments from Salesforce data in Snowhouse. */
 import { q } from '@/lib/db';
 
-export type Owner = { name: string; email: string | null; accounts: number; people: number; how: 'yours' | 'assigned' | 'added' };
+export type Owner = { name: string; email: string | null; accounts: number; people: number; how: 'yours' | 'assigned' | 'approved' | 'added' | 'requested' };
 export type AccountPreview = { id: string; name: string; contacts: number };
 
 const TEAM = 'SALES.SALES_ENGINEERING.SS_PROD_CUSTOMER_ACCOUNT_TEAM';

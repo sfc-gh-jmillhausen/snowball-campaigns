@@ -317,3 +317,54 @@ def test_share_key_binds_the_key_server_side(monkeypatch):
     out = agent.share_key("zerobounce", role="OWNER_RL", connect=Sh)
     assert seen["qmark"] and seen["role"] == "OWNER_RL" and seen["params"] == ["zerobounce", "a1b2c3d4e5f6"]
     assert "a1b2c3d4e5f6" not in seen["sql"] and "a1b2c3d4e5f6" not in str(out)
+
+
+def test_sign_in_asks_first_and_later_waits_two_hours(tmp_path, monkeypatch):
+    import webbrowser
+    import pytest
+
+    monkeypatch.setattr(agent, "data_dir", lambda: tmp_path)
+    opened, answers = [], iter([False, True])
+    monkeypatch.setattr(webbrowser, "open", lambda url, *a, **k: opened.append(url) or True)
+    agent.gate_sign_in(ask=lambda: next(answers))
+    with pytest.raises(agent.SignInLater):
+        webbrowser.open("https://login")  # Later: no tab, and no stdin prompt
+    assert not opened and agent.sign_in_waiting()
+    assert not agent.sign_in_waiting(now=__import__("time").time() + agent.SIGN_IN_LATER_SECONDS + 1)
+    with pytest.raises(agent.SignInLater):
+        webbrowser.open("https://login")  # still waiting: not even asked again
+    agent.clear_sign_in()
+    assert webbrowser.open("https://login") and opened == ["https://login"]  # Sign in
+    assert agent.sign_in_waiting()  # don't ask again for a while if they don't finish
+    agent.clear_sign_in()
+    assert not agent.sign_in_waiting()
+
+
+def test_sign_in_window_reads_the_button(monkeypatch):
+    from types import SimpleNamespace as NS
+
+    run = lambda out, code=0: (lambda *a, **k: NS(returncode=code, stdout=out))
+    assert agent.ask_to_sign_in(run("button returned:Sign in, gave up:false\n"))
+    assert not agent.ask_to_sign_in(run("button returned:Later, gave up:false\n"))
+    assert not agent.ask_to_sign_in(run("button returned:, gave up:true\n"))
+    assert not agent.ask_to_sign_in(run("", 1))
+
+
+def test_missing_team_key_says_why_instead_of_asking_for_a_local_key(monkeypatch):
+    import pytest
+
+    from snowball_campaigns import verify
+    from snowball_campaigns.config import KitError
+
+    class Sh:
+        def call(self, proc, payload=None):
+            raise KitError("Open the Snowball app once to set up your profile")
+
+    monkeypatch.setattr(agent, "_team_keys", {})
+    monkeypatch.setattr(agent, "_team_key_problems", {})
+    monkeypatch.setattr(verify, "_team_key", None)
+    verify.use_team_key(lambda: agent.team_key(Sh()))
+    monkeypatch.setattr(verify, "keychain", lambda s: (_ for _ in ()).throw(KitError("No zerobounce key saved")))
+    with pytest.raises(KitError) as e:
+        verify.api_key({"state_schema": "DB.SC", "keychain": {"zerobounce": "zerobounce-api"}})
+    assert "Open the Snowball app once" in str(e.value) and "keys set" not in str(e.value)
