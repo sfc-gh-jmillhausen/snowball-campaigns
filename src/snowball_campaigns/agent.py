@@ -64,6 +64,30 @@ def digest(messages):
     return hashlib.sha256(json.dumps(clean, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def _private_sign_in_cache():
+    """On a Mac the connector keeps the Snowhouse sign-in in the Keychain, and macOS asks "Python wants
+    to use your confidential information" whenever a different Python reads it (another Snowflake tool,
+    or a Python upgrade). Keep the kit's own copy in a private file instead: the connector's Linux
+    behaviour, owner-only (0600) and checked by the connector before every read."""
+    try:
+        from snowflake.connector import token_cache as tc
+    except Exception:
+        return
+    if getattr(tc.TokenCache, "_snowball_private", False) or not hasattr(tc, "FileTokenCache"):
+        return
+    folder = data_dir() / "snowflake-sign-in"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    folder.chmod(0o700)
+    os.environ["SF_TEMPORARY_CREDENTIAL_CACHE_DIR"] = str(folder)
+    keychain = tc.TokenCache.make
+
+    def make(skip_file_permissions_check=False):
+        return tc.FileTokenCache.make(skip_file_permissions_check) or keychain(skip_file_permissions_check)
+
+    tc.TokenCache.make = staticmethod(make)
+    tc.TokenCache._snowball_private = True
+
+
 def _keep_signed_in(connection_name):
     """Browser sign-in (OAUTH_AUTHORIZATION_CODE) only lasts one 10-minute access token unless the
     connection asks for a refresh token, so without this every reconnect opens a new browser tab.
@@ -102,6 +126,7 @@ class Snowhouse:
             kwargs["role"] = role
         if qmark:
             kwargs["paramstyle"] = "qmark"
+        _private_sign_in_cache()
         self.conn = snowflake.connector.connect(**kwargs)
         cur = self.conn.cursor()
         try:

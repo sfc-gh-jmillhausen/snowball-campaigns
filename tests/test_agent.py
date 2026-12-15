@@ -395,3 +395,29 @@ def test_browser_sign_in_asks_for_a_refresh_token(monkeypatch):
     assert agent._keep_signed_in("browser") == {"oauth_scope": "refresh_token"}
     assert agent._keep_signed_in("already") == {} and agent._keep_signed_in("keypair") == {}
     assert agent._keep_signed_in("missing") == {}
+
+
+def test_sign_in_is_kept_in_a_private_file_not_the_keychain(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    from snowflake.connector import token_cache as tc
+
+    monkeypatch.setattr(agent, "data_dir", lambda: tmp_path)
+    monkeypatch.setattr(tc.TokenCache, "make", tc.TokenCache.make)
+    monkeypatch.delenv("SF_TEMPORARY_CREDENTIAL_CACHE_DIR", raising=False)
+    try:
+        agent._private_sign_in_cache()
+        cache = tc.TokenCache.make()
+        assert isinstance(cache, tc.FileTokenCache)
+        folder = tmp_path / "snowflake-sign-in"
+        assert stat.S_IMODE(folder.stat().st_mode) == 0o700
+        key = tc.TokenKey("example.snowflakecomputing.com", "PAT", tc.TokenType.OAUTH_REFRESH_TOKEN)
+        cache.store(key, "refresh-123")
+        assert cache.retrieve(key) == "refresh-123"
+        files = list(folder.iterdir())
+        assert files and all(stat.S_IMODE(f.stat().st_mode) == 0o600 for f in files if f.is_file())
+    finally:
+        os.environ.pop("SF_TEMPORARY_CREDENTIAL_CACHE_DIR", None)
+        if hasattr(tc.TokenCache, "_snowball_private"):
+            del tc.TokenCache._snowball_private
