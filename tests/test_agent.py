@@ -368,3 +368,18 @@ def test_missing_team_key_says_why_instead_of_asking_for_a_local_key(monkeypatch
     with pytest.raises(KitError) as e:
         verify.api_key({"state_schema": "DB.SC", "keychain": {"zerobounce": "zerobounce-api"}})
     assert "Open the Snowball app once" in str(e.value) and "keys set" not in str(e.value)
+
+
+def test_publish_accepts_a_draft_missing_its_link_and_sends_the_audience(tmp_path, monkeypatch):
+    from snowball_campaigns import spec as specs
+    s, p = _series_campaign(tmp_path, monkeypatch)
+    s["links"] = []
+    monkeypatch.setattr(agent, "load_profile", lambda: p)
+    monkeypatch.setattr(agent.History, "load", staticmethod(lambda p: type("H", (), {"campaign_steps": lambda self, cid: {}})()))
+    specs.save(s)
+    specs.write_json(s["id"], "audience.json", {"included": [{"email": "a@example.com", "variant": "default", "account_id": "001A", "account": "Example Co"}], "excluded": []})
+    sh = FakeSh()
+    out = agent.publish_campaign(s["id"], sh)
+    assert out["still_needed"] and "can't be sent" in out["note"]
+    assert sh.pushed[0]["audiences"][0]["campaign_id"] == s["id"]
+    assert sh.pushed[0]["audiences"][0]["data"]["summary"]["included"] == 1

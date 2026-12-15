@@ -841,9 +841,12 @@ def pull_campaign(cid, sh=None):
 def publish_campaign(cid, sh=None):
     p = load_profile()
     local = specs.load(cid)
-    problems = specs.validate(local, p, need_copy=False) + specs.type_problems(local)
+    problems = specs.validate(local, p, need_copy=False)
     if problems:
         raise KitError("Fix before publishing: " + "; ".join(problems))
+    # A draft may still miss its link or date: the app shows what's missing and won't prepare or
+    # approve a send until it's filled, so never invent a stand-in link to get past this.
+    missing = specs.type_problems(local)
     sh = sh or Snowhouse(p)
     remote = (sh.call("SC_AGENT_CAMPAIGN", {"id": cid}) or {}).get("spec")
     if remote:
@@ -855,6 +858,16 @@ def publish_campaign(cid, sh=None):
                 raise KitError(f"{name.capitalize()} already went out, so its copy can't change. "
                                f"Run `snowball-campaigns pull {cid}` and add a new follow-up instead.")
     clean = {k: v for k, v in local.items() if k not in ("series", "imported")}
-    sh.push({"campaign_updates": [clean]})
-    return {"published": cid, "new": not remote,
-            "note": "Edited follow-ups wait for your approval in the app." if remote else "Open it in the Snowball app."}
+    payload = {"campaign_updates": [clean]}
+    # The audience built here goes up too, so the app's Recipients tab is ready without a second run.
+    aud = specs.read_json(cid, "audience.json")
+    if aud:
+        payload["audiences"] = [{"campaign_id": cid, "data": {**aud, "summary": guardrails.summary(
+            aud.get("included", []), aud.get("excluded", []))}}]
+    sh.push(payload)
+    out = {"published": cid, "new": not remote,
+           "note": "Edited follow-ups wait for your approval in the app." if remote else "Open it in the Snowball app."}
+    if missing:
+        out["still_needed"] = missing
+        out["note"] = "Published as a draft. It can't be sent until these are filled in: " + "; ".join(missing)
+    return out

@@ -9,8 +9,10 @@ Ends with a readout the user approves. Sending is the snowball-campaigns-send sk
 
 ## 0. Intake (every new campaign)
 Run this whenever someone asks to create a campaign, before writing anything. Ask with the question tool,
-a few questions per round, and skip anything they already told you. If they don't know what to send,
-use the snowball-campaigns-ideas skill first.
+a few questions per round, and skip anything they already told you. Ask the type first, on its own
+or with the name, so the next round can ask only what that type needs (no generic "Name / Link /
+Date (events only)" templates). If they don't know what to send, use the snowball-campaigns-ideas skill
+first.
 
 1. **What:** which of the four campaign types it is, plus a short name. These are the only types;
    never invent another (`snowball-campaigns types` prints them):
@@ -41,14 +43,24 @@ use the snowball-campaigns-ideas skill first.
 
 Then show the whole brief as a short table in your reply, not a one-line summary: type and name,
 what (with date, time and link for events), why now, the ask, who (books, customers or prospects,
-each persona picked, rough count), follow-ups with timing, voice, start date, and anything still a
-placeholder. Only after that, ask "Does this brief look right?" and get a yes before creating
+each persona picked, rough count), follow-ups with timing, voice, start date, and anything still
+missing. For the rough count, don't write SQL: leave it as "counted in the next step" and give the real
+numbers after the audience step. Only after that, ask "Does this brief look right?" and get a yes before creating
 anything. Fix whatever they correct. Once published, the app's Emails tab shows the same brief
 (type, what and why now, the ask, event and links) from the campaign file.
 
+**Missing details:** if they don't have the date, link or real event name yet, leave those fields
+empty. Never put placeholder text in a field or in the copy ("Test", "TBD", a made-up name) and never
+use a stand-in link such as a generic events page: it could be approved and sent. `publish` accepts a
+draft with gaps and lists what's `still_needed`; the app won't prepare or send it until they're filled.
+Tell the user exactly what's missing and that they can send it to you later.
+
 **The web app** (profile has `state_schema`): campaigns are created and changed only here, in Cortex
-Code; the app shows them and is where the user approves sends. After creating or changing a campaign,
-run `snowball-campaigns publish <id>` so the app has it, then point the user at the app's Emails and
+Code; the app shows them and is where the user approves sends. Say this plainly before publishing:
+"Publishing puts the campaign in the app for you to review. Nothing sends until you approve it
+there." After creating or changing a campaign,
+run `snowball-campaigns publish <id>` so the app has it (the audience you built goes up with it),
+then point the user at the app's Emails and
 Recipients tabs. Before changing a campaign that's already in the app, run
 `snowball-campaigns pull <id>` so you edit the app's current copy. `publish` refuses changes to a step
 that already went out; add a new follow-up instead. A follow-up the user already approved goes back
@@ -59,9 +71,24 @@ create, rename or remove stages.
 
 ## 1. Campaign file
 `snowball-campaigns new "<name>" --type event|update|content|meeting` prints the id and the path of
-`campaign.json`. Edit that file from the intake answers (schema in `src/snowball_campaigns/spec.py` docstring):
-theme, cta (the type's default ask unless they want another), links (https, max 3 in an email),
-`event` (name, date, url, time, timezone, where) for invites, and `audience`:
+`campaign.json`. Edit that file from the intake answers. Its shape is below; don't read the kit's
+source code to work it out:
+
+```json
+{"id": "set by new", "name": "...", "type": "event",
+ "theme": "one line: what this is and why now", "cta": "Register",
+ "links": [{"label": "Register", "url": "https://..."}],
+ "event": {"name": "...", "date": "2027-01-23", "url": "https://...", "time": "10:00",
+           "timezone": "America/Los_Angeles", "where": "Venue, city | Virtual"},
+ "audience": {"owners": ["<book names>"], "segments": ["customer"], "include_leads": false,
+              "tiers": ["leader", "ic"], "sides": ["technical"], "accounts": [], "max_per_account": 25},
+ "variants": {"leader_technical": {"subject": "...", "paragraphs": ["..."], "why": "who it's for"},
+              "default": {"subject": "...", "paragraphs": ["..."], "why": "everyone else"}},
+ "followups": [{"after_business_days": 3, "variants": {"default": {"paragraphs": ["..."]}}}]}
+```
+
+Fields: theme, cta (the type's default ask unless they want another), links (https, max 3 in an
+email), `event` for invites, and `audience`:
 - `owners`: defaults to the user's book; narrow if asked.
 - `segments`: `customer` (Capacity, On Demand, Technical Services) and/or `prospect` (Churned, Inactive, Suspect).
 - `include_leads`: true to add Salesforce leads at those accounts.

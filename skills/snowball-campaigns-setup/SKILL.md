@@ -31,7 +31,9 @@ short sentence with the next action; don't repeat the full checklist at every st
 
 ## Sender mode
 
-1. **Install** as in step 1 below (clone or `git pull` the repo first if the prompt asked).
+1. **Install**: run `sh ~/snowball-campaigns/scripts/install.sh` (clone or `git pull` the repo first
+   if the prompt asked). It installs uv if needed, both tools, and this kit's skills in Cortex Code, and
+   prints one line of JSON. Don't read the README or skill files to work out installation.
 2. **Signature**: write the placeholder from step 2 now; the real one is imported after step 4.
 3. **Minimal profile** (the app owns book, limits and tests; the bridge syncs them down):
    ```sh
@@ -60,15 +62,9 @@ short sentence with the next action; don't repeat the full checklist at every st
 
 ## Steps
 
-1. **Install** (repo root = folder with this repo's `pyproject.toml`):
-   ```sh
-   uv tool install --editable <repo>/vendor/safe-email-send
-   uv tool install --editable <repo>
-   snowball-campaigns --version && safe-email-send --version
-   ```
-   No `uv`? Install it without asking (no Homebrew needed; uv brings its own Python):
-   `curl -LsSf https://astral.sh/uv/install.sh | sh`, then use `~/.local/bin/uv`. Never ask the user to
-   install Python.
+1. **Install**: `sh <repo>/scripts/install.sh` (repo root = folder with this repo's `pyproject.toml`).
+   It installs uv if it's missing (no Homebrew needed; uv brings its own Python), both tools, and the
+   kit's skills, then prints their versions. Never ask the user to install Python.
 
 2. **Signature.** Don't ask the user for it yet. Write a placeholder so the sender can be configured:
    `~/.config/snowball-campaigns/signature.txt` with their name and email on two lines, and
@@ -173,8 +169,11 @@ This practice batch is not a Snowball campaign or part of its send history. The 
 the create -> check -> preview -> approve -> send path without touching customer data.
 
 ## Finish (both modes)
-End with a short recap (sender connected, address checks ready, daily cap, practice sent or skipped)
-and this offer:
+End with a short recap in plain words for a salesperson, at most four lines: Gmail is connected,
+emails go out only after they approve them in the app, their daily limit, and whether the practice
+email went out. Leave out tool names, file paths, schema names, commands and "doctor". If something
+still needs them (for example no signature was found), say that one thing and how to fix it in the app.
+Then this offer:
 
 > You're set up and ready to run your first campaign. Say **"create a campaign"** and I'll walk you
 > through a few quick questions (what you're sending, who it's for, the ask), or **"what should I send?"**

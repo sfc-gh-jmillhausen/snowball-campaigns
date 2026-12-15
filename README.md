@@ -43,14 +43,14 @@ password (if your Workspace allows it), and ZeroBounce, mail-tester.com and Gloc
 
 ```sh
 git clone https://github.com/sfc-gh-jmillhausen/snowball-campaigns.git ~/snowball-campaigns
-uv tool install --editable ~/snowball-campaigns/vendor/safe-email-send
-uv tool install --editable ~/snowball-campaigns
+sh ~/snowball-campaigns/scripts/install.sh   # uv if missing, both tools, and the skills in Cortex Code
 ```
 
-In Cortex Code: Settings > Skills > Add Local Skill, pick `~/snowball-campaigns/skills`, and also
-`~/snowball-campaigns/vendor/safe-email-send/skills`. Then ask Cortex Code: **"set up snowball-campaigns"**.
+Then ask Cortex Code: **"set up snowball-campaigns"**. (Most people never do this by hand: the
+Snowball app's "Connect your Gmail" prompt has Cortex Code run it.)
 
-Update later with `git -C ~/snowball-campaigns pull` (editable installs pick it up).
+Update later with `git -C ~/snowball-campaigns pull` (editable installs pick it up; rerun
+`scripts/install.sh` if a dependency changed).
 
 ## Open the app
 
