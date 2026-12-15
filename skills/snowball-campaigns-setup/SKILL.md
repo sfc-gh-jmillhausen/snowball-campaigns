@@ -56,7 +56,8 @@ checklist at every step.
    Snowball app supplies automatically. Don't mention ZeroBounce or ask for any key besides the Gmail
    app password. mail-tester and GlockApps are optional spot checks;
    set them up only if the user asks for them.
-5. **Connect:**
+5. **Connect:** first say: "Your Mac may ask if Python can use your Keychain. That's your saved
+   Snowflake sign-in: type your Mac password and click Always Allow (not Allow), and it won't ask again."
    ```sh
    snowball-campaigns sender once      # signs in to Snowhouse (a browser may open), checks in, syncs the ledger
    snowball-campaigns sender install   # keeps it running in the background, starts at login
