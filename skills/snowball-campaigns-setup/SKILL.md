@@ -7,9 +7,10 @@ description: "First-time setup for snowball-campaigns, the campaign email kit: i
 
 One-time, per person. Nothing here sends to customers.
 
-Open with: "Welcome to Snowball. I'll connect your Gmail, set up address checks, then we can practice
-with one email to your own inbox. No customer email sends during setup." Keep each update to one
-short sentence with the next action; don't repeat the full checklist at every step.
+Open with: "Welcome to Snowball. I'll connect your Gmail; the only thing I'll need from you is one
+password from Google. Then we can practice with one email to your own inbox. Nothing goes to customers
+during setup." Keep each update to one short sentence with the next action; don't repeat the full
+checklist at every step.
 
 **Two modes:**
 - **Sender mode**: the user came from the Snowball web app's "Connect your Gmail" prompt. It names their
@@ -18,6 +19,10 @@ short sentence with the next action; don't repeat the full checklist at every st
 - **Local mode** (no web app): follow "Steps".
 
 ## Rules
+- Keep the machinery out of sight. The user is a salesperson: don't name tools, commands, files,
+  folders, schemas, keys, ZeroBounce, Keychain internals or "sender mode", and don't explain what
+  you're about to run. Say what's happening in their terms ("Connecting your Gmail..."). Explain how
+  it works only if they ask. If a step fails, fix it yourself; ask them only for what only they can do.
 - Never ask for or accept a password or API key in chat, and never send the user to the Terminal app.
   Run the secret commands yourself (`safe-email-send credential-set`, `snowball-campaigns keys set ...`):
   each opens a macOS window with a hidden field, and the value goes straight into the Keychain without
