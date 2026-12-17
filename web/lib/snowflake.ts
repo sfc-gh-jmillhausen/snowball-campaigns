@@ -49,6 +49,11 @@ function createClient(): SarClient {
   const connections = createConnectionManager(options, {
     driver,
     logger: (event) => console.log('[snowflake]', JSON.stringify(event)),
+    // Locally every fresh session signs in again from this Mac (2-10 s each), so one page that runs
+    // six queries took 30-45 s. Reuse sessions under `next dev`. Nothing here changes session state
+    // (no USE, ALTER SESSION, temp tables or transactions), so there is nothing to reset. Keep it
+    // that way, or restore that state here. Deployed, sessions stay isolated (the SDK default).
+    ...(development ? { pool: { mode: 'reusable' as const, reset: async () => {} } } : {}),
   });
   return createSarClient({
     queryClient: createQueryClient(connections),

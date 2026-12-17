@@ -96,11 +96,12 @@ export default function Welcome() {
           )}
           {step >= 1 && step <= HOW.length && <How i={step - 1} />}
           {step === steps.length - 1 && <Connect data={data} onDone={async () => {
-            await save.mutateAsync(true);
+            const saved = await save.mutateAsync(true) as { profile: MeData['profile'] } | null;
             finishTestOnboarding();
-            // Reload the profile first: the page frame reads the same cached copy and would send a
-            // just-finished user back to step 1 if it still said "not onboarded".
-            await qc.refetchQueries({ queryKey: ['me-full'] });
+            // The page frame reads this same cached profile and would send a just-finished user back
+            // to step 1 if it still said "not onboarded". Use the saved copy now, refresh it behind.
+            if (saved?.profile) qc.setQueryData<MeData>(['me-full'], (old) => old && { ...old, profile: saved.profile });
+            void qc.invalidateQueries({ queryKey: ['me-full'] });
             router.replace('/');
           }} busy={save.isPending} />}
         </>
