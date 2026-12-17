@@ -1,5 +1,6 @@
 /** Which accounts are yours: AE ownership and SE assignments from Salesforce data in Snowhouse. */
 import { q } from '@/lib/db';
+import { memo, SALESFORCE_TTL_MS } from '@/lib/memo';
 
 export type Owner = { name: string; email: string | null; accounts: number; people: number; how: 'yours' | 'assigned' | 'approved' | 'added' | 'requested' };
 export type AccountPreview = { id: string; name: string; contacts: number };
@@ -12,7 +13,11 @@ const EMPLOYEES = 'SALES.RAVEN.RAVEN_EMPLOYEE_WITH_REPORTING_CHAIN';
 const PEOPLE = 'SALES.RAVEN.DIM_PERSON_LATEST_VIEW';
 
 /** Owners detected for this person: accounts they own (AE), and accounts where they're the lead SE. */
-export async function detectOwners(email: string): Promise<{ role: string | null; owners: Owner[] }> {
+export function detectOwners(email: string): Promise<{ role: string | null; owners: Owner[] }> {
+  return memo(`owners:${email}`, SALESFORCE_TTL_MS, () => loadOwners(email));
+}
+
+async function loadOwners(email: string): Promise<{ role: string | null; owners: Owner[] }> {
   const rows = await q<{ NAME: string; EMAIL: string | null; ACCOUNTS: string; HOW: string }>(
     `WITH me AS (SELECT MAX(EMPLOYEE_NAME) AS NAME FROM ${EMPLOYEES} WHERE LOWER(PRIMARY_WORK_EMAIL) = ?),
      acct AS (
@@ -38,6 +43,10 @@ export async function detectOwners(email: string): Promise<{ role: string | null
 /** Account and contact counts for owner names (the book), as the audience query will see them. */
 export async function bookSummary(names: string[]): Promise<Owner[]> {
   if (!names.length) return [];
+  return memo(`book:${JSON.stringify(names)}`, SALESFORCE_TTL_MS, () => loadBook(names));
+}
+
+async function loadBook(names: string[]): Promise<Owner[]> {
   const rows = await q<{ NAME: string; ACCOUNTS: string; PEOPLE: string }>(
     `SELECT ACCOUNT_OWNER AS NAME, COUNT(DISTINCT ACCOUNT_ID) AS ACCOUNTS, COUNT(*) AS PEOPLE
        FROM ${PEOPLE} WHERE ACCOUNT_OWNER IN (${names.map(() => '?').join(', ')}) AND EMAIL IS NOT NULL GROUP BY 1`,

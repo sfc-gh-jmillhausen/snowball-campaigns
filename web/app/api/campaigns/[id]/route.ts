@@ -29,7 +29,7 @@ export const GET = route<P>(async ({ me, profile, params }) => {
     jobs(me.email, spec.id, 15),
     q(`SELECT STEP, COPY_HASH, TEST, RESULT, AT FROM ${STATE}.SC_TEST_RESULT WHERE OWNER_EMAIL = ? AND CAMPAIGN_ID = ?
         ORDER BY AT DESC`, [me.email, spec.id]),
-    importRules(me.email).then((r) => History.load(me.email, r)),
+    History.load(me.email, importRules(me.email)),
   ]);
   const stats = campaignStats(h, spec.id);
   return {

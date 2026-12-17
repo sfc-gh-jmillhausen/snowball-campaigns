@@ -38,12 +38,14 @@ export class History {
   byEmail = new Map<string, Send[]>();
   dne = new Map<string, string>();
 
-  static async load(email: string, rules: ImportRule[]): Promise<History> {
-    const [msgs, evs, dne] = await Promise.all([
+  static async load(email: string, rulesIn: ImportRule[] | Promise<ImportRule[]>): Promise<History> {
+    // Rules only shape parsing, so fetch them alongside the rows rather than first.
+    const [msgs, evs, dne, rules] = await Promise.all([
       q(`SELECT MESSAGE_ID, SOURCE_ID, RECIPIENT, SUBJECT, STATE, LAST_ATTEMPT_AT FROM ${STATE}.SC_MESSAGE
           WHERE OWNER_EMAIL = ? AND STATE IN ('ACCEPTED','UNKNOWN','IN_FLIGHT','QUEUED')`, [email]),
       q(`SELECT MESSAGE_ID, TYPE, AT FROM ${STATE}.SC_EVENT WHERE OWNER_EMAIL = ?`, [email]),
       q(`SELECT EMAIL, REASON FROM ${STATE}.SC_DNE WHERE OWNER_EMAIL = ?`, [email]),
+      rulesIn,
     ]);
     const h = new History();
     const byId = new Map<string, Send>();

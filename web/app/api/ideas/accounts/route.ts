@@ -27,7 +27,7 @@ export const GET = route(async ({ me, profile }) => {
           WHERE ACCOUNT_ID IN (SELECT ACCOUNT_ID FROM p) AND NOT COALESCE(IS_DELETED, FALSE)
           GROUP BY ACCOUNT_ID)
        SELECT p.*, lc.LAST_CONTACTED FROM p LEFT JOIN lc ON lc.ACCOUNT_ID = p.ACCOUNT_ID`, p.book),
-    importRules(me.email).then((r) => History.load(me.email, r)),
+    History.load(me.email, importRules(me.email)),
   ]);
   const now = Date.now() / 1000;
   const acc = new Map<string, { account_id: string; account: string; owner: string; people: number; leaders: number;

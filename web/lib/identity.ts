@@ -13,11 +13,14 @@ export class NotSignedIn extends Error {}
 
 const cache = new Map<string, { me: Me; at: number }>();
 const TTL_MS = 10 * 60 * 1000;
+// Local dev only: the developer's own connection, so the login can't change while the server runs.
+let devLogin: Promise<string> | null = null;
 
 async function currentLogin(): Promise<string> {
   if (!callersRightsActive()) {
-    const { rows } = await snowflake.query<{ U: string }>('SELECT CURRENT_USER() AS U');
-    return rows[0].U;
+    devLogin ??= snowflake.query<{ U: string }>('SELECT CURRENT_USER() AS U').then(({ rows }) => rows[0].U)
+      .catch((e) => { devLogin = null; throw e; });
+    return devLogin;
   }
   const login = (await headers()).get('sf-context-current-user');
   if (!login) throw new NotSignedIn('No signed-in Snowflake user on this request');

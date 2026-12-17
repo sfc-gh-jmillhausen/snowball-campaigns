@@ -9,7 +9,7 @@ export const GET = route(async ({ me, profile }) => {
   if (!profile?.onboarded_at) return { onboarded: false };
   const [campaigns, h, previews, recent] = await Promise.all([
     listCampaigns(me.email),
-    importRules(me.email).then((r) => History.load(me.email, r)),
+    History.load(me.email, importRules(me.email)),
     q(`SELECT BATCH_ID, CAMPAIGN_ID, STEP, ARRAY_SIZE(MESSAGES) AS N, UPDATED_AT FROM ${STATE}.SC_BATCH
         WHERE OWNER_EMAIL = ? AND STATE = 'PREVIEW' AND KIND = 'campaign' ORDER BY UPDATED_AT DESC`, [me.email]),
     jobs(me.email, undefined, 10),

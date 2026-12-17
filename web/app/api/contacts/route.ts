@@ -27,7 +27,7 @@ export const GET = route(async ({ me, profile }) => {
         ORDER BY IFF(m.R IS NULL, 1, 0), CASE p.SENIORITY WHEN 'CxO / Founder' THEN 0 WHEN 'VP' THEN 1 WHEN 'Director / Head of' THEN 2
                  WHEN 'Manager' THEN 3 ELSE 4 END, p.ACCOUNT_NAME, p.LAST_NAME
         LIMIT ${CAP + 1}`, [me.email, ...p.book]),
-    importRules(me.email).then((r) => History.load(me.email, r)),
+    History.load(me.email, importRules(me.email)),
     q(`SELECT DATA:outcomes AS OUTCOMES FROM ${STATE}.SC_BOARD WHERE OWNER_EMAIL = ?`, [me.email]),
     q(`SELECT DATA FROM ${STATE}.SC_ORG WHERE OWNER_EMAIL = ?`, [me.email]),
     listCampaigns(me.email),

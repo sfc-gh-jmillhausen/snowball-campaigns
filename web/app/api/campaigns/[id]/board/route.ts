@@ -21,7 +21,7 @@ async function audience(email: string, id: string) {
 export const GET = route<P>(async ({ me, params }) => {
   if (!isCampaignId(params.id)) throw new UserError('No such campaign', 404);
   const [st, aud, h] = await Promise.all([state(me.email, params.id), audience(me.email, params.id),
-    importRules(me.email).then((r) => History.load(me.email, r))]);
+    History.load(me.email, importRules(me.email))]);
   return computeBoard(params.id, st, aud, h);
 });
 

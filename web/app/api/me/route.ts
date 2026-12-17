@@ -9,14 +9,17 @@ export const dynamic = 'force-dynamic';
 
 /** Who you are, what we detected, and whether your sender is connected. */
 export const GET = route(async ({ me, profile }) => {
-  const [detected, requests] = await Promise.all([detectOwners(me.email), myRequests(me.email)]);
-  const book = profile?.book?.length ? await bookSummary(profile.book) : [];
+  const [detected, requests, book, sender] = await Promise.all([
+    detectOwners(me.email), myRequests(me.email),
+    profile?.book?.length ? bookSummary(profile.book) : Promise.resolve([]),
+    heartbeat(me.email),
+  ]);
   const detectedNames = new Set(detected.owners.map((o) => o.name));
   const approved = new Set(requests.filter((r) => r.state === 'APPROVED').map((r) => r.owner_name));
   return {
     me, profile, detected, requests,
     book: book.map((b) => ({ ...b, how: detectedNames.has(b.name) ? detected.owners.find((o) => o.name === b.name)!.how : approved.has(b.name) ? 'approved' : 'added' })),
-    sender: await heartbeat(me.email),
+    sender,
   };
 });
 
