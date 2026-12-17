@@ -130,7 +130,7 @@ function You({ data, book, setBook, first, setFirst, intro, setIntro }: {
   return (
     <>
       <p style={{ margin: '0 0 14px' }}>
-        Hi {data.me.name.split(' ')[0]}! {role ? <>You&apos;re {role === 'AE' ? 'an AE' : role === 'SE' ? 'an SE' : 'an AE and SE'}, and these are the books you&apos;ll email. </> : <>We didn&apos;t find accounts assigned to you. If you support AEs, ask for their books below; each AE approves before you can email their contacts. </>}
+        Hi {data.me.name.split(' ')[0]}! {role ? <>You&apos;re {role === 'AE' ? 'an AE' : role === 'SE' ? 'an SE' : 'an AE and SE'}, and these are the books you&apos;ll email. </> : <>We didn&apos;t find accounts assigned to you in Salesforce. </>}
         {accounts > 0 && <>That&apos;s <b>{accounts}</b> accounts and <b>{people.toLocaleString()}</b> contacts.</>}
       </p>
       {book.length > 0 && (
@@ -150,10 +150,6 @@ function You({ data, book, setBook, first, setFirst, intro, setIntro }: {
           <button onClick={async () => setCopied(await copyText(`${window.location.origin}/requests`))}>{copied ? 'Copied' : 'Copy approval link'}</button>
         </div>
       )}
-      <div className="panel"><AddBook onAdd={(o) => {
-        if (book.some((b) => b.name === o.name)) return;
-        setBook([...book, data.detected.owners.find((d) => d.name === o.name) ?? o]); // re-adding your own isn't a request
-      }} /></div>
     </>
   );
 }
@@ -196,31 +192,6 @@ function BookRow({ book, onRemove, canRemove }: { book: Owner; onRemove: () => v
         </td></tr>
       )}
     </>
-  );
-}
-
-function AddBook({ onAdd }: { onAdd: (o: Owner) => void }) {
-  const [term, setTerm] = useState('');
-  const { data } = useQuery({
-    queryKey: ['owners', term], enabled: term.trim().length >= 2,
-    queryFn: () => api<{ owners: { name: string; accounts: number }[] }>('/api/me', { body: { q: term } }),
-  });
-  return (
-    <div>
-      <label htmlFor="addbook">Support another AE? Ask for their book (they approve it)</label>
-      <input id="addbook" value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Type an AE's name" style={{ width: 320 }} />
-      {!!data?.owners.length && (
-        <table style={{ maxWidth: 420, marginTop: 6 }}>
-          <tbody>
-            {data.owners.map((o) => (
-              <tr key={o.name} style={{ cursor: 'pointer' }} onClick={() => { onAdd({ name: o.name, email: null, accounts: o.accounts, people: 0, how: 'requested' }); setTerm(''); }}>
-                <td>{o.name}</td><td className="muted">{o.accounts} accounts</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </div>
   );
 }
 
