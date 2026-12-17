@@ -7,8 +7,10 @@ import { clampLimits, DEFAULT_ADDRESS, DEFAULT_TESTS, LIMITS, OPTIONAL_TESTS } f
 
 export const dynamic = 'force-dynamic';
 
-/** Who you are, what we detected, and whether your sender is connected. */
-export const GET = route(async ({ me, profile }) => {
+/** Who you are, what we detected, and whether your sender is connected. `?lite` is just you and your
+ * profile: the page frame only needs that to route, and it skips the slow account lookups. */
+export const GET = route(async ({ me, profile, req }) => {
+  if (new URL(req.url).searchParams.has('lite')) return { me, profile };
   const [detected, requests, book, sender] = await Promise.all([
     detectOwners(me.email), myRequests(me.email),
     profile?.book?.length ? bookSummary(profile.book) : Promise.resolve([]),

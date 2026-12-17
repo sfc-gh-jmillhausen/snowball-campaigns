@@ -36,7 +36,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const expand = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; setOpen(true); };
   const collapse = () => { if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setOpen(false), 150); };
 
-  const meQ = useQuery({ queryKey: ['me-full'], queryFn: () => api<Me>('/api/me') });
+  // The light profile: enough to route. Its key sits under 'me-full', so refreshing that refreshes this.
+  const meQ = useQuery({ queryKey: ['me-full', 'lite'], queryFn: () => api<Me>('/api/me?lite') });
   const me = meQ.data;
   const name = me?.me.name ?? '';
   const role = me?.profile?.role ? ROLE[me.profile.role] ?? me.profile.role : '';

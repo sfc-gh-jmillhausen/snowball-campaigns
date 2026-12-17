@@ -63,9 +63,12 @@ export default function Welcome() {
     mutationFn: async (finish: boolean) => data?.profile?.test_onboarding ? null : api('/api/me', { method: 'PUT', body: { book: (book ?? []).map((b) => b.name), first_name: first, intro, onboarded: finish } }),
   });
 
-  const steps = ['Confirm your accounts', 'Create a campaign', 'Review & approve', 'Send & follow up', 'Connect your sender'];
+  // The intro steps need no data, so they come first: accounts load while the user reads them.
+  const steps = ['Create a campaign', 'Review & approve', 'Send & follow up', 'Confirm your accounts', 'Connect your sender'];
+  const ACCOUNTS = HOW.length;
+  const needsData = step >= ACCOUNTS;
   const next = async () => {
-    if (step === 0) await save.mutateAsync(false);
+    if (step === ACCOUNTS) await save.mutateAsync(false);
     setStep((s) => Math.min(s + 1, steps.length - 1));
   };
 
@@ -81,7 +84,7 @@ export default function Welcome() {
         {steps.map((t, i) => <button key={t} className={i === step ? 'active' : ''} disabled={i > step} onClick={() => setStep(i)}>{t}</button>)}
       </div>
       <ErrorNote error={save.error} />
-      {!data && error ? (
+      {step < ACCOUNTS ? <How i={step} /> : !data && error ? (
         <div className="panel" role="alert">
           <h3>Couldn&apos;t load your accounts</h3>
           <p className="muted">The Snowhouse connection may need a moment or a new sign-in.</p>
@@ -91,26 +94,28 @@ export default function Welcome() {
         </div>
       ) : !data ? <Loader full messages={['Connecting to Snowhouse', 'Checking your accounts', 'Still connecting; the first sign-in can take a minute']} /> : (
         <>
-          {step === 0 && book && (
+          {step === ACCOUNTS && book && (
             <You data={data} book={book} setBook={setBook} first={first} setFirst={setFirst} intro={intro} setIntro={setIntro} />
           )}
-          {step >= 1 && step <= HOW.length && <How i={step - 1} />}
           {step === steps.length - 1 && <Connect data={data} onDone={async () => {
             const saved = await save.mutateAsync(true) as { profile: MeData['profile'] } | null;
             finishTestOnboarding();
             // The page frame reads this same cached profile and would send a just-finished user back
-            // to step 1 if it still said "not onboarded". Use the saved copy now, refresh it behind.
-            if (saved?.profile) qc.setQueryData<MeData>(['me-full'], (old) => old && { ...old, profile: saved.profile });
+            // to the first step if it still said "not onboarded". Use the saved copy now, refresh it behind.
+            if (saved?.profile) {
+              qc.setQueryData<MeData>(['me-full'], (old) => old && { ...old, profile: saved.profile });
+              qc.setQueryData<Pick<MeData, 'me' | 'profile'>>(['me-full', 'lite'], (old) => old && { ...old, profile: saved.profile });
+            }
             void qc.invalidateQueries({ queryKey: ['me-full'] });
             router.replace('/');
           }} busy={save.isPending} />}
         </>
       )}
-      {data && step < steps.length - 1 && (
+      {(data || !needsData) && step < steps.length - 1 && (
         <div className="row" style={{ marginTop: 16 }}>
           <button onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0}>Back</button>
-          <button className="primary" onClick={next} disabled={save.isPending || (step === 0 && (!book?.length || !first.trim()))}>
-            {step === 0 ? 'Confirm' : 'Next'}
+          <button className="primary" onClick={next} disabled={save.isPending || (step === ACCOUNTS && (!book?.length || !first.trim()))}>
+            {step === ACCOUNTS ? 'Confirm' : 'Next'}
           </button>
         </div>
       )}
