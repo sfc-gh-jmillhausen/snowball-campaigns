@@ -1,4 +1,5 @@
 import { bookSummary, detectOwners, searchOwners } from '@/lib/accounts';
+import { isAdmin } from '@/lib/admin';
 import { body, route, UserError } from '@/lib/api';
 import { allowedBooks, myRequests, requestBook } from '@/lib/book-requests';
 import { splitBook } from '@/lib/book-rules';
@@ -24,7 +25,7 @@ export const GET = route(async ({ me, profile: saved, req }) => {
   const detectedNames = new Set(detected.owners.map((o) => o.name));
   const approved = new Set(requests.filter((r) => r.state === 'APPROVED').map((r) => r.owner_name));
   return {
-    me, profile, detected, requests,
+    me, profile, detected, requests, admin: isAdmin(me.email),
     book: book.map((b) => ({ ...b, how: detectedNames.has(b.name) ? detected.owners.find((o) => o.name === b.name)!.how : approved.has(b.name) ? 'approved' : 'added' })),
     sender,
   };

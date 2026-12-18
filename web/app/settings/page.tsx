@@ -14,6 +14,7 @@ type MeData = {
   profile: { first_name: string; intro: string; book: string[]; limits: Limits; required_tests: string[]; role: string | null;
     signature: { html: string; text: string; imported_at: string } | null } | null;
   sender: Heartbeat;
+  admin?: boolean;
 };
 
 const TEST_PROMPT = 'Use the snowball-campaigns-send skill to run a mail-tester check on the first email of my latest Snowball campaign, then tell me the score and what to fix.';
@@ -66,7 +67,7 @@ export default function Settings() {
           <div className="panel">
             <h3>Profile</h3>
             <div>{data.me.name} ({data.me.email}){data.profile.role ? `, ${data.profile.role}` : ''}</div>
-            <div className="muted">Book: {data.profile.book.join(', ') || 'none yet'} <Link href="/welcome">Change</Link> · <Link href="/requests">Book requests</Link></div>
+            <div className="muted">Book: {data.profile.book.join(', ') || 'none yet'} <Link href="/welcome">Change</Link> · <Link href="/requests">Book requests</Link>{data.admin && <> · <Link href="/admin">People using Snowball</Link></>}</div>
             <div className="row" style={{ marginTop: 6 }}>
               <div><label>Sign emails as</label><input value={first} onChange={(e) => setFirst(e.target.value)} /></div>
               <div className="grow"><label>One line about you, for drafts</label><input style={{ width: '100%' }} value={intro} onChange={(e) => setIntro(e.target.value)} /></div>

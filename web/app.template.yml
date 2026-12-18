@@ -40,3 +40,6 @@ run:
 environment_variables:
   - name: SC_STATE_SCHEMA
     value: "DATABASE.SCHEMA"
+  # Comma-separated emails of the people who run the app (People using Snowball page).
+  - name: SC_ADMINS
+    value: ""
