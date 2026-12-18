@@ -61,14 +61,14 @@ export const GET = route(async ({ me, profile }) => {
   return { contacts, capped: rows.length > CAP };
 });
 
-/** Your own notes on a person: No contact / Friendly / Close or champion (or back to automatic), a pipeline
+/** Your own notes on a person: how well you know them (or back to automatic), a pipeline
  *  stage (or automatic), and when you were last in touch (a date, or null to clear it). Stays in Snowball;
  *  nothing is written to Salesforce. */
 export const POST = route(async ({ me, req }) => {
   const { email, relationship: rel, contacted, stage } = await body<{ email: string; relationship?: string; contacted?: string | null; stage?: string }>(req);
   const e = String(email ?? '').trim().toLowerCase();
   if (!/^[^\s@"'<>]{1,200}@[^\s@"'<>]{1,200}$/.test(e)) throw new UserError('Pick a person');
-  if (rel !== undefined && rel !== 'auto' && !RELATIONSHIP_IDS.includes(rel)) throw new UserError('Pick No contact, Friendly or Close / champion');
+  if (rel !== undefined && rel !== 'auto' && !RELATIONSHIP_IDS.includes(rel)) throw new UserError('Pick a relationship');
   if (stage !== undefined && stage !== 'auto' && !STAGE_IDS.includes(stage)) throw new UserError('Pick a stage');
   let at: number | null | undefined;
   if (contacted !== undefined) {

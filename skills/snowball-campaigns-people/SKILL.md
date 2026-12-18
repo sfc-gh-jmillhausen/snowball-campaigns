@@ -53,10 +53,11 @@ Bounced, unsubscribed and do-not-email people sit in Stopped, which isn't a stag
 - `snowball-campaigns board <campaign id>` prints stage counts.
 
 ## Contacts and relationships (web app)
-The app's Contacts page puts everyone in the user's book in one of three fixed relationships, the
-only ones that exist: **No contact** (never replied, no meeting or opportunity logged), **Friendly**
-(a human reply or a logged meeting, registration or opportunity) and **Close / champion** (only
-people the user marks). The user changes these in the app; never invent another relationship.
+The app's Contacts page is a board of how well the user knows each person, in five fixed relationships,
+the only ones that exist: **No contact**, **Engaged** (a human reply, or a logged registration, meeting
+or opportunity; fills in on its own), **Met virtually**, **Met in person** and **Close / champion** (the
+last three only when the user sets them, by dragging a card or in its panel). Email activity (not
+emailed, emailed, replied, stopped) is a filter there, not a column. Never invent another relationship.
 
 Names, titles and LinkedIn links are customer data: keep them local, don't paste them into Slack
 or docs, and never commit them.

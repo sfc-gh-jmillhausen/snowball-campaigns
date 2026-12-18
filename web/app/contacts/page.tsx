@@ -16,17 +16,19 @@ type Contact = { person_id: string; email: string; name: string; title: string; 
 type Contacts = { contacts: Contact[]; capped: boolean };
 type Edit = { email: string; relationship?: string; stage?: string; contacted?: string | null; linkedin?: LinkedIn };
 
-const COLUMNS: { id: Stage; label: string }[] = [...STAGES, { id: 'stopped', label: 'Stopped' }];
-const STAGE_LABEL: Record<string, string> = Object.fromEntries(COLUMNS.map((s) => [s.id, s.label]));
+// Email activity, worked out from sends, replies and campaign-board outcomes: the filter above the board.
+const ACTIVITY: { id: Stage; label: string }[] = [...STAGES, { id: 'stopped', label: 'Stopped' }];
+const STAGE_LABEL: Record<string, string> = Object.fromEntries(ACTIVITY.map((s) => [s.id, s.label]));
 const REL_LABEL: Record<string, string> = Object.fromEntries(RELATIONSHIPS.map((r) => [r.id, r.label]));
+const REL_TONE: Record<string, string> = { friendly: 'info', virtual: 'info', in_person: 'ok', champion: 'ok' };
 const LI = { NONE: 'Not connected', SENT: 'Invite sent', CONNECTED: 'Connected' } as const;
 const PAGE = 40;
 const isoDay = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
 const linkedinHref = (c: Contact) => c.linkedin.url
   ?? `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${c.name} ${c.account}`)}`;
 
-/** Everyone in your book as a pipeline: columns are where they are with you (worked out from emails,
- *  replies and board outcomes, or set by you); relationship and the rest are filters. */
+/** Everyone in your book as a relationship board: columns go from No contact to Close / champion. Engaged
+ *  fills in on its own; drag a card (or use its panel) for the rest. Email activity and the rest are filters. */
 export default function ContactsPage() {
   const qc = useQueryClient();
   const { data, error } = useQuery({ queryKey: ['contacts'], queryFn: () => api<Contacts>('/api/contacts') });
@@ -48,7 +50,7 @@ export default function ContactsPage() {
     onSettled: () => qc.invalidateQueries({ queryKey: ['contacts'] }),
   });
 
-  const [rel, setRel] = useState<Relationship | 'all'>('none');
+  const [activity, setActivity] = useState<Stage | 'all'>('all');
   const [account, setAccount] = useState('');
   const [side, setSide] = useState('');
   const [level, setLevel] = useState('');
@@ -63,12 +65,12 @@ export default function ContactsPage() {
     for (const c of all) m.set(c.account_id, { id: c.account_id, name: c.account, n: (m.get(c.account_id)?.n ?? 0) + 1 });
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [all]);
-  // Everything but relationship, so the relationship counts show what each choice would give.
+  // Everything but activity, so the activity counts show what each choice would give.
   const base = useMemo(() => all.filter((c) => (!account || c.account_id === account) && (!side || c.side === side)
     && (!level || String(c.level) === level)
     && (!term || `${c.name} ${c.title} ${c.account}`.toLowerCase().includes(term.toLowerCase()))), [all, account, side, level, term]);
-  const relCounts = useMemo(() => Object.fromEntries(RELATIONSHIPS.map((r) => [r.id, base.filter((c) => c.relationship === r.id).length])), [base]);
-  const shown = useMemo(() => (rel === 'all' ? base : base.filter((c) => c.relationship === rel)), [base, rel]);
+  const actCounts = useMemo(() => Object.fromEntries(ACTIVITY.map((a) => [a.id, base.filter((c) => c.auto_stage === a.id).length])), [base]);
+  const shown = useMemo(() => (activity === 'all' ? base : base.filter((c) => c.auto_stage === activity)), [base, activity]);
   const person = all.find((c) => c.email === open) ?? null;
 
   return (
@@ -76,7 +78,7 @@ export default function ContactsPage() {
       <div className="row spread">
         <div>
           <h1>Contacts</h1>
-          <div className="muted">Everyone in your book and where they are with you. Stages move on their own from emails, replies and the meetings you log; click anyone to change it yourself.</div>
+          <div className="muted">Everyone in your book, by how well you know them. People move to Engaged on their own when they reply or register; drag a card when you meet someone or they become a champion.</div>
         </div>
         <div className="view-toggle" role="group" aria-label="View">
           {(['board', 'list'] as const).map((v) => (
@@ -90,15 +92,15 @@ export default function ContactsPage() {
       {data && (
         <>
           <div className="filters-bar">
-            <div className="chips" role="group" aria-label="Relationship">
-              {RELATIONSHIPS.map((r) => (
-                <button key={r.id} className={rel === r.id ? "on" : ""} aria-pressed={rel === r.id} title={r.how} onClick={() => setRel(r.id)}>
-                  {r.label} <span className="muted small">{relCounts[r.id].toLocaleString()}</span>
-                </button>
-              ))}
-              <button className={rel === "all" ? "on" : ""} aria-pressed={rel === 'all'} onClick={() => setRel('all')}>
+            <div className="chips" role="group" aria-label="Email activity">
+              <button className={activity === 'all' ? 'on' : ''} aria-pressed={activity === 'all'} onClick={() => setActivity('all')}>
                 Everyone <span className="muted small">{base.length.toLocaleString()}</span>
               </button>
+              {ACTIVITY.filter((a) => a.id !== 'stopped' || actCounts.stopped > 0).map((a) => (
+                <button key={a.id} className={activity === a.id ? 'on' : ''} aria-pressed={activity === a.id} onClick={() => setActivity(a.id)}>
+                  {a.label} <span className="muted small">{actCounts[a.id].toLocaleString()}</span>
+                </button>
+              ))}
             </div>
             <div className="row tight">
               <select aria-label="Account" value={account} onChange={(e) => setAccount(e.target.value)}>
@@ -120,7 +122,7 @@ export default function ContactsPage() {
           </div>
           {data.capped && <p className="muted small">Showing 5,000 people: everyone you&apos;ve emailed, then the most senior. Pick an account to narrow it down.</p>}
           {view === 'board'
-            ? <Board people={shown} onOpen={setOpen} onMove={(email, stage) => edit.mutate({ email, stage })} />
+            ? <Board people={shown} onOpen={setOpen} onMove={(email, relationship) => edit.mutate({ email, relationship })} />
             : <List people={shown} onOpen={setOpen} />}
         </>
       )}
@@ -129,11 +131,14 @@ export default function ContactsPage() {
   );
 }
 
+/** What Snowball would say on its own: Engaged after a reply, registration, meeting or opportunity. */
+const autoRelationship = (c: Contact): Relationship => (c.replied || ['replied', 'meeting', 'opportunity'].includes(c.auto_stage) ? 'friendly' : 'none');
+
 function applyEdit(c: Contact, b: Edit): Contact {
   const n = { ...c };
   if (b.relationship !== undefined) {
     n.manual = b.relationship !== 'auto';
-    n.relationship = b.relationship === 'auto' ? (c.replied ? 'friendly' : 'none') : (b.relationship as Relationship);
+    n.relationship = b.relationship === 'auto' ? autoRelationship(c) : (b.relationship as Relationship);
   }
   if (b.stage !== undefined) {
     n.stage_manual = b.stage !== 'auto';
@@ -149,36 +154,34 @@ function applyEdit(c: Contact, b: Edit): Contact {
   return n;
 }
 
-/** Drag a card to another column to set that stage yourself (Stopped only fills from bounces and
- *  unsubscribes, so nothing drops there). Clicking a card still opens it. */
-function Board({ people, onOpen, onMove }: { people: Contact[]; onOpen: (email: string) => void; onMove: (email: string, stage: Stage) => void }) {
+/** Drag a card to another column to set how well you know them yourself; back to automatic is in its
+ *  panel. Clicking a card still opens it. */
+function Board({ people, onOpen, onMove }: { people: Contact[]; onOpen: (email: string) => void; onMove: (email: string, relationship: Relationship) => void }) {
   const [more, setMore] = useState<Record<string, number>>({});
   const [over, setOver] = useState<string | null>(null);
   const [dragging, setDragging] = useState<Contact | null>(null);
   const by = useMemo(() => {
     const m = new Map<string, Contact[]>();
-    for (const c of people) m.set(c.stage, [...(m.get(c.stage) ?? []), c]);
+    for (const c of people) m.set(c.relationship, [...(m.get(c.relationship) ?? []), c]);
     return m;
   }, [people]);
-  const cols = COLUMNS.filter((s) => s.id !== 'stopped' || (by.get('stopped')?.length ?? 0) > 0);
   return (
     <div className="board pipeline">
-      {cols.map((s) => {
+      {RELATIONSHIPS.map((s) => {
         const list = by.get(s.id) ?? [];
         const limit = more[s.id] ?? PAGE;
         const leaders = list.filter((c) => c.level <= 3).length;
-        const droppable = s.id !== 'stopped';
         return (
-          <div key={s.id} className={`bcol ${s.id === 'stopped' ? 'stopped' : ''} ${over === s.id ? 'drop-over' : ''}`}
-            onDragOver={(e) => { if (droppable && dragging && dragging.stage !== s.id) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(s.id); } }}
+          <div key={s.id} className={`bcol ${over === s.id ? 'drop-over' : ''}`}
+            onDragOver={(e) => { if (dragging && dragging.relationship !== s.id) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(s.id); } }}
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null); }}
             onDrop={(e) => {
               e.preventDefault();
               setOver(null);
-              if (dragging && droppable && dragging.stage !== s.id) onMove(dragging.email, s.id);
+              if (dragging && dragging.relationship !== s.id) onMove(dragging.email, s.id);
               setDragging(null);
             }}>
-            <div className="bcol-head row spread"><b>{s.label}</b><span className="muted small">{list.length.toLocaleString()}</span></div>
+            <div className="bcol-head row spread" title={s.how}><b>{s.label}</b><span className="muted small">{list.length.toLocaleString()}</span></div>
             <div className="bcol-body">
               {list.slice(0, limit).map((c) => (
                 <div key={c.email} className={`bcard ${dragging?.email === c.email ? 'dragging' : ''}`} role="button" tabIndex={0}
@@ -191,8 +194,8 @@ function Board({ people, onOpen, onMove }: { people: Contact[]; onOpen: (email: 
                   <div className="small ellip">{c.account}</div>
                   <div className="row tight bcard-foot">
                     <span className={`li-dot ${c.linkedin.status === 'CONNECTED' ? 'on' : ''}`} title={`LinkedIn: ${LI[c.linkedin.status]}`}>in</span>
-                    {c.relationship !== 'none' && <span className={`pill ${c.relationship === 'champion' ? 'ok' : 'info'}`}>{REL_LABEL[c.relationship]}</span>}
-                    {c.unsubscribed ? <span className="pill bad">Unsubscribed</span> : c.bounced && <span className="pill bad">Bounced</span>}
+                    {c.unsubscribed ? <span className="pill bad">Unsubscribed</span> : c.bounced ? <span className="pill bad">Bounced</span>
+                      : c.auto_stage !== 'new' && c.auto_stage !== 'emailed' && <span className="pill ok">{STAGE_LABEL[c.auto_stage]}</span>}
                     <span className="small muted">{c.last_contacted ? when(c.last_contacted) : 'Never contacted'}</span>
                   </div>
                 </div>
@@ -216,8 +219,9 @@ function List({ people, onOpen }: { people: Contact[]; onOpen: (email: string) =
     { key: 'title', label: 'Title', filter: 'text', value: (c) => c.title },
     { key: 'account', label: 'Account', filter: 'pick', value: (c) => c.account },
     { key: 'level', label: 'Level', filter: 'pick', value: (c) => LEVELS[c.level] },
-    { key: 'stage', label: 'Stage', filter: 'pick', value: (c) => STAGE_LABEL[c.stage] },
-    { key: 'relationship', label: 'Relationship', filter: 'pick', value: (c) => REL_LABEL[c.relationship] },
+    { key: 'relationship', label: 'Relationship', filter: 'pick', value: (c) => REL_LABEL[c.relationship],
+      cell: (c) => <span className={`pill ${REL_TONE[c.relationship] ?? ''}`}>{REL_LABEL[c.relationship]}</span> },
+    { key: 'activity', label: 'Email activity', filter: 'pick', value: (c) => STAGE_LABEL[c.auto_stage] },
     { key: 'linkedin', label: 'LinkedIn', filter: 'pick', value: (c) => LI[c.linkedin.status] },
     { key: 'last', label: 'Last contacted', filter: 'none', value: (c) => (c.last_contacted ? when(c.last_contacted) : 'Never') },
   ];
@@ -244,17 +248,16 @@ function Panel({ c, onClose, onEdit }: { c: Contact; onClose: () => void; onEdit
         <div className="muted small">{c.email}{c.type ? ` · Salesforce ${c.type.toLowerCase()}` : ''}</div>
 
         <table className="brief drawer-fields"><tbody>
-          <tr><th>Stage</th><td>
-            <select aria-label="Stage" value={c.stage_manual ? c.stage : 'auto'} onChange={(e) => onEdit({ stage: e.target.value })}>
-              <option value="auto">Automatic ({STAGE_LABEL[c.auto_stage]})</option>
-              {STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-            </select>
-          </td></tr>
           <tr><th>Relationship</th><td>
             <select aria-label="Relationship" value={c.manual ? c.relationship : 'auto'} onChange={(e) => onEdit({ relationship: e.target.value })}>
-              <option value="auto">Automatic ({c.replied ? 'Friendly, replied' : 'No contact'})</option>
+              <option value="auto">Automatic ({REL_LABEL[autoRelationship(c)]})</option>
               {RELATIONSHIPS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
             </select>
+            <div className="muted small">{RELATIONSHIPS.find((r) => r.id === c.relationship)?.how}.</div>
+          </td></tr>
+          <tr><th>Email activity</th><td>
+            {STAGE_LABEL[c.auto_stage]}{c.last_emailed ? <span className="muted small"> · last email {when(c.last_emailed.at)}</span> : null}
+            <div className="muted small">From your Snowball emails, replies and what you log on campaign boards.</div>
           </td></tr>
           <tr><th>LinkedIn</th><td>
             <div className="row tight" role="group" aria-label="LinkedIn">

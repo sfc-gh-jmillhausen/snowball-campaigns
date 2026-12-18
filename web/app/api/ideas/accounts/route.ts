@@ -12,6 +12,8 @@ const CONTACTS = 'FIVETRAN.SALESFORCE.CONTACT';
 const DUE_DAYS = 60;
 const PER_ACCOUNT = 30;
 const REL = Object.fromEntries(RELATIONSHIPS.map((r) => [r.id, r.label]));
+// Warmest first within an account.
+const RANK: Record<string, number> = { champion: 0, in_person: 5, virtual: 8, friendly: 10, none: 20 };
 
 type Person = { person_id: string; email: string; name: string; title: string; account: string; level: string;
   relationship: string; relationship_id: string; manual: boolean; replied: boolean;
@@ -45,12 +47,12 @@ export const GET = route(async ({ me, profile }) => {
   ]);
   const now = Date.now() / 1000;
   const acc = new Map<string, { account_id: string; account: string; owner: string; people: Person[]; leaders: number;
-    leaders_not_emailed: number; friendly: number; champions: number; last_contacted: number | null }>();
+    leaders_not_emailed: number; friendly: number; met: number; champions: number; last_contacted: number | null }>();
   for (const r of rows) {
     const id = String(r.ACCOUNT_ID);
     const email = String(r.EMAIL);
     const a = acc.get(id) ?? { account_id: id, account: String(r.ACCOUNT_NAME ?? ''), owner: String(r.ACCOUNT_OWNER ?? ''),
-      people: [], leaders: 0, leaders_not_emailed: 0, friendly: 0, champions: 0,
+      people: [], leaders: 0, leaders_not_emailed: 0, friendly: 0, met: 0, champions: 0,
       last_contacted: r.ACCOUNT_LAST == null ? null : Number(r.ACCOUNT_LAST) };
     const sends = (h.byEmail.get(email) ?? []).filter((s) => s.sent);
     const sent = sends.length ? Math.max(...sends.map((s) => s.at)) : null;
@@ -62,21 +64,22 @@ export const GET = route(async ({ me, profile }) => {
     const how = rel.of(email, replied);
     if (level <= 3) { a.leaders++; if (!sends.length) a.leaders_not_emailed++; }
     if (how === 'friendly') a.friendly++;
+    if (how === 'virtual' || how === 'in_person') a.met++;
     if (how === 'champion') a.champions++;
     if (last && (!a.last_contacted || last > a.last_contacted)) a.last_contacted = last;
     a.people.push({ person_id: String(r.PERSON_ID), email, name: `${r.FIRST_NAME ?? ''} ${r.LAST_NAME ?? ''}`.trim(),
       title: String(r.TITLE ?? ''), account: a.account, level: LEVELS[level],
       relationship: REL[how], relationship_id: how, manual: rel.manual(email), replied,
       linkedin: rel.linkedin(String(r.PERSON_ID)), last_contacted: last, contacted_by_you: yours,
-      rank: (how === 'champion' ? 0 : how === 'friendly' ? 10 : 20) + level });
+      rank: RANK[how] + level });
     acc.set(id, a);
   }
+  // Warm first: champions, then people you've met, then people who engaged; then the most leaders never emailed.
+  const warmth = (a: { champions: number; met: number; friendly: number }) => a.champions * 100 + a.met * 10 + a.friendly;
   const due = [...acc.values()]
-    .filter((a) => (a.leaders_not_emailed > 0 || a.friendly + a.champions > 0)
+    .filter((a) => (a.leaders_not_emailed > 0 || warmth(a) > 0)
       && (!a.last_contacted || now - a.last_contacted > DUE_DAYS * 86400))
-    .sort((x, y) => (y.champions + y.friendly > 0 ? 1 : 0) - (x.champions + x.friendly > 0 ? 1 : 0)
-      || y.champions - x.champions || y.friendly - x.friendly
-      || y.leaders_not_emailed - x.leaders_not_emailed || y.people.length - x.people.length)
+    .sort((x, y) => warmth(y) - warmth(x) || y.leaders_not_emailed - x.leaders_not_emailed || y.people.length - x.people.length)
     .map(({ people, ...a }) => ({
       ...a, total: people.length,
       people: people.sort((x, y) => x.rank - y.rank || x.name.localeCompare(y.name)).slice(0, PER_ACCOUNT)

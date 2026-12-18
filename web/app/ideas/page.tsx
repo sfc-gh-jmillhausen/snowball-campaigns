@@ -15,8 +15,8 @@ type Person = { person_id: string; email: string; name: string; title: string; a
   relationship: string; relationship_id: string; manual: boolean; replied: boolean;
   linkedin: { status: 'NONE' | 'SENT' | 'CONNECTED'; url?: string }; last_contacted: number | null; contacted_by_you: number | null };
 type Due = { account_id: string; account: string; owner: string; total: number; leaders: number; leaders_not_emailed: number;
-  friendly: number; champions: number; last_contacted: number | null; people: Person[] };
-const REL_TONE: Record<string, string> = { champion: 'ok', friendly: 'info' };
+  friendly: number; met: number; champions: number; last_contacted: number | null; people: Person[] };
+const REL_TONE: Record<string, string> = { champion: 'ok', in_person: 'ok', virtual: 'info', friendly: 'info' };
 const LI = { NONE: 'Not connected', SENT: 'Invite sent', CONNECTED: 'Connected' } as const;
 const LI_NEXT = { NONE: 'SENT', SENT: 'CONNECTED', CONNECTED: 'NONE' } as const;
 const isoDay = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
@@ -35,7 +35,7 @@ function PersonRow({ p: initial }: { p: Person }) {
   const li = useMutation({ mutationFn: (b: { status: Person['linkedin']['status']; url?: string }) => api('/api/people', { body: { person_id: p.person_id, status: b.status, url: 'url' in b ? b.url : p.linkedin.url } }) });
   const setRel = (id: string) => {
     note.mutate({ relationship: id });
-    const label = id === 'auto' ? (p.replied ? 'Friendly' : 'No contact') : RELATIONSHIPS.find((r) => r.id === id)!.label;
+    const label = id === 'auto' ? (p.replied ? 'Engaged' : 'No contact') : RELATIONSHIPS.find((r) => r.id === id)!.label;
     setP({ ...p, manual: id !== 'auto', relationship_id: id === 'auto' ? (p.replied ? 'friendly' : 'none') : id, relationship: label });
   };
   const saveDay = (value: string | null) => {
@@ -57,7 +57,7 @@ function PersonRow({ p: initial }: { p: Person }) {
       <td>
         <select aria-label={`Relationship with ${p.name}`} className={`pill-select ${REL_TONE[p.relationship_id] ?? ''}`}
           value={p.manual ? p.relationship_id : 'auto'} onChange={(e) => setRel(e.target.value)}>
-          <option value="auto">{p.replied ? 'Friendly (replied)' : 'No contact'}</option>
+          <option value="auto">{p.replied ? 'Engaged (replied)' : 'No contact'}</option>
           {RELATIONSHIPS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
         </select>
       </td>
@@ -231,8 +231,9 @@ function Accounts() {
                     <td><b>{a.account}</b><div className="muted small">{a.owner}</div></td>
                     <td>
                       {a.champions > 0 && <span className="pill ok">{a.champions} {a.champions === 1 ? 'champion' : 'champions'}</span>}{' '}
-                      {a.friendly > 0 && <span className="pill info">{a.friendly} friendly</span>}
-                      {!a.champions && !a.friendly && <span className="muted small">Nobody yet</span>}
+                      {a.met > 0 && <span className="pill ok">{a.met} met</span>}{' '}
+                      {a.friendly > 0 && <span className="pill info">{a.friendly} engaged</span>}
+                      {!a.champions && !a.met && !a.friendly && <span className="muted small">Nobody yet</span>}
                     </td>
                     <td>{a.leaders_not_emailed} of {a.leaders}</td>
                     <td>{a.last_contacted ? when(a.last_contacted) : <span className="muted">Never</span>}</td>

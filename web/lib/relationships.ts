@@ -7,7 +7,7 @@ export type OrgData = {
   org?: unknown;
   /** By Salesforce person ID; set by hand, nothing is scraped. */
   linkedin?: Record<string, LinkedIn>;
-  /** By lowercase email: your pick of No contact / Friendly / Close or champion. */
+  /** By lowercase email: your pick of relationship (lib/contacts RELATIONSHIPS). */
   relationship?: Record<string, string>;
   /** By lowercase email: the last time you were in touch, as you entered it (epoch seconds). */
   contacted?: Record<string, number>;

@@ -3,7 +3,7 @@ import { levelOf, relationship, RELATIONSHIPS, sideOf } from '@/lib/contacts';
 
 describe('contacts', () => {
   it('has exactly three relationships', () => {
-    expect(RELATIONSHIPS.map((r) => r.label)).toEqual(['No contact', 'Friendly', 'Close / champion']);
+    expect(RELATIONSHIPS.map((r) => r.label)).toEqual(['No contact', 'Engaged', 'Met virtually', 'Met in person', 'Close / champion']);
   });
 
   it('a human reply or logged outcome makes someone Friendly; your choice wins, including moving down', () => {

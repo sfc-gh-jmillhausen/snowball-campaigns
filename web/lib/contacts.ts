@@ -1,9 +1,15 @@
 /** Contacts: everyone in your book, by how well you know them and by level. Pure helpers. */
 
+/** How well you know someone, from cold to close: the columns of the Contacts board. Engaged fills in on its
+ *  own (a reply, a registration, or a meeting or opportunity logged on a campaign board); the rest only you
+ *  set, because Snowball can't tell a video call from a coffee. The id 'friendly' is kept for Engaged so
+ *  earlier choices carry over. */
 export const RELATIONSHIPS = [
-  { id: 'none', label: 'No contact', how: 'Never replied, and no meeting or opportunity logged' },
-  { id: 'friendly', label: 'Friendly', how: 'Replied to a campaign, or a meeting, registration or opportunity was logged' },
-  { id: 'champion', label: 'Close / champion', how: 'Only people you mark yourself' },
+  { id: 'none', label: 'No contact', how: 'Haven\u2019t engaged with you yet' },
+  { id: 'friendly', label: 'Engaged', how: 'Replied, registered, or had a meeting or opportunity logged. Moves here on its own' },
+  { id: 'virtual', label: 'Met virtually', how: 'You\u2019ve had a video or phone meeting. Set by you' },
+  { id: 'in_person', label: 'Met in person', how: 'You\u2019ve met face to face. Set by you' },
+  { id: 'champion', label: 'Close / champion', how: 'Someone who goes to bat for you. Set by you' },
 ] as const;
 export type Relationship = (typeof RELATIONSHIPS)[number]['id'];
 export const RELATIONSHIP_IDS: string[] = RELATIONSHIPS.map((r) => r.id);
@@ -20,7 +26,7 @@ export function sideOf(isBuilder: unknown, department: string | null | undefined
   return !department || ['Unknown', 'Other'].includes(department) ? 'Not sure' : 'Business';
 }
 
-/** Your choice wins; otherwise a human reply or a logged outcome makes someone Friendly. */
+/** Your choice wins; otherwise a human reply or a logged outcome makes someone Engaged. */
 export function relationship(auto: { replied: boolean; outcome: boolean }, override?: string | null): Relationship {
   if (override && RELATIONSHIP_IDS.includes(override)) return override as Relationship;
   return auto.replied || auto.outcome ? 'friendly' : 'none';
