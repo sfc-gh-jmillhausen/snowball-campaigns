@@ -3,9 +3,12 @@
 /** One person in your book: the shared pieces of the Relationships drawer and the full contact page.
  *  Both read the same cached list and save through the same edit, so a change in one shows in the other. */
 import { api, when } from '@/lib/client';
+import { copyText } from '@/lib/clipboard';
+import { CalendarCheck, Copy, Mail, Network, NotebookPen } from 'lucide-react';
+import Link from 'next/link';
 import { RELATIONSHIPS, STAGES, type Relationship, type Stage } from '@/lib/contacts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 export type LinkedIn = { status: 'NONE' | 'SENT' | 'CONNECTED'; url?: string };
 export type Contact = { person_id: string; email: string; name: string; title: string; level: number; side: string; account: string;
@@ -83,6 +86,56 @@ export function useCalls(email: string) {
 }
 
 type OnEdit = (b: Omit<Edit, 'email'>) => void;
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** Avatar, name, email (copy) and title: the top of the record, and of the drawer. */
+export function PersonHead({ c }: { c: Contact }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="person-head">
+      <span className="avatar huge" aria-hidden>{initials(c.name)}</span>
+      <div className="grow" style={{ minWidth: 0 }}>
+        <h1>{c.name}</h1>
+        <div className="person-email">
+          <a href={`mailto:${c.email}`}>{c.email}</a>
+          <button className="icon-btn small" aria-label="Copy email" title={copied ? 'Copied' : 'Copy email'}
+            onClick={async () => setCopied(await copyText(c.email))}><Copy size={13} /></button>
+        </div>
+        <div className="muted small ellip">{c.title}{c.title && c.account ? ' · ' : ''}{c.account}</div>
+        <span className={`pill ${REL_TONE[c.relationship] ?? ''}`} style={{ marginTop: 6 }}>{REL_LABEL[c.relationship]}</span>
+      </div>
+    </div>
+  );
+}
+
+/** The row of round buttons under the name. Nothing here sends anything: email opens your mail app. */
+export function QuickActions({ c, onNote, onEdit, extra }: { c: Contact; onNote: () => void; onEdit: OnEdit; extra?: ReactNode }) {
+  return (
+    <div className="quick-actions">
+      <button onClick={onNote}><span><NotebookPen size={16} /></span>Note</button>
+      <a href={`mailto:${c.email}`}><span><Mail size={16} /></span>Email</a>
+      <a href={linkedinHref(c)} target="_blank" rel="noreferrer"><span className="li-glyph">in</span>LinkedIn</a>
+      <button title="Set last contacted to today" onClick={() => onEdit({ contacted: today() })}><span><CalendarCheck size={16} /></span>Touched</button>
+      <Link href={`/people/${c.account_id}`}><span><Network size={16} /></span>Org chart</Link>
+      {extra}
+    </div>
+  );
+}
+
+export function Highlights({ c, calls, compact }: { c: Contact; calls: number | null; compact?: boolean }) {
+  return (
+    <section className={compact ? 'highlights-compact' : 'hs-card'}>
+      {!compact && <div className="hs-card-title">Data highlights</div>}
+      <div className="highlights">
+        <div><span>Relationship</span>{REL_LABEL[c.relationship]}</div>
+        <div><span>Last contacted</span>{c.last_contacted ? when(c.last_contacted) : 'Never'}</div>
+        <div><span>Email activity</span>{c.unsubscribed ? 'Unsubscribed' : c.bounced ? 'Bounced' : STAGE_LABEL[c.auto_stage]}</div>
+        {calls !== null && <div><span>Calls with you</span>{calls}</div>}
+      </div>
+    </section>
+  );
+}
+
 
 /** Quick things you know about someone. Imported notes (from Gong, your earlier Snowball and local notes) are marked until you edit them. */
 export function Notes({ c, onEdit, label = 'Notes' }: { c: Contact; onEdit: OnEdit; label?: string }) {

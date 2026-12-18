@@ -9,13 +9,18 @@ export const dynamic = 'force-dynamic';
 
 /** Who you are, what we detected, and whether your sender is connected. `?lite` is just you and your
  * profile: the page frame only needs that to route, and it skips the slow account lookups. */
-export const GET = route(async ({ me, profile, req }) => {
-  if (new URL(req.url).searchParams.has('lite')) return { me, profile };
-  const [detected, requests, book, sender] = await Promise.all([
-    detectOwners(me.email), myRequests(me.email),
-    profile?.book?.length ? bookSummary(profile.book) : Promise.resolve([]),
-    heartbeat(me.email),
-  ]);
+export const GET = route(async ({ me, profile: saved, req }) => {
+  if (new URL(req.url).searchParams.has('lite')) return { me, profile: saved };
+  let profile = saved;
+  const [detected, requests, sender] = await Promise.all([detectOwners(me.email), myRequests(me.email), heartbeat(me.email)]);
+  // The first time someone shows up as a manager or overlay (already signed up), add their team's books
+  // once. The role is saved with them, so books they remove later stay removed.
+  if (profile && (detected.role === 'Manager' || detected.role === 'Overlay') && profile.role !== detected.role) {
+    const team = detected.owners.filter((o) => o.how === 'team').map((o) => o.name);
+    profile = { ...profile, role: detected.role, book: [...new Set([...profile.book, ...team])] };
+    await saveProfile(profile);
+  }
+  const book = profile?.book?.length ? await bookSummary(profile.book) : [];
   const detectedNames = new Set(detected.owners.map((o) => o.name));
   const approved = new Set(requests.filter((r) => r.state === 'APPROVED').map((r) => r.owner_name));
   return {
