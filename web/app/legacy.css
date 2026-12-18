@@ -299,9 +299,11 @@ body.resizing { cursor: col-resize; user-select: none; }
 
 /* Contact record (full page) and the drawer that leads to it: CRM-style cards. */
 .open-full { white-space: nowrap; font-size: 13px; padding: 4px 10px; }
-.record { display: grid; grid-template-columns: 340px minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.record { display: grid; grid-template-columns: 340px minmax(0, 1fr) 320px; grid-template-areas: "left main side"; gap: 16px; align-items: start; }
+.record-left { grid-area: left; }
+.record-main { grid-area: main; }
+.record-side { grid-area: side; }
 .record-left, .record-main, .record-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.record-left { position: sticky; top: 16px; }
 .hs-card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
 .hs-card > .drawer-section:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
 .hs-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -329,7 +331,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .highlights { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 14px; text-align: center; }
 .highlights div { font-size: 14px; }
 .highlights span { display: block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); margin-bottom: 4px; }
-.highlights-compact .highlights { margin: 14px 0 4px; padding: 10px 0; border-top: 1px solid var(--soft); border-bottom: 1px solid var(--soft);
+.highlights-compact .highlights { margin: 14px 0 0; padding: 10px 0 2px; border-top: 1px solid var(--soft);
   grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .drawer .person-head h1 { font-size: 19px; }
 .feed-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
@@ -355,12 +357,12 @@ body.resizing { cursor: col-resize; user-select: none; }
 .people-list li { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .people-list li .pill { flex-shrink: 0; }
 .assoc { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.assoc-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+/* Narrower: account, campaigns and LinkedIn move under the tabs, beside the person card. */
 @media (max-width: 1240px) {
-  .record { grid-template-columns: 320px minmax(0, 1fr); }
-  .record-side { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .record { grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "left main" "left side"; }
 }
 @media (max-width: 860px) {
-  .record, .record-side { display: flex; flex-direction: column; }
-  .record-left { position: static; }
+  .record { display: flex; flex-direction: column; }
   .highlights { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

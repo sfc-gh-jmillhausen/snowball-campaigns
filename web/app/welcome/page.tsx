@@ -221,7 +221,7 @@ function Why() {
   return (
     <div style={{ maxWidth: 720 }}>
       <p className="why-lead">
-        Snowball is a Cortex Code\u2013first outreach tool for Snowflake sellers. Tell Cortex Code what you want to send, and it
+        Snowball is a Cortex Code-first outreach tool for Snowflake sellers. Tell Cortex Code what you want to send, and it
         writes personal emails for the right people in your book. You approve them here, they go out from your own Gmail, and
         replies and follow-ups are tracked for you.
       </p>

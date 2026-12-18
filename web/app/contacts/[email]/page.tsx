@@ -236,9 +236,11 @@ function AccountCard({ c, colleagues }: { c: Contact; colleagues: Contact[] }) {
     <Card title="Account" count={1}>
       <div className="assoc">
         <b>{c.account}</b>
-        <div className="hs-field"><span>People in your book</span><div>{all.length.toLocaleString()}</div></div>
-        <div className="hs-field"><span>You know</span><div>{known}</div></div>
-        <div className="hs-field"><span>VP and up</span><div>{all.filter((x) => x.level <= 1).length}</div></div>
+        <div className="assoc-stats">
+          <div className="hs-field"><span>In your book</span><div>{all.length.toLocaleString()}</div></div>
+          <div className="hs-field"><span>You know</span><div>{known}</div></div>
+          <div className="hs-field"><span>VP and up</span><div>{all.filter((x) => x.level <= 1).length}</div></div>
+        </div>
         {champions.length > 0 && (
           <div className="row tight" style={{ flexWrap: 'wrap' }}>
             {champions.map((x) => <Link key={x.email} className="pill ok" href={contactHref(x.email)}>{x.name}</Link>)}
