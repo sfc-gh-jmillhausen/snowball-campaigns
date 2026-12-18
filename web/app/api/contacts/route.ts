@@ -1,25 +1,28 @@
 import { body, needProfile, route, UserError } from '@/lib/api';
 import { json, listCampaigns, q, STATE } from '@/lib/db';
 import { userHistory } from '@/lib/history';
-import { levelOf, RELATIONSHIP_IDS, sideOf } from '@/lib/contacts';
+import { levelOf, RELATIONSHIP_IDS, sideOf, STAGE_IDS, stageOf } from '@/lib/contacts';
 import { saveOrg } from '@/lib/org';
 import { relationships, type OrgData } from '@/lib/relationships';
 
 export const dynamic = 'force-dynamic';
 
 const PEOPLE = 'SALES.RAVEN.DIM_PERSON_LATEST_VIEW';
+// Salesforce Contact "Last Contacted Date", by the contact's ID (the person ID for contacts).
+const SF_CONTACTS = 'FIVETRAN.SALESFORCE.CONTACT';
 const CAP = 5000;
 
-/** Everyone in your book with an email, how well you know them, and what you've sent them. */
+/** Everyone in your book with an email: how well you know them, where they are with you, and what you've sent them. */
 export const GET = route(async ({ me, profile }) => {
   const p = needProfile(profile);
   if (!p.book.length) return { contacts: [], capped: false };
   const [rows, h, rel, campaigns] = await Promise.all([
     // Everyone you've emailed always makes the cut; the rest fill in by seniority.
     q(`SELECT p.PERSON_ID, p.FIRST_NAME, p.LAST_NAME, p.TITLE, p.SENIORITY, p.DEPARTMENT, p.EMAIL, p.TYPE,
-              p.ACCOUNT_ID, p.ACCOUNT_NAME, p.ACCOUNT_OWNER
+              p.ACCOUNT_ID, p.ACCOUNT_NAME, p.ACCOUNT_OWNER, DATE_PART(EPOCH_SECOND, c.LAST_CONTACTED_DATE_C) AS SF_LAST
          FROM ${PEOPLE} p
          LEFT JOIN (SELECT DISTINCT LOWER(RECIPIENT) AS R FROM ${STATE}.SC_MESSAGE WHERE OWNER_EMAIL = ?) m ON m.R = LOWER(p.EMAIL)
+         LEFT JOIN ${SF_CONTACTS} c ON c.ID = p.PERSON_ID AND NOT COALESCE(c.IS_DELETED, FALSE)
         WHERE p.ACCOUNT_OWNER IN (${p.book.map(() => '?').join(', ')}) AND p.EMAIL IS NOT NULL
           AND NOT COALESCE(p.IS_SNOWFLAKE_EMPLOYEE, FALSE)
       QUALIFY ROW_NUMBER() OVER (PARTITION BY LOWER(p.EMAIL) ORDER BY IFF(p.TYPE = 'Contact', 0, 1), p.PERSON_ID) = 1
@@ -35,13 +38,20 @@ export const GET = route(async ({ me, profile }) => {
     const email = String(r.EMAIL).toLowerCase();
     const sends = (h.byEmail.get(email) ?? []).filter((s) => s.sent).sort((a, b) => b.at - a.at);
     const o = h.outcome(email);
+    const yours = rel.contacted(email);
+    const sf = r.SF_LAST == null ? null : Number(r.SF_LAST);
+    const signals = { sent: sends.length > 0, replied: o.replied, outcomes: rel.outcomes(email), stopped: o.bounced || h.dne.has(email) };
     return {
       person_id: String(r.PERSON_ID), email, name: `${r.FIRST_NAME ?? ''} ${r.LAST_NAME ?? ''}`.trim(),
       title: String(r.TITLE ?? ''), level: levelOf(r.SENIORITY as string), side: sideOf(false, r.DEPARTMENT as string),
       account: String(r.ACCOUNT_NAME ?? ''), account_id: String(r.ACCOUNT_ID ?? ''), type: String(r.TYPE ?? ''),
       relationship: rel.of(email, o.replied),
       manual: rel.manual(email),
-      replied: o.replied, bounced: o.bounced,
+      // Your pick of stage wins; auto_stage is what Snowball works out, for "back to automatic".
+      stage: stageOf(signals, rel.stage(email)), auto_stage: stageOf(signals), stage_manual: !!rel.stage(email),
+      replied: o.replied, bounced: o.bounced, unsubscribed: h.dne.has(email),
+      linkedin: rel.linkedin(String(r.PERSON_ID)),
+      last_contacted: Math.max(sends[0]?.at ?? 0, sf ?? 0, yours ?? 0) || null, contacted_by_you: yours,
       last_emailed: sends[0] ? { campaign: names.get(sends[0].campaign ?? '') ?? 'Earlier email', at: sends[0].at } : null,
       history: sends.slice(0, 20).map((s) => ({ campaign: names.get(s.campaign ?? '') ?? 'Earlier email', step: s.step, at: s.at })),
     };
@@ -51,13 +61,15 @@ export const GET = route(async ({ me, profile }) => {
   return { contacts, capped: rows.length > CAP };
 });
 
-/** Your own notes on a person: No contact / Friendly / Close or champion (or back to automatic), and when
- *  you were last in touch (a date, or null to clear it). Stays in Snowball; nothing is written to Salesforce. */
+/** Your own notes on a person: No contact / Friendly / Close or champion (or back to automatic), a pipeline
+ *  stage (or automatic), and when you were last in touch (a date, or null to clear it). Stays in Snowball;
+ *  nothing is written to Salesforce. */
 export const POST = route(async ({ me, req }) => {
-  const { email, relationship: rel, contacted } = await body<{ email: string; relationship?: string; contacted?: string | null }>(req);
+  const { email, relationship: rel, contacted, stage } = await body<{ email: string; relationship?: string; contacted?: string | null; stage?: string }>(req);
   const e = String(email ?? '').trim().toLowerCase();
   if (!/^[^\s@"'<>]{1,200}@[^\s@"'<>]{1,200}$/.test(e)) throw new UserError('Pick a person');
   if (rel !== undefined && rel !== 'auto' && !RELATIONSHIP_IDS.includes(rel)) throw new UserError('Pick No contact, Friendly or Close / champion');
+  if (stage !== undefined && stage !== 'auto' && !STAGE_IDS.includes(stage)) throw new UserError('Pick a stage');
   let at: number | null | undefined;
   if (contacted !== undefined) {
     at = contacted === null || contacted === '' ? null : Date.parse(`${contacted}T12:00:00Z`) / 1000;
@@ -75,6 +87,11 @@ export const POST = route(async ({ me, req }) => {
     data.contacted ??= {};
     if (at === null) delete data.contacted[e];
     else data.contacted[e] = at;
+  }
+  if (stage !== undefined) {
+    data.stage ??= {};
+    if (stage === 'auto') delete data.stage[e];
+    else data.stage[e] = stage;
   }
   await saveOrg(me.email, data);
   return { ok: true };

@@ -11,12 +11,17 @@ export type OrgData = {
   relationship?: Record<string, string>;
   /** By lowercase email: the last time you were in touch, as you entered it (epoch seconds). */
   contacted?: Record<string, number>;
+  /** By lowercase email: a pipeline stage you set by hand. */
+  stage?: Record<string, string>;
 };
 export type Relationships = {
   of: (email: string, replied: boolean) => Relationship;
   manual: (email: string) => boolean;
   linkedin: (personId: string) => LinkedIn;
   contacted: (email: string) => number | null;
+  /** Meeting or opportunity logged on any campaign board. */
+  outcomes: (email: string) => Set<string>;
+  stage: (email: string) => string | null;
 };
 
 export async function relationships(owner: string): Promise<Relationships> {
@@ -24,7 +29,12 @@ export async function relationships(owner: string): Promise<Relationships> {
     q(`SELECT DATA:outcomes AS OUTCOMES FROM ${STATE}.SC_BOARD WHERE OWNER_EMAIL = ?`, [owner]),
     q(`SELECT DATA FROM ${STATE}.SC_ORG WHERE OWNER_EMAIL = ?`, [owner]),
   ]);
-  const outcomes = new Set(boards.flatMap((b) => json<{ email: string }[]>(b.OUTCOMES, []).map((o) => String(o.email).toLowerCase())));
+  const outcomes = new Map<string, Set<string>>();
+  for (const b of boards)
+    for (const o of json<{ email: string; kind?: string }[]>(b.OUTCOMES, [])) {
+      const e = String(o.email).toLowerCase();
+      outcomes.set(e, (outcomes.get(e) ?? new Set()).add(String(o.kind ?? 'outcome')));
+    }
   const data = json<OrgData>(org[0]?.DATA, {});
   const overrides = data.relationship ?? {};
   return {
@@ -32,5 +42,7 @@ export async function relationships(owner: string): Promise<Relationships> {
     manual: (email) => email in overrides,
     linkedin: (id) => data.linkedin?.[id] ?? { status: 'NONE' },
     contacted: (email) => data.contacted?.[email] ?? null,
+    outcomes: (email) => outcomes.get(email) ?? new Set(),
+    stage: (email) => data.stage?.[email] ?? null,
   };
 }

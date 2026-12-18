@@ -25,3 +25,25 @@ export function relationship(auto: { replied: boolean; outcome: boolean }, overr
   if (override && RELATIONSHIP_IDS.includes(override)) return override as Relationship;
   return auto.replied || auto.outcome ? 'friendly' : 'none';
 }
+
+/** Where someone is with you, across every campaign. Columns on the Contacts board, in order. */
+export const STAGES = [
+  { id: 'new', label: 'Not emailed' },
+  { id: 'emailed', label: 'Emailed' },
+  { id: 'replied', label: 'Replied' },
+  { id: 'meeting', label: 'Meeting set' },
+  { id: 'opportunity', label: 'Opportunity' },
+] as const;
+export type Stage = (typeof STAGES)[number]['id'] | 'stopped';
+export const STAGE_IDS: string[] = STAGES.map((s) => s.id);
+
+/** Your pick wins; then the furthest thing that happened. Bounced or unsubscribed people stop, unless
+ *  they got further than that (a meeting is still a meeting). */
+export function stageOf(a: { sent: boolean; replied: boolean; outcomes: Set<string>; stopped: boolean }, override?: string | null): Stage {
+  if (override && STAGE_IDS.includes(override)) return override as Stage;
+  if (a.outcomes.has('opportunity')) return 'opportunity';
+  if (a.outcomes.has('meeting')) return 'meeting';
+  if (a.replied) return 'replied';
+  if (a.stopped) return 'stopped';
+  return a.sent ? 'emailed' : 'new';
+}

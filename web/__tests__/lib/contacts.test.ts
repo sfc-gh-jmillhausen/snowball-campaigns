@@ -22,3 +22,19 @@ describe('contacts', () => {
     expect(sideOf(false, 'Unknown')).toBe('Not sure');
   });
 });
+
+describe('stageOf', () => {
+  const base = { sent: false, replied: false, outcomes: new Set<string>(), stopped: false };
+  it('goes as far as what happened, and your pick wins', async () => {
+    const { stageOf } = await import('@/lib/contacts');
+    expect(stageOf(base)).toBe('new');
+    expect(stageOf({ ...base, sent: true })).toBe('emailed');
+    expect(stageOf({ ...base, sent: true, replied: true })).toBe('replied');
+    expect(stageOf({ ...base, sent: true, outcomes: new Set(['meeting']) })).toBe('meeting');
+    expect(stageOf({ ...base, outcomes: new Set(['meeting', 'opportunity']) })).toBe('opportunity');
+    expect(stageOf({ ...base, sent: true, stopped: true })).toBe('stopped');
+    expect(stageOf({ ...base, stopped: true, outcomes: new Set(['meeting']) })).toBe('meeting');
+    expect(stageOf({ ...base, sent: true }, 'meeting')).toBe('meeting');
+    expect(stageOf({ ...base, sent: true }, 'nonsense')).toBe('emailed');
+  });
+});

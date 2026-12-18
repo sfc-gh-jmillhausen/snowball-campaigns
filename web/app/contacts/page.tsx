@@ -1,46 +1,61 @@
 'use client';
 
+import { FilterTable, type Col } from '@/components/filter-table';
 import { Loader } from '@/components/loader';
 import { ErrorNote, Shell } from '@/components/shell';
 import { api, when } from '@/lib/client';
-import { LEVELS, RELATIONSHIPS, type Relationship } from '@/lib/contacts';
+import { LEVELS, RELATIONSHIPS, STAGES, type Relationship, type Stage } from '@/lib/contacts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Fragment, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
+type LinkedIn = { status: 'NONE' | 'SENT' | 'CONNECTED'; url?: string };
 type Contact = { person_id: string; email: string; name: string; title: string; level: number; side: string; account: string;
-  account_id: string; type: string; relationship: Relationship; manual: boolean; replied: boolean; bounced: boolean;
+  account_id: string; type: string; relationship: Relationship; manual: boolean; stage: Stage; auto_stage: Stage; stage_manual: boolean;
+  replied: boolean; bounced: boolean; unsubscribed: boolean; linkedin: LinkedIn; last_contacted: number | null; contacted_by_you: number | null;
   last_emailed: { campaign: string; at: number } | null; history: { campaign: string; step: number; at: number }[] };
+type Contacts = { contacts: Contact[]; capped: boolean };
+type Edit = { email: string; relationship?: string; stage?: string; contacted?: string | null; linkedin?: LinkedIn };
 
-/** Everyone in your book: who you know, by how well and by level. Relationship tabs are a fixed set. */
+const COLUMNS: { id: Stage; label: string }[] = [...STAGES, { id: 'stopped', label: 'Stopped' }];
+const STAGE_LABEL: Record<string, string> = Object.fromEntries(COLUMNS.map((s) => [s.id, s.label]));
+const REL_LABEL: Record<string, string> = Object.fromEntries(RELATIONSHIPS.map((r) => [r.id, r.label]));
+const LI = { NONE: 'Not connected', SENT: 'Invite sent', CONNECTED: 'Connected' } as const;
+const PAGE = 40;
+const isoDay = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
+const linkedinHref = (c: Contact) => c.linkedin.url
+  ?? `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${c.name} ${c.account}`)}`;
+
+/** Everyone in your book as a pipeline: columns are where they are with you (worked out from emails,
+ *  replies and board outcomes, or set by you); relationship and the rest are filters. */
 export default function ContactsPage() {
   const qc = useQueryClient();
-  const { data, error } = useQuery({ queryKey: ['contacts'], queryFn: () => api<{ contacts: Contact[]; capped: boolean }>('/api/contacts') });
-  type Contacts = { contacts: Contact[]; capped: boolean };
-  const move = useMutation({
-    mutationFn: (b: { email: string; relationship: string }) => api('/api/contacts', { body: b }),
-    // Move the person right away; the save and the reload happen behind it.
+  const { data, error } = useQuery({ queryKey: ['contacts'], queryFn: () => api<Contacts>('/api/contacts') });
+  const edit = useMutation({
+    mutationFn: async (b: Edit) => {
+      const c = data?.contacts.find((x) => x.email === b.email);
+      if (b.linkedin && c) await api('/api/people', { body: { person_id: c.person_id, status: b.linkedin.status, url: b.linkedin.url } });
+      const { linkedin: _li, ...notes } = b;
+      if (Object.keys(notes).length > 1) await api('/api/contacts', { body: notes });
+    },
+    // Change it on screen right away; the save happens behind it.
     onMutate: async (b) => {
       await qc.cancelQueries({ queryKey: ['contacts'] });
       const before = qc.getQueryData<Contacts>(['contacts']);
-      if (before) {
-        qc.setQueryData<Contacts>(['contacts'], {
-          ...before,
-          contacts: before.contacts.map((c) => c.email !== b.email ? c
-            : b.relationship === 'auto' ? { ...c, manual: false }
-            : { ...c, relationship: b.relationship as Relationship, manual: true }),
-        });
-      }
+      if (before) qc.setQueryData<Contacts>(['contacts'], { ...before, contacts: before.contacts.map((c) => (c.email === b.email ? applyEdit(c, b) : c)) });
       return { before };
     },
     onError: (_e, _b, ctx) => { if (ctx?.before) qc.setQueryData(['contacts'], ctx.before); },
     onSettled: () => qc.invalidateQueries({ queryKey: ['contacts'] }),
   });
-  const [tab, setTab] = useState<Relationship>('friendly');
+
+  const [rel, setRel] = useState<Relationship | 'all'>('none');
   const [account, setAccount] = useState('');
   const [side, setSide] = useState('');
+  const [level, setLevel] = useState('');
   const [term, setTerm] = useState('');
+  const [view, setView] = useState<'board' | 'list'>('board');
   const [open, setOpen] = useState<string | null>(null);
-  const [showRest, setShowRest] = useState(false);
+  useEffect(() => { const v = localStorage.getItem('sc-contacts-view'); if (v === 'list' || v === 'board') setView(v); }, []);
 
   const all = data?.contacts ?? [];
   const accounts = useMemo(() => {
@@ -48,85 +63,210 @@ export default function ContactsPage() {
     for (const c of all) m.set(c.account_id, { id: c.account_id, name: c.account, n: (m.get(c.account_id)?.n ?? 0) + 1 });
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [all]);
-  const filtered = useMemo(() => all.filter((c) => (!account || c.account_id === account) && (!side || c.side === side)
-    && (!term || `${c.name} ${c.title}`.toLowerCase().includes(term.toLowerCase()))), [all, account, side, term]);
-  const counts = Object.fromEntries(RELATIONSHIPS.map((r) => [r.id, filtered.filter((c) => c.relationship === r.id).length]));
-  const inTab = filtered.filter((c) => c.relationship === tab);
+  // Everything but relationship, so the relationship counts show what each choice would give.
+  const base = useMemo(() => all.filter((c) => (!account || c.account_id === account) && (!side || c.side === side)
+    && (!level || String(c.level) === level)
+    && (!term || `${c.name} ${c.title} ${c.account}`.toLowerCase().includes(term.toLowerCase()))), [all, account, side, level, term]);
+  const relCounts = useMemo(() => Object.fromEntries(RELATIONSHIPS.map((r) => [r.id, base.filter((c) => c.relationship === r.id).length])), [base]);
+  const shown = useMemo(() => (rel === 'all' ? base : base.filter((c) => c.relationship === rel)), [base, rel]);
+  const person = all.find((c) => c.email === open) ?? null;
 
   return (
     <Shell>
-      <h1>Contacts</h1>
-      <div className="muted">Everyone in your book, by how well you know them. {RELATIONSHIPS.find((r) => r.id === tab)?.how}.</div>
-      <ErrorNote error={error ?? move.error} />
+      <div className="row spread">
+        <div>
+          <h1>Contacts</h1>
+          <div className="muted">Everyone in your book and where they are with you. Stages move on their own from emails, replies and the meetings you log; click anyone to change it yourself.</div>
+        </div>
+        <div className="view-toggle" role="group" aria-label="View">
+          {(['board', 'list'] as const).map((v) => (
+            <button key={v} className={view === v ? 'active' : ''} aria-pressed={view === v}
+              onClick={() => { setView(v); localStorage.setItem('sc-contacts-view', v); }}>{v === 'board' ? 'Board' : 'List'}</button>
+          ))}
+        </div>
+      </div>
+      <ErrorNote error={error ?? edit.error} />
       {!data && !error && <Loader messages={['Loading your book', 'Matching replies and meetings']} />}
       {data && (
         <>
-          <div className="tabs" role="tablist">
-            {RELATIONSHIPS.map((r) => (
-              <button key={r.id} role="tab" aria-selected={tab === r.id} className={tab === r.id ? 'active' : ''} onClick={() => setTab(r.id)}>
-                {r.label} <span className="muted small">{counts[r.id].toLocaleString()}</span>
+          <div className="filters-bar">
+            <div className="chips" role="group" aria-label="Relationship">
+              {RELATIONSHIPS.map((r) => (
+                <button key={r.id} className={rel === r.id ? "on" : ""} aria-pressed={rel === r.id} title={r.how} onClick={() => setRel(r.id)}>
+                  {r.label} <span className="muted small">{relCounts[r.id].toLocaleString()}</span>
+                </button>
+              ))}
+              <button className={rel === "all" ? "on" : ""} aria-pressed={rel === 'all'} onClick={() => setRel('all')}>
+                Everyone <span className="muted small">{base.length.toLocaleString()}</span>
               </button>
-            ))}
+            </div>
+            <div className="row tight">
+              <select aria-label="Account" value={account} onChange={(e) => setAccount(e.target.value)}>
+                <option value="">All accounts ({accounts.length})</option>
+                {accounts.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.n})</option>)}
+              </select>
+              <select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)}>
+                <option value="">All levels</option>
+                {LEVELS.map((l, i) => <option key={l} value={String(i)}>{l}</option>)}
+              </select>
+              <select aria-label="Technical or business" value={side} onChange={(e) => setSide(e.target.value)}>
+                <option value="">Technical and business</option>
+                <option value="Technical">Technical</option>
+                <option value="Business">Business</option>
+                <option value="Not sure">Not sure</option>
+              </select>
+              <input placeholder="Search name, title or account" value={term} onChange={(e) => setTerm(e.target.value)} style={{ minWidth: 240 }} />
+            </div>
           </div>
-          <div className="row" style={{ marginBottom: 10 }}>
-            <select aria-label="Account" value={account} onChange={(e) => setAccount(e.target.value)}>
-              <option value="">All accounts ({accounts.length})</option>
-              {accounts.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.n})</option>)}
-            </select>
-            <select aria-label="Technical or business" value={side} onChange={(e) => setSide(e.target.value)}>
-              <option value="">Technical and business</option>
-              <option value="Technical">Technical</option>
-              <option value="Business">Business</option>
-              <option value="Not sure">Not sure</option>
-            </select>
-            <input className="grow" placeholder="Name or title" value={term} onChange={(e) => setTerm(e.target.value)} />
-          </div>
-          {data.capped && <p className="muted small">Showing 5,000 people: everyone you've emailed, then the most senior. Pick an account to narrow it down.</p>}
-          {!inTab.length && <div className="empty">Nobody here{account || side || term ? ' with these filters' : ''}.</div>}
-          {LEVELS.map((label, level) => {
-            const people = inTab.filter((c) => c.level === level);
-            if (!people.length) return null;
-            const collapsed = level === 4 && !showRest && !term;
-            return (
-              <section key={label} className="contact-level">
-                <h2>{label} <span className="muted small">{people.length.toLocaleString()}</span></h2>
-                {collapsed ? <button onClick={() => setShowRest(true)}>Show {people.length.toLocaleString()} people</button> : (
-                  <table>
-                    <tbody>
-                      <tr><th>Name</th><th>Title</th><th>Account</th><th>Side</th><th>Last emailed</th><th>Relationship</th></tr>
-                      {people.slice(0, 300).map((c) => (
-                        <Fragment key={c.email}>
-                          <tr className="contact-row" onClick={() => setOpen(open === c.email ? null : c.email)}>
-                            <td><b>{c.name}</b>{c.replied && <> <span className="pill ok">Replied</span></>}{c.bounced && <> <span className="pill bad">Bounced</span></>}</td>
-                            <td>{c.title}</td><td>{c.account}</td><td>{c.side}</td>
-                            <td>{c.last_emailed ? <>{c.last_emailed.campaign} <span className="muted small">{when(c.last_emailed.at)}</span></> : <span className="muted">Never</span>}</td>
-                            <td onClick={(e) => e.stopPropagation()}>
-                              <select aria-label={`Relationship for ${c.name}`} value={c.manual ? c.relationship : 'auto'}
-                                onChange={(e) => move.mutate({ email: c.email, relationship: e.target.value })}>
-                                <option value="auto">Automatic ({RELATIONSHIPS.find((r) => r.id === c.relationship)?.label})</option>
-                                {RELATIONSHIPS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
-                              </select>
-                            </td>
-                          </tr>
-                          {open === c.email && (
-                            <tr className="contact-history"><td colSpan={6}>
-                              {c.history.length ? (
-                                <ul className="tight-list">{c.history.map((x, i) => <li key={i}>{x.campaign}, {x.step === 1 ? 'first email' : `follow-up ${x.step - 1}`}, {when(x.at)}</li>)}</ul>
-                              ) : <span className="muted">No campaign emails yet.</span>}
-                              <div className="muted small">{c.email} · {c.type}</div>
-                            </td></tr>
-                          )}
-                        </Fragment>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-                {!collapsed && people.length > 300 && <p className="muted small">Showing 300 of {people.length.toLocaleString()}. Filter to see more.</p>}
-              </section>
-            );
-          })}
+          {data.capped && <p className="muted small">Showing 5,000 people: everyone you&apos;ve emailed, then the most senior. Pick an account to narrow it down.</p>}
+          {view === 'board' ? <Board people={shown} onOpen={setOpen} /> : <List people={shown} onOpen={setOpen} />}
         </>
       )}
+      {person && <Panel c={person} onClose={() => setOpen(null)} onEdit={(b) => edit.mutate({ email: person.email, ...b })} />}
     </Shell>
+  );
+}
+
+function applyEdit(c: Contact, b: Edit): Contact {
+  const n = { ...c };
+  if (b.relationship !== undefined) {
+    n.manual = b.relationship !== 'auto';
+    n.relationship = b.relationship === 'auto' ? (c.replied ? 'friendly' : 'none') : (b.relationship as Relationship);
+  }
+  if (b.stage !== undefined) {
+    n.stage_manual = b.stage !== 'auto';
+    n.stage = b.stage === 'auto' ? c.auto_stage : (b.stage as Stage);
+  }
+  if (b.contacted !== undefined) {
+    const yours = b.contacted ? Date.parse(`${b.contacted}T12:00:00Z`) / 1000 : null;
+    const others = c.contacted_by_you && c.last_contacted === c.contacted_by_you ? c.last_emailed?.at ?? null : c.last_contacted;
+    n.contacted_by_you = yours;
+    n.last_contacted = Math.max(others ?? 0, yours ?? 0) || null;
+  }
+  if (b.linkedin) n.linkedin = b.linkedin;
+  return n;
+}
+
+function Board({ people, onOpen }: { people: Contact[]; onOpen: (email: string) => void }) {
+  const [more, setMore] = useState<Record<string, number>>({});
+  const by = useMemo(() => {
+    const m = new Map<string, Contact[]>();
+    for (const c of people) m.set(c.stage, [...(m.get(c.stage) ?? []), c]);
+    return m;
+  }, [people]);
+  const cols = COLUMNS.filter((s) => s.id !== 'stopped' || (by.get('stopped')?.length ?? 0) > 0);
+  return (
+    <div className="board pipeline">
+      {cols.map((s) => {
+        const list = by.get(s.id) ?? [];
+        const limit = more[s.id] ?? PAGE;
+        const leaders = list.filter((c) => c.level <= 3).length;
+        return (
+          <div key={s.id} className={`bcol ${s.id === 'stopped' ? 'stopped' : ''}`}>
+            <div className="bcol-head row spread"><b>{s.label}</b><span className="muted small">{list.length.toLocaleString()}</span></div>
+            <div className="bcol-body">
+              {list.slice(0, limit).map((c) => (
+                <div key={c.email} className="bcard" role="button" tabIndex={0} onClick={() => onOpen(c.email)}
+                  onKeyDown={(e) => e.key === 'Enter' && onOpen(c.email)}>
+                  <b className="ellip" style={{ display: 'block' }}>{c.name}</b>
+                  <div className="small muted ellip">{c.title}</div>
+                  <div className="small ellip">{c.account}</div>
+                  <div className="row tight bcard-foot">
+                    <span className={`li-dot ${c.linkedin.status === 'CONNECTED' ? 'on' : ''}`} title={`LinkedIn: ${LI[c.linkedin.status]}`}>in</span>
+                    {c.relationship !== 'none' && <span className={`pill ${c.relationship === 'champion' ? 'ok' : 'info'}`}>{REL_LABEL[c.relationship]}</span>}
+                    {c.unsubscribed ? <span className="pill bad">Unsubscribed</span> : c.bounced && <span className="pill bad">Bounced</span>}
+                    <span className="small muted">{c.last_contacted ? when(c.last_contacted) : 'Never contacted'}</span>
+                  </div>
+                </div>
+              ))}
+              {list.length > limit && (
+                <button className="link small" onClick={() => setMore({ ...more, [s.id]: limit + PAGE })}>Show {Math.min(PAGE, list.length - limit)} more</button>
+              )}
+              {!list.length && <div className="bempty small muted">Nobody here</div>}
+            </div>
+            <div className="bcol-foot small muted">{list.length.toLocaleString()} people · {leaders.toLocaleString()} leaders</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function List({ people, onOpen }: { people: Contact[]; onOpen: (email: string) => void }) {
+  const cols: Col<Contact>[] = [
+    { key: 'name', label: 'Name', filter: 'text', value: (c) => c.name, cell: (c) => <b>{c.name}</b> },
+    { key: 'title', label: 'Title', filter: 'text', value: (c) => c.title },
+    { key: 'account', label: 'Account', filter: 'pick', value: (c) => c.account },
+    { key: 'level', label: 'Level', filter: 'pick', value: (c) => LEVELS[c.level] },
+    { key: 'stage', label: 'Stage', filter: 'pick', value: (c) => STAGE_LABEL[c.stage] },
+    { key: 'relationship', label: 'Relationship', filter: 'pick', value: (c) => REL_LABEL[c.relationship] },
+    { key: 'linkedin', label: 'LinkedIn', filter: 'pick', value: (c) => LI[c.linkedin.status] },
+    { key: 'last', label: 'Last contacted', filter: 'none', value: (c) => (c.last_contacted ? when(c.last_contacted) : 'Never') },
+  ];
+  return <FilterTable rows={people} cols={cols} rowKey={(c) => c.email} onRow={(c) => onOpen(c.email)} />;
+}
+
+/** Everything about one person, editable. Saves to your Snowball notes; nothing goes to Salesforce. */
+function Panel({ c, onClose, onEdit }: { c: Contact; onClose: () => void; onEdit: (b: Omit<Edit, 'email'>) => void }) {
+  const [day, setDay] = useState(isoDay(c.last_contacted ?? Date.now() / 1000));
+  const [link, setLink] = useState(c.linkedin.url ?? '');
+  useEffect(() => { setDay(isoDay(c.last_contacted ?? Date.now() / 1000)); setLink(c.linkedin.url ?? ''); }, [c.email]); // eslint-disable-line react-hooks/exhaustive-deps
+  const goodLink = !link || /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\/[^\s"'<>]{1,300}$/.test(link);
+  useEffect(() => { const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc); }, [onClose]);
+  return (
+    <>
+      <div className="drawer-scrim" onClick={onClose} />
+      <aside className="drawer" aria-label={c.name}>
+        <div className="row spread">
+          <h2 style={{ margin: 0 }}><a href={linkedinHref(c)} target="_blank" rel="noreferrer" title={c.linkedin.url ? 'LinkedIn profile' : 'Search LinkedIn'}>{c.name}</a></h2>
+          <button className="link" onClick={onClose} aria-label="Close">Close</button>
+        </div>
+        <div className="muted">{c.title}</div>
+        <div>{c.account} <span className="muted small">· {LEVELS[c.level]} · {c.side}</span></div>
+        <div className="muted small">{c.email}{c.type ? ` · Salesforce ${c.type.toLowerCase()}` : ''}</div>
+
+        <table className="brief drawer-fields"><tbody>
+          <tr><th>Stage</th><td>
+            <select aria-label="Stage" value={c.stage_manual ? c.stage : 'auto'} onChange={(e) => onEdit({ stage: e.target.value })}>
+              <option value="auto">Automatic ({STAGE_LABEL[c.auto_stage]})</option>
+              {STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+            </select>
+          </td></tr>
+          <tr><th>Relationship</th><td>
+            <select aria-label="Relationship" value={c.manual ? c.relationship : 'auto'} onChange={(e) => onEdit({ relationship: e.target.value })}>
+              <option value="auto">Automatic ({c.replied ? 'Friendly, replied' : 'No contact'})</option>
+              {RELATIONSHIPS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+            </select>
+          </td></tr>
+          <tr><th>LinkedIn</th><td>
+            <div className="row tight" role="group" aria-label="LinkedIn">
+              {(['NONE', 'SENT', 'CONNECTED'] as const).map((s) => (
+                <button key={s} className={`small ${c.linkedin.status === s ? 'primary' : ''}`} onClick={() => onEdit({ linkedin: { ...c.linkedin, status: s } })}>{LI[s]}</button>
+              ))}
+            </div>
+            <div className="row tight" style={{ marginTop: 6 }}>
+              <input aria-label="LinkedIn profile link" placeholder="https://www.linkedin.com/in/..." value={link} onChange={(e) => setLink(e.target.value.trim())} style={{ flex: 1 }} />
+              <button className="small" disabled={!goodLink || link === (c.linkedin.url ?? '')}
+                onClick={() => onEdit({ linkedin: { status: c.linkedin.status, ...(link ? { url: link } : {}) } })}>Save link</button>
+            </div>
+            {!goodLink && <div className="small" role="alert">Use their profile link: https://www.linkedin.com/in/...</div>}
+          </td></tr>
+          <tr><th>Last contacted</th><td>
+            <div>{c.last_contacted ? when(c.last_contacted) : 'Never'}{c.contacted_by_you ? <span className="muted small"> (you set {when(c.contacted_by_you)})</span> : null}</div>
+            <div className="row tight" style={{ marginTop: 6 }}>
+              <input type="date" aria-label="Last contacted" value={day} max={isoDay(Date.now() / 1000)} onChange={(e) => setDay(e.target.value)} />
+              <button className="small" disabled={!day} onClick={() => onEdit({ contacted: day })}>Set</button>
+              {c.contacted_by_you && <button className="link small" onClick={() => onEdit({ contacted: null })}>Clear mine</button>}
+            </div>
+            <div className="muted small">The latest of Salesforce, your Snowball emails and the date you set.</div>
+          </td></tr>
+        </tbody></table>
+
+        <h3>Emails</h3>
+        {c.history.length ? (
+          <ul className="tight-list">{c.history.map((x, i) => <li key={i}>{x.campaign}, {x.step === 1 ? 'first email' : `follow-up ${x.step - 1}`}, {when(x.at)}</li>)}</ul>
+        ) : <p className="muted small">No campaign emails yet.</p>}
+      </aside>
+    </>
   );
 }
