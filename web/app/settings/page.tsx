@@ -59,7 +59,17 @@ export default function Settings() {
           <button role="tab" aria-selected={tab === 'admin'} className={tab === 'admin' ? 'active' : ''} onClick={() => pick('admin')}>Admin</button>
         </div>
       )}
-      {tab === 'admin' && data?.admin ? <AdminPanel /> : (<>
+      {tab === 'admin' && data?.admin ? (<>
+      <div className="panel">
+        <h3>Test the first sign-in</h3>
+        <span className="check">
+          <input type="checkbox" checked={testOnboard} disabled={toggleTest.isPending} onChange={(e) => { setTestOnboard(e.target.checked); toggleTest.mutate(e.target.checked); }} />
+          Show me the welcome flow every time I refresh
+        </span>
+        <p className="muted small" style={{ marginBottom: 0 }}>For testing what new users see. Nothing you enter in it is saved. Works in any browser you're signed in on. {testOnboard && <a href="/">Open it now</a>}</p>
+      </div>
+      <AdminPanel />
+      </>) : (<>
       <ErrorNote error={error ?? save.error ?? toggleTest.error} />
       {data && neverConnected && (
         <div className="panel">
@@ -132,15 +142,6 @@ export default function Settings() {
             </div>
             <p className="muted small">Optional. Sends your exact email to mail-tester.com and reports the spam score (8/10 or better is good). The copy check always runs before anything sends.</p>
             <div className="code">{TEST_PROMPT}</div>
-          </div>
-
-          <div className="panel">
-            <h3>Test the first sign-in</h3>
-            <span className="check">
-              <input type="checkbox" checked={testOnboard} disabled={toggleTest.isPending} onChange={(e) => { setTestOnboard(e.target.checked); toggleTest.mutate(e.target.checked); }} />
-              Show me the welcome flow every time I refresh
-            </span>
-            <p className="muted small" style={{ marginBottom: 0 }}>For testing what new users see. Nothing you enter in it is saved. Works in any browser you're signed in on. {testOnboard && <a href="/">Open it now</a>}</p>
           </div>
 
           <div className="row">

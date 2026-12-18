@@ -71,7 +71,8 @@ export const PUT = route(async ({ me, profile, req }) => {
   }
   if (patch.required_tests !== undefined)
     p.required_tests = ['lint', ...patch.required_tests.filter((t) => (OPTIONAL_TESTS as readonly string[]).includes(t))];
-  if (patch.test_onboarding !== undefined) p.test_onboarding = !!patch.test_onboarding;
+  // Testing aid for the people who run Snowball (Settings > Admin).
+  if (patch.test_onboarding !== undefined && isAdmin(me.email)) p.test_onboarding = !!patch.test_onboarding;
   if (patch.onboarded) p.onboarded_at = p.onboarded_at ?? new Date().toISOString();
   if (!p.role) p.role = (detected ?? (await detectOwners(me.email))).role;
   await saveProfile(p);
