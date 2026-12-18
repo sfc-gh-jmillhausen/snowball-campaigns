@@ -81,7 +81,7 @@ export default function Settings() {
           <p className="muted small panel-foot">When a password is needed, a small Mac window pops up to paste it into. It goes straight into your Keychain, never into the chat.</p>
         </div>
       )}
-      {data && !neverConnected && <GmailPanel email={data.me.email} signature={data.profile?.signature ?? null} />}
+      {data && !neverConnected && <GmailPanel email={data.me.email} />}
 
       {data?.profile && limits && (
         <>

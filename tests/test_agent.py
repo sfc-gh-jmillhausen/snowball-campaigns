@@ -245,6 +245,24 @@ def test_signature_is_applied_and_rolled_back_if_the_sender_rejects_it(tmp_path,
     assert html.read_text().startswith("old") and text.read_text().startswith("old")
 
 
+def test_unchanged_signature_is_left_alone(tmp_path, monkeypatch):
+    sig = {"found": True, "html": "same html pat@example.com", "text": "same text pat@example.com"}
+    html, text, calls = _sig_env(tmp_path, monkeypatch, {"messages": {}}, sig)
+    html.write_text(sig["html"] + "\n"), text.write_text(sig["text"] + "\n")
+    assert agent.import_signature({}) == {"applied": False, "unchanged": True}
+    assert "doctor" not in calls
+
+
+def test_signature_is_rechecked_daily_after_it_is_applied(monkeypatch):
+    tries = []
+    monkeypatch.setattr(agent, "import_signature", lambda p: tries.append(1) or {"applied": True, "html": "", "text": "", "imported_at": ""})
+    st = {}
+    agent.maybe_import_signature({}, st, now=10**9)
+    agent.maybe_import_signature({}, st, now=10**9 + 3600)  # an hour later: settled, so no re-check
+    agent.maybe_import_signature({}, st, now=10**9 + agent.SIGNATURE_REFRESH_SECONDS + 1)
+    assert len(tries) == 2 and st["signature"]["applied"]
+
+
 def test_gmail_check_runs_every_six_hours_and_explains_failures(monkeypatch):
     calls = []
 

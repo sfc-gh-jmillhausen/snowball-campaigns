@@ -498,11 +498,13 @@ def ledger_delta(p, st, server_seq=None):
 
 
 # Gmail connection and signature ---------------------------------------------------------
-# The app's Settings shows whether Gmail sending and reading work and the signature that goes on
-# every email. Both are checked here, on this Mac, with the user's own app password.
+# The app's Settings shows whether Gmail sending and reading work. The signature that goes on every
+# email is kept in step with Gmail in the background: copied after setup, then re-checked daily.
+# Both happen here, on this Mac, with the user's own app password.
 
 GMAIL_CHECK_SECONDS = 6 * 3600
 SIGNATURE_RETRY_SECONDS = 1800
+SIGNATURE_REFRESH_SECONDS = 24 * 3600
 
 
 def _plain_gmail(err):
@@ -549,6 +551,8 @@ def import_signature(p, now=None):
         return {"applied": False, "found": False, "note": found.get("reason") or "No signature found in recent Gmail Sent mail"}
     html_path, text_path = _signature_paths()
     old = (html_path.read_text() if html_path.exists() else None, text_path.read_text() if text_path.exists() else None)
+    if old == (found["html"] + "\n", found["text"] + "\n"):
+        return {"applied": False, "unchanged": True}
     write_private(html_path, found["html"] + "\n")
     write_private(text_path, found["text"] + "\n")
     try:
@@ -562,12 +566,13 @@ def import_signature(p, now=None):
 
 
 def maybe_import_signature(p, st, force=False, now=None):
-    """First check-in after setup, a 'Refresh from Gmail' request, or a retry after queued mail went
-    out. Stops trying on its own once it's applied or Gmail has no signature to copy."""
+    """First check-in after setup, then once a day to pick up changes made in Gmail (only applied when
+    the signature actually changed), or sooner when a try had to wait for queued mail to go out."""
     now = now or time.time()
     sig = st.get("signature") or {}
     settled = sig.get("applied") or sig.get("none_found")
-    if not force and (settled or now - sig.get("tried_at", 0) < SIGNATURE_RETRY_SECONDS):
+    wait = SIGNATURE_REFRESH_SECONDS if settled else SIGNATURE_RETRY_SECONDS
+    if not force and now - sig.get("tried_at", 0) < wait:
         return None
     try:
         res = import_signature(p)
