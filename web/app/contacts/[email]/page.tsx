@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  contactHref, Highlights, initials, LastContactedEditor, LI, LinkedInEditor, linkedinHref, Notes, PersonHead, QuickActions, REL_LABEL, REL_TONE,
+  contactHref, Highlights, initials, LastContactedEditor, LI, LinkedInEditor, linkedinHref, Notes, PersonHead, REL_LABEL, REL_TONE,
   RelationshipEditor, useCalls, useContacts, type Call, type Contact, type Edit,
 } from '@/components/contact';
 import { Loader } from '@/components/loader';
@@ -11,7 +11,7 @@ import { LEVELS } from '@/lib/contacts';
 import { CalendarCheck, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Mail, NotebookPen, Phone, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 const TABS = [{ id: 'overview', label: 'Overview' }, { id: 'activities', label: 'Activities' }, { id: 'intelligence', label: 'Intelligence' }] as const;
 type Tab = (typeof TABS)[number]['id'];
@@ -29,7 +29,6 @@ export default function ContactPage() {
   const { data, error, edit } = useContacts();
   const calls = useCalls(email);
   const [tab, setTab] = useState<Tab>('overview');
-  const notesRef = useRef<HTMLDivElement>(null);
   useEffect(() => { const h = window.location.hash.slice(1); if (TABS.some((t) => t.id === h)) setTab(h as Tab); }, []);
   const pick = (t: Tab) => { setTab(t); history.replaceState(null, '', `#${t}`); };
 
@@ -39,7 +38,6 @@ export default function ContactPage() {
   const known = useMemo(() => colleagues.filter((x) => x.relationship !== 'none')
     .sort((a, b) => WARMTH[a.relationship] - WARMTH[b.relationship] || a.level - b.level), [colleagues]);
   const items = useMemo(() => (c ? timeline(c, calls.data?.calls ?? []) : []), [c, calls.data]);
-  const toNotes = () => { pick('overview'); setTimeout(() => { const n = notesRef.current?.querySelector<HTMLElement>('.notes-box, .notes-text'); n?.click(); n?.focus(); }, 50); };
 
   return (
     <Shell>
@@ -52,7 +50,6 @@ export default function ContactPage() {
             <section className="hs-card">
               <Link href="/contacts" className="record-back small"><ChevronLeft size={15} /> Relationships</Link>
               <PersonHead c={c} />
-              <QuickActions c={c} onNote={toNotes} onEdit={onEdit} />
             </section>
             <Card title="About this contact">
               <Field label="Title">{c.title || '--'}</Field>
@@ -75,7 +72,7 @@ export default function ContactPage() {
             {tab === 'overview' && (
               <>
                 <Highlights c={c} calls={calls.data?.calls.length ?? null} />
-                <div ref={notesRef} className="hs-card"><Notes key={c.email} c={c} onEdit={onEdit} label="Notes" /></div>
+                <div className="hs-card"><Notes key={c.email} c={c} onEdit={onEdit} label="Notes" /></div>
                 <Card title="Recent activities" action={items.length > 5 ? <button className="link small" onClick={() => pick('activities')}>See all {items.length}</button> : null}>
                   <Feed items={items} limit={5} loading={calls.isPending} gong={calls.data?.gong ?? true} />
                 </Card>

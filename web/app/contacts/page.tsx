@@ -4,12 +4,11 @@ import { FilterTable, type Col } from '@/components/filter-table';
 import { Loader } from '@/components/loader';
 import { ErrorNote, Shell } from '@/components/shell';
 import {
-  ACTIVITY, contactHref, EmailHistory, Highlights, LastContactedEditor, LI, LinkedInEditor, Notes, PersonHead, QuickActions,
+  ACTIVITY, contactHref, EmailHistory, Highlights, LastContactedEditor, LI, LinkedInEditor, Notes, PersonHead,
   REL_LABEL, REL_TONE, RelationshipEditor, STAGE_LABEL, useContacts, type Contact, type Edit,
 } from '@/components/contact';
 import { when } from '@/lib/client';
 import { LEVELS, RELATIONSHIPS, type Relationship, type Stage } from '@/lib/contacts';
-import { Maximize2 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -201,12 +200,9 @@ function Panel({ c, onClose, onEdit }: { c: Contact; onClose: () => void; onEdit
       <aside className="drawer" aria-label={c.name} style={{ width }}>
         <div className="drawer-handle" role="separator" aria-orientation="vertical" aria-label="Resize panel" title="Drag to resize" onPointerDown={resize} />
         <header className="drawer-head">
-          <PersonHead c={c} />
+          <PersonHead c={c} full />
           <button className="icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)">×</button>
         </header>
-        <QuickActions c={c} onEdit={onEdit}
-          onNote={() => { const n = document.querySelector<HTMLElement>('.drawer .notes-text, .drawer .notes-box'); n?.click(); n?.focus(); }}
-          extra={<Link href={contactHref(c.email)} title="Overview, activities and intelligence"><span><Maximize2 size={16} /></span>Full page</Link>} />
         <Highlights c={c} calls={null} compact />
         <Notes key={c.email} c={c} onEdit={onEdit} />
         <RelationshipEditor c={c} onEdit={onEdit} />

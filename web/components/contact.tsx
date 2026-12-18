@@ -4,10 +4,11 @@
  *  Both read the same cached list and save through the same edit, so a change in one shows in the other. */
 import { api, when } from '@/lib/client';
 import { copyText } from '@/lib/clipboard';
-import { CalendarCheck, Copy, Mail, NotebookPen } from 'lucide-react';
+import { Copy, Maximize2 } from 'lucide-react';
+import Link from 'next/link';
 import { RELATIONSHIPS, STAGES, type Relationship, type Stage } from '@/lib/contacts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export type LinkedIn = { status: 'NONE' | 'SENT' | 'CONNECTED'; url?: string };
 export type Contact = { person_id: string; email: string; name: string; title: string; level: number; side: string; account: string;
@@ -85,16 +86,19 @@ export function useCalls(email: string) {
 }
 
 type OnEdit = (b: Omit<Edit, 'email'>) => void;
-const today = () => new Date().toISOString().slice(0, 10);
 
-/** Avatar, name, email (copy) and title: the top of the record, and of the drawer. */
-export function PersonHead({ c }: { c: Contact }) {
+/** Avatar, name, email (copy) and title: the top of the record, and of the drawer (where `full` adds
+ *  the pop-out to the full page next to the name). */
+export function PersonHead({ c, full }: { c: Contact; full?: boolean }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="person-head">
       <span className="avatar huge" aria-hidden>{initials(c.name)}</span>
       <div className="grow" style={{ minWidth: 0 }}>
-        <h1>{c.name}</h1>
+        <div className="person-name">
+          <h1>{c.name}</h1>
+          {full && <Link className="icon-btn small" href={contactHref(c.email)} aria-label="Open full page" title="Open full page"><Maximize2 size={15} /></Link>}
+        </div>
         <div className="person-email">
           <a href={`mailto:${c.email}`}>{c.email}</a>
           <button className="icon-btn small" aria-label="Copy email" title={copied ? 'Copied' : 'Copy email'}
@@ -103,19 +107,6 @@ export function PersonHead({ c }: { c: Contact }) {
         <div className="muted small ellip">{c.title}{c.title && c.account ? ' · ' : ''}{c.account}</div>
         <span className={`pill ${REL_TONE[c.relationship] ?? ''}`} style={{ marginTop: 6 }}>{REL_LABEL[c.relationship]}</span>
       </div>
-    </div>
-  );
-}
-
-/** The row of round buttons under the name. Nothing here sends anything: email opens your mail app. */
-export function QuickActions({ c, onNote, onEdit, extra }: { c: Contact; onNote: () => void; onEdit: OnEdit; extra?: ReactNode }) {
-  return (
-    <div className="quick-actions">
-      <button onClick={onNote}><span><NotebookPen size={16} /></span>Note</button>
-      <a href={`mailto:${c.email}`}><span><Mail size={16} /></span>Email</a>
-      <a href={linkedinHref(c)} target="_blank" rel="noreferrer"><span className="li-glyph">in</span>LinkedIn</a>
-      <button title="Set last contacted to today" onClick={() => onEdit({ contacted: today() })}><span><CalendarCheck size={16} /></span>Touched</button>
-      {extra}
     </div>
   );
 }
