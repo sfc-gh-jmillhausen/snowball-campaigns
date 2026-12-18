@@ -228,65 +228,108 @@ function List({ people, onOpen }: { people: Contact[]; onOpen: (email: string) =
   return <FilterTable rows={people} cols={cols} rowKey={(c) => c.email} onRow={(c) => onOpen(c.email)} />;
 }
 
-/** Everything about one person, editable. Saves to your Snowball notes; nothing goes to Salesforce. */
+/** Everything about one person, editable. Saves to your Snowball notes; nothing goes to Salesforce.
+ *  Drag the left edge to resize; the width is remembered on this browser. */
 function Panel({ c, onClose, onEdit }: { c: Contact; onClose: () => void; onEdit: (b: Omit<Edit, 'email'>) => void }) {
   const [day, setDay] = useState(isoDay(c.last_contacted ?? Date.now() / 1000));
   const [link, setLink] = useState(c.linkedin.url ?? '');
+  const [width, setWidth] = useState(460);
+  useEffect(() => { const w = Number(localStorage.getItem('sc-drawer-width')); if (w >= 360 && w <= 1000) setWidth(w); }, []);
   useEffect(() => { setDay(isoDay(c.last_contacted ?? Date.now() / 1000)); setLink(c.linkedin.url ?? ''); }, [c.email]); // eslint-disable-line react-hooks/exhaustive-deps
   const goodLink = !link || /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\/[^\s"'<>]{1,300}$/.test(link);
   useEffect(() => { const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc); }, [onClose]);
+  const resize = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const move = (ev: PointerEvent) => setWidth(Math.round(Math.min(Math.max(window.innerWidth - ev.clientX, 360), Math.min(1000, window.innerWidth - 40))));
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      document.body.classList.remove('resizing');
+      setWidth((w) => { localStorage.setItem('sc-drawer-width', String(w)); return w; });
+    };
+    document.body.classList.add('resizing');
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  const initials = c.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const auto = autoRelationship(c);
   return (
     <>
       <div className="drawer-scrim" onClick={onClose} />
-      <aside className="drawer" aria-label={c.name}>
-        <div className="row spread">
-          <h2 style={{ margin: 0 }}><a href={linkedinHref(c)} target="_blank" rel="noreferrer" title={c.linkedin.url ? 'LinkedIn profile' : 'Search LinkedIn'}>{c.name}</a></h2>
-          <button className="link" onClick={onClose} aria-label="Close">Close</button>
+      <aside className="drawer" aria-label={c.name} style={{ width }}>
+        <div className="drawer-handle" role="separator" aria-orientation="vertical" aria-label="Resize panel" title="Drag to resize" onPointerDown={resize} />
+        <header className="drawer-head">
+          <span className="avatar big" aria-hidden>{initials}</span>
+          <div className="grow" style={{ minWidth: 0 }}>
+            <h2>{c.name}</h2>
+            <div className="muted">{c.title}</div>
+            <div className="drawer-account">{c.account}</div>
+          </div>
+          <button className="icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)">×</button>
+        </header>
+        <div className="row tight drawer-tags">
+          <span className="pill">{LEVELS[c.level]}</span>
+          <span className="pill">{c.side}</span>
+          {c.type && <span className="pill">Salesforce {c.type.toLowerCase()}</span>}
+          <a className="pill li-pill" href={linkedinHref(c)} target="_blank" rel="noreferrer">{c.linkedin.url ? 'LinkedIn profile' : 'Find on LinkedIn'} ↗</a>
         </div>
-        <div className="muted">{c.title}</div>
-        <div>{c.account} <span className="muted small">· {LEVELS[c.level]} · {c.side}</span></div>
-        <div className="muted small">{c.email}{c.type ? ` · Salesforce ${c.type.toLowerCase()}` : ''}</div>
+        <div className="muted small drawer-email">{c.email}</div>
 
-        <table className="brief drawer-fields"><tbody>
-          <tr><th>Relationship</th><td>
-            <select aria-label="Relationship" value={c.manual ? c.relationship : 'auto'} onChange={(e) => onEdit({ relationship: e.target.value })}>
-              <option value="auto">Automatic ({REL_LABEL[autoRelationship(c)]})</option>
-              {RELATIONSHIPS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
-            </select>
-            <div className="muted small">{RELATIONSHIPS.find((r) => r.id === c.relationship)?.how}.</div>
-          </td></tr>
-          <tr><th>Email activity</th><td>
-            {STAGE_LABEL[c.auto_stage]}{c.last_emailed ? <span className="muted small"> · last email {when(c.last_emailed.at)}</span> : null}
-            <div className="muted small">From your Snowball emails, replies and what you log on campaign boards.</div>
-          </td></tr>
-          <tr><th>LinkedIn</th><td>
-            <div className="row tight" role="group" aria-label="LinkedIn">
-              {(['NONE', 'SENT', 'CONNECTED'] as const).map((s) => (
-                <button key={s} className={`small ${c.linkedin.status === s ? 'primary' : ''}`} onClick={() => onEdit({ linkedin: { ...c.linkedin, status: s } })}>{LI[s]}</button>
-              ))}
-            </div>
-            <div className="row tight" style={{ marginTop: 6 }}>
-              <input aria-label="LinkedIn profile link" placeholder="https://www.linkedin.com/in/..." value={link} onChange={(e) => setLink(e.target.value.trim())} style={{ flex: 1 }} />
-              <button className="small" disabled={!goodLink || link === (c.linkedin.url ?? '')}
-                onClick={() => onEdit({ linkedin: { status: c.linkedin.status, ...(link ? { url: link } : {}) } })}>Save link</button>
-            </div>
-            {!goodLink && <div className="small" role="alert">Use their profile link: https://www.linkedin.com/in/...</div>}
-          </td></tr>
-          <tr><th>Last contacted</th><td>
-            <div>{c.last_contacted ? when(c.last_contacted) : 'Never'}{c.contacted_by_you ? <span className="muted small"> (you set {when(c.contacted_by_you)})</span> : null}</div>
-            <div className="row tight" style={{ marginTop: 6 }}>
-              <input type="date" aria-label="Last contacted" value={day} max={isoDay(Date.now() / 1000)} onChange={(e) => setDay(e.target.value)} />
-              <button className="small" disabled={!day} onClick={() => onEdit({ contacted: day })}>Set</button>
-              {c.contacted_by_you && <button className="link small" onClick={() => onEdit({ contacted: null })}>Clear mine</button>}
-            </div>
-            <div className="muted small">The latest of Salesforce, your Snowball emails and the date you set.</div>
-          </td></tr>
-        </tbody></table>
+        <section className="drawer-section">
+          <div className="drawer-label">Relationship</div>
+          <div className="choice-row" role="radiogroup" aria-label="Relationship">
+            {RELATIONSHIPS.map((r) => (
+              <button key={r.id} role="radio" aria-checked={c.relationship === r.id} className={c.relationship === r.id ? 'on' : ''}
+                title={r.how} onClick={() => onEdit({ relationship: r.id === auto && !c.manual ? 'auto' : r.id })}>{r.label}</button>
+            ))}
+          </div>
+          <div className="muted small">
+            {RELATIONSHIPS.find((r) => r.id === c.relationship)?.how}.{' '}
+            {c.manual ? <button className="link small" onClick={() => onEdit({ relationship: 'auto' })}>Back to automatic ({REL_LABEL[auto]})</button> : 'Set automatically.'}
+          </div>
+        </section>
 
-        <h3>Emails</h3>
-        {c.history.length ? (
-          <ul className="tight-list">{c.history.map((x, i) => <li key={i}>{x.campaign}, {x.step === 1 ? 'first email' : `follow-up ${x.step - 1}`}, {when(x.at)}</li>)}</ul>
-        ) : <p className="muted small">No campaign emails yet.</p>}
+        <section className="drawer-section">
+          <div className="drawer-label">Email activity</div>
+          <div><span className={`pill ${c.unsubscribed || c.bounced ? 'bad' : c.auto_stage === 'new' ? '' : 'info'}`}>{c.unsubscribed ? 'Unsubscribed' : c.bounced ? 'Bounced' : STAGE_LABEL[c.auto_stage]}</span>
+            {c.last_emailed && <span className="muted small"> Last email {when(c.last_emailed.at)}, {c.last_emailed.campaign}</span>}</div>
+        </section>
+
+        <section className="drawer-section">
+          <div className="drawer-label">LinkedIn</div>
+          <div className="segmented" role="radiogroup" aria-label="LinkedIn">
+            {(['NONE', 'SENT', 'CONNECTED'] as const).map((s) => (
+              <button key={s} role="radio" aria-checked={c.linkedin.status === s} className={c.linkedin.status === s ? 'on' : ''}
+                onClick={() => onEdit({ linkedin: { ...c.linkedin, status: s } })}>{LI[s]}</button>
+            ))}
+          </div>
+          <div className="row tight" style={{ marginTop: 8, flexWrap: 'nowrap' }}>
+            <input aria-label="LinkedIn profile link" placeholder="Paste their profile link" value={link} onChange={(e) => setLink(e.target.value.trim())} style={{ flex: 1, minWidth: 0 }} />
+            <button disabled={!goodLink || link === (c.linkedin.url ?? '')}
+              onClick={() => onEdit({ linkedin: { status: c.linkedin.status, ...(link ? { url: link } : {}) } })}>Save</button>
+          </div>
+          {!goodLink && <div className="small" role="alert">Use their profile link: https://www.linkedin.com/in/...</div>}
+        </section>
+
+        <section className="drawer-section">
+          <div className="drawer-label">Last contacted</div>
+          <div className="drawer-value">{c.last_contacted ? when(c.last_contacted) : 'Never'}{c.contacted_by_you ? <span className="muted small"> (you set {when(c.contacted_by_you)})</span> : null}</div>
+          <div className="row tight" style={{ marginTop: 8 }}>
+            <input type="date" aria-label="Last contacted" value={day} max={isoDay(Date.now() / 1000)} onChange={(e) => setDay(e.target.value)} />
+            <button disabled={!day} onClick={() => onEdit({ contacted: day })}>Set</button>
+            {c.contacted_by_you && <button className="link small" onClick={() => onEdit({ contacted: null })}>Clear mine</button>}
+          </div>
+          <div className="muted small">The latest of Salesforce, your Snowball emails and the date you set.</div>
+        </section>
+
+        <section className="drawer-section">
+          <div className="drawer-label">Emails</div>
+          {c.history.length ? (
+            <ol className="timeline">{c.history.map((x, i) => (
+              <li key={i}><b>{x.campaign}</b><span className="muted small">{x.step === 1 ? 'First email' : `Follow-up ${x.step - 1}`} · {when(x.at)}</span></li>
+            ))}</ol>
+          ) : <p className="muted small" style={{ margin: 0 }}>No campaign emails yet.</p>}
+        </section>
       </aside>
     </>
   );
