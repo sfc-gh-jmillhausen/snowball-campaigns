@@ -32,7 +32,7 @@ export const GET = route(async ({ me, profile: saved, req }) => {
   };
 });
 
-type Patch = Partial<Pick<Profile, 'first_name' | 'intro' | 'book' | 'limits' | 'required_tests' | 'timezone' | 'test_onboarding'>> & { onboarded?: boolean };
+type Patch = Partial<Pick<Profile, 'first_name' | 'book' | 'limits' | 'required_tests' | 'timezone' | 'test_onboarding'>> & { onboarded?: boolean };
 
 export const PUT = route(async ({ me, profile, req }) => {
   const patch = await body<Patch>(req);
@@ -45,7 +45,6 @@ export const PUT = route(async ({ me, profile, req }) => {
   p.login = me.login;
   p.name = me.name;
   if (patch.first_name !== undefined) p.first_name = String(patch.first_name).trim().slice(0, 40);
-  if (patch.intro !== undefined) p.intro = String(patch.intro).slice(0, 400);
   if (patch.timezone !== undefined) p.timezone = String(patch.timezone);
   let requested: string[] = [];
   if (patch.book !== undefined) {

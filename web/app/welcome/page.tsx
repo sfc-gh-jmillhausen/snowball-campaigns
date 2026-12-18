@@ -13,7 +13,7 @@ type Owner = { name: string; email: string | null; accounts: number; people: num
 type AccountPreview = { id: string; name: string; contacts: number };
 type MeData = {
   me: { login: string; email: string; name: string };
-  profile: { first_name: string; intro: string; book: string[]; onboarded_at: string | null; test_onboarding?: boolean } | null;
+  profile: { first_name: string; book: string[]; onboarded_at: string | null; test_onboarding?: boolean } | null;
   detected: { role: string | null; owners: Owner[] };
   book: Owner[];
   requests: { owner_name: string; state: 'PENDING' | 'APPROVED' | 'DECLINED' }[];
@@ -48,7 +48,6 @@ export default function Welcome() {
   const [step, setStep] = useState(0);
   const [book, setBook] = useState<Owner[] | null>(null);
   const [first, setFirst] = useState('');
-  const [intro, setIntro] = useState('');
 
   useEffect(() => {
     if (!data || book) return;
@@ -59,12 +58,11 @@ export default function Welcome() {
       .map((r): Owner => ({ name: r.owner_name, email: null, accounts: 0, people: 0, how: 'requested' }));
     setBook([...start, ...waiting]);
     setFirst((!fresh && data.profile?.first_name) || data.me.name.split(' ')[0]);
-    setIntro((!fresh && data.profile?.intro) || '');
   }, [data, book]);
 
   const save = useMutation({
     // Test runs never save, so the real profile is untouched.
-    mutationFn: async (finish: boolean) => data?.profile?.test_onboarding ? null : api('/api/me', { method: 'PUT', body: { book: (book ?? []).map((b) => b.name), first_name: first, intro, onboarded: finish } }),
+    mutationFn: async (finish: boolean) => data?.profile?.test_onboarding ? null : api('/api/me', { method: 'PUT', body: { book: (book ?? []).map((b) => b.name), first_name: first, onboarded: finish } }),
   });
 
   // The intro steps need no data, so they come first: accounts load while the user reads them.
@@ -101,7 +99,7 @@ export default function Welcome() {
       ) : !data ? <Loader full messages={['Connecting to Snowhouse', 'Checking your accounts', 'Still connecting; the first sign-in can take a minute']} /> : (
         <>
           {step === ACCOUNTS && book && (
-            <You data={data} book={book} setBook={setBook} first={first} setFirst={setFirst} intro={intro} setIntro={setIntro} />
+            <You data={data} book={book} setBook={setBook} first={first} setFirst={setFirst} />
           )}
           {step === steps.length - 1 && <Connect data={data} onDone={async () => {
             const saved = await save.mutateAsync(true) as { profile: MeData['profile'] } | null;
@@ -131,8 +129,8 @@ export default function Welcome() {
 
 const ROLE: Record<string, string> = { AE: 'an AE', SE: 'an SE', 'AE + SE': 'an AE and SE', Manager: 'a manager', Overlay: 'an overlay' };
 
-function You({ data, book, setBook, first, setFirst, intro, setIntro }: {
-  data: MeData; book: Owner[]; setBook: (b: Owner[]) => void; first: string; setFirst: (s: string) => void; intro: string; setIntro: (s: string) => void;
+function You({ data, book, setBook, first, setFirst }: {
+  data: MeData; book: Owner[]; setBook: (b: Owner[]) => void; first: string; setFirst: (s: string) => void;
 }) {
   const role = data.detected.role;
   const owned = book.filter((b) => b.how !== 'requested');

@@ -12,7 +12,7 @@ import { useEffect, useState } from 'react';
 
 type MeData = {
   me: { email: string; name: string };
-  profile: { first_name: string; intro: string; book: string[]; limits: Limits; required_tests: string[]; role: string | null;
+  profile: { first_name: string; book: string[]; limits: Limits; required_tests: string[]; role: string | null;
     signature: { html: string; text: string; imported_at: string } | null } | null;
   sender: Heartbeat;
   admin?: boolean;
@@ -26,7 +26,6 @@ export default function Settings() {
   const { data, error } = useQuery({ queryKey: ['me-full'], queryFn: () => api<MeData>('/api/me') });
   const [limits, setLimits] = useState<Limits | null>(null);
   const [first, setFirst] = useState('');
-  const [intro, setIntro] = useState('');
   const [copied, setCopied] = useState(false);
   const [testCopied, setTestCopied] = useState(false);
   const [practiceCopied, setPracticeCopied] = useState(false);
@@ -41,10 +40,10 @@ export default function Settings() {
   });
   useEffect(() => {
     if (!data?.profile || limits) return;
-    setLimits(data.profile.limits); setFirst(data.profile.first_name); setIntro(data.profile.intro);
+    setLimits(data.profile.limits); setFirst(data.profile.first_name);
   }, [data, limits]);
   const save = useMutation({
-    mutationFn: () => api('/api/me', { method: 'PUT', body: { limits, required_tests: [], first_name: first, intro } }),
+    mutationFn: () => api('/api/me', { method: 'PUT', body: { limits, required_tests: [], first_name: first } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['me-full'] }),
   });
   const live = useQuery({ queryKey: ['sender'], queryFn: () => api<{ sender: Heartbeat; state_schema: string }>('/api/sender') });
@@ -89,9 +88,10 @@ export default function Settings() {
             <h3>Profile</h3>
             <div>{data.me.name} ({data.me.email}){data.profile.role ? `, ${data.profile.role}` : ''}</div>
             <div className="muted">Book: {data.profile.book.join(', ') || 'none yet'} <Link href="/welcome">Change</Link> · <Link href="/requests">Book requests</Link></div>
-            <div className="row" style={{ marginTop: 6 }}>
-              <div><label>Sign emails as</label><input value={first} onChange={(e) => setFirst(e.target.value)} /></div>
-              <div className="grow"><label>One line about you, for drafts</label><input style={{ width: '100%' }} value={intro} onChange={(e) => setIntro(e.target.value)} /></div>
+            <div style={{ marginTop: 10 }}>
+              <label>Sign off as</label>
+              <input value={first} onChange={(e) => setFirst(e.target.value)} />
+              <div className="muted small">The name at the end of every email, just above your signature.</div>
             </div>
           </div>
 
