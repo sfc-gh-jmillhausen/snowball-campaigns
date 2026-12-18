@@ -1,6 +1,8 @@
 import { needProfile, route } from '@/lib/api';
+import { levelOf, LEVELS, RELATIONSHIPS } from '@/lib/contacts';
 import { q } from '@/lib/db';
 import { userHistory } from '@/lib/history';
+import { relationships } from '@/lib/relationships';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,46 +10,71 @@ const PEOPLE = 'SALES.RAVEN.DIM_PERSON_LATEST_VIEW';
 // Salesforce Contact "Last Contacted Date". The Account field of the same name is the latest of these.
 const CONTACTS = 'FIVETRAN.SALESFORCE.CONTACT';
 const DUE_DAYS = 60;
-const LEADER = ['Manager', 'Director / Head of', 'VP', 'CxO / Founder'];
+const PER_ACCOUNT = 30;
+const REL = Object.fromEntries(RELATIONSHIPS.map((r) => [r.id, r.label]));
+
+type Person = { name: string; title: string; level: string; relationship: string; replied: boolean; last_contacted: number | null; rank: number };
 
 /** Accounts in your book nobody has contacted in 60+ days (Salesforce Last Contacted Date, or a Snowball
- *  send if that's newer), with the most leaders you've never emailed first. */
+ *  send if that's newer). Warm ones first (someone there replied or is your champion), then the most leaders
+ *  you've never emailed. Each comes with its people: how well you know them and when they last heard from us. */
 export const GET = route(async ({ me, profile }) => {
   const p = needProfile(profile);
   if (!p.book.length) return { accounts: [] };
-  const [rows, h] = await Promise.all([
+  const [rows, h, rel] = await Promise.all([
     q(`WITH p AS (
-         SELECT ACCOUNT_ID, ACCOUNT_NAME, ACCOUNT_OWNER, LOWER(EMAIL) AS EMAIL, SENIORITY
+         SELECT ACCOUNT_ID, ACCOUNT_NAME, ACCOUNT_OWNER, LOWER(EMAIL) AS EMAIL, SENIORITY, FIRST_NAME, LAST_NAME, TITLE
            FROM ${PEOPLE}
           WHERE ACCOUNT_OWNER IN (${p.book.map(() => '?').join(', ')}) AND EMAIL IS NOT NULL
-            AND NOT COALESCE(IS_SNOWFLAKE_EMPLOYEE, FALSE)),
+            AND NOT COALESCE(IS_SNOWFLAKE_EMPLOYEE, FALSE)
+        QUALIFY ROW_NUMBER() OVER (PARTITION BY LOWER(EMAIL) ORDER BY IFF(TYPE = 'Contact', 0, 1), PERSON_ID) = 1),
        lc AS (
-         SELECT ACCOUNT_ID, DATE_PART(EPOCH_SECOND, MAX(LAST_CONTACTED_DATE_C)) AS LAST_CONTACTED
+         SELECT ACCOUNT_ID, LOWER(EMAIL) AS EMAIL, DATE_PART(EPOCH_SECOND, MAX(LAST_CONTACTED_DATE_C)) AS LAST_CONTACTED
            FROM ${CONTACTS}
-          WHERE ACCOUNT_ID IN (SELECT ACCOUNT_ID FROM p) AND NOT COALESCE(IS_DELETED, FALSE)
-          GROUP BY ACCOUNT_ID)
-       SELECT p.*, lc.LAST_CONTACTED FROM p LEFT JOIN lc ON lc.ACCOUNT_ID = p.ACCOUNT_ID`, p.book),
+          WHERE ACCOUNT_ID IN (SELECT ACCOUNT_ID FROM p) AND NOT COALESCE(IS_DELETED, FALSE) AND LAST_CONTACTED_DATE_C IS NOT NULL
+          GROUP BY 1, 2),
+       lca AS (SELECT ACCOUNT_ID, MAX(LAST_CONTACTED) AS LAST_CONTACTED FROM lc GROUP BY 1)
+       SELECT p.*, lca.LAST_CONTACTED AS ACCOUNT_LAST, c.LAST_CONTACTED AS PERSON_LAST
+         FROM p
+         LEFT JOIN lca ON lca.ACCOUNT_ID = p.ACCOUNT_ID
+         LEFT JOIN lc c ON c.ACCOUNT_ID = p.ACCOUNT_ID AND c.EMAIL = p.EMAIL`, p.book),
     userHistory(me.email),
+    relationships(me.email),
   ]);
   const now = Date.now() / 1000;
-  const acc = new Map<string, { account_id: string; account: string; owner: string; people: number; leaders: number;
-    leaders_not_emailed: number; last_contacted: number | null }>();
+  const acc = new Map<string, { account_id: string; account: string; owner: string; people: Person[]; leaders: number;
+    leaders_not_emailed: number; friendly: number; champions: number; last_contacted: number | null }>();
   for (const r of rows) {
     const id = String(r.ACCOUNT_ID);
+    const email = String(r.EMAIL);
     const a = acc.get(id) ?? { account_id: id, account: String(r.ACCOUNT_NAME ?? ''), owner: String(r.ACCOUNT_OWNER ?? ''),
-      people: 0, leaders: 0, leaders_not_emailed: 0,
-      last_contacted: r.LAST_CONTACTED == null ? null : Number(r.LAST_CONTACTED) };
-    const sends = (h.byEmail.get(String(r.EMAIL)) ?? []).filter((s) => s.sent);
-    const last = sends.length ? Math.max(...sends.map((s) => s.at)) : null;
-    const leader = LEADER.includes(String(r.SENIORITY ?? ''));
-    a.people++;
-    if (leader) a.leaders++;
-    if (leader && !sends.length) a.leaders_not_emailed++;
+      people: [], leaders: 0, leaders_not_emailed: 0, friendly: 0, champions: 0,
+      last_contacted: r.ACCOUNT_LAST == null ? null : Number(r.ACCOUNT_LAST) };
+    const sends = (h.byEmail.get(email) ?? []).filter((s) => s.sent);
+    const sent = sends.length ? Math.max(...sends.map((s) => s.at)) : null;
+    const sf = r.PERSON_LAST == null ? null : Number(r.PERSON_LAST);
+    const last = Math.max(sent ?? 0, sf ?? 0) || null;
+    const level = levelOf(r.SENIORITY as string);
+    const replied = h.outcome(email).replied;
+    const how = rel.of(email, replied);
+    if (level <= 3) { a.leaders++; if (!sends.length) a.leaders_not_emailed++; }
+    if (how === 'friendly') a.friendly++;
+    if (how === 'champion') a.champions++;
     if (last && (!a.last_contacted || last > a.last_contacted)) a.last_contacted = last;
+    a.people.push({ name: `${r.FIRST_NAME ?? ''} ${r.LAST_NAME ?? ''}`.trim(), title: String(r.TITLE ?? ''), level: LEVELS[level],
+      relationship: REL[how], replied, last_contacted: last, rank: (how === 'champion' ? 0 : how === 'friendly' ? 10 : 20) + level });
     acc.set(id, a);
   }
   const due = [...acc.values()]
-    .filter((a) => a.leaders_not_emailed > 0 && (!a.last_contacted || now - a.last_contacted > DUE_DAYS * 86400))
-    .sort((x, y) => y.leaders_not_emailed - x.leaders_not_emailed || y.people - x.people);
+    .filter((a) => (a.leaders_not_emailed > 0 || a.friendly + a.champions > 0)
+      && (!a.last_contacted || now - a.last_contacted > DUE_DAYS * 86400))
+    .sort((x, y) => (y.champions + y.friendly > 0 ? 1 : 0) - (x.champions + x.friendly > 0 ? 1 : 0)
+      || y.champions - x.champions || y.friendly - x.friendly
+      || y.leaders_not_emailed - x.leaders_not_emailed || y.people.length - x.people.length)
+    .map(({ people, ...a }) => ({
+      ...a, total: people.length,
+      people: people.sort((x, y) => x.rank - y.rank || x.name.localeCompare(y.name)).slice(0, PER_ACCOUNT)
+        .map(({ rank: _rank, ...person }) => person),
+    }));
   return { due_days: DUE_DAYS, accounts: due };
 });

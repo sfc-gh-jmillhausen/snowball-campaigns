@@ -237,6 +237,17 @@ def job_batch(sh, job, p):
     return {"new_batches": [nb]}, {"ready": len(nb["messages"]), "batch_id": nb["batch_id"], **nb["detail"]}
 
 
+def job_examples(sh, job, p):
+    """A few emails this campaign really sent, read from Gmail Sent (read-only) as plain text. The app
+    picks the messages (a few per step); the result goes back to the app only as this job's result."""
+    picks = [x for x in (job["payload"].get("picks") or []) if isinstance(x, dict) and x.get("message_id")][:12]
+    if not picks:
+        return {}, {"examples": []}
+    got = {e["message_id"]: e for e in sender(p, "sent-examples", *[x["message_id"] for x in picks]).get("examples", [])}
+    return {}, {"examples": [{**got.get(x["message_id"], {"found": False}), "step": int(x.get("step") or 1),
+                               "message_id": x["message_id"]} for x in picks]}
+
+
 def app_batch(s, step, out):
     """A built batch as the app shows it: sender-ready messages plus who each one is for."""
     batch = json.loads(Path(out["batch"]).read_text())
@@ -595,7 +606,7 @@ def merge_dne(remote):
 
 # loop ---------------------------------------------------------------------------
 
-HANDLERS = {"audience": job_audience, "batch": job_batch}
+HANDLERS = {"audience": job_audience, "batch": job_batch, "examples": job_examples}
 
 
 TEAM_KEY_SECONDS = 3600

@@ -1,5 +1,7 @@
 import { body, needProfile, route, UserError } from '@/lib/api';
 import { getCampaign, jobs, newJob, q, STATE } from '@/lib/db';
+import { pickExamples } from '@/lib/examples';
+import { userHistory } from '@/lib/history';
 import { hasErrors, lintCampaign } from '@/lib/lint';
 import { typeProblems } from '@/lib/campaign-types';
 import { isCampaignId, lockedSteps, validate } from '@/lib/spec';
@@ -7,7 +9,7 @@ import { isCampaignId, lockedSteps, validate } from '@/lib/spec';
 export const dynamic = 'force-dynamic';
 
 type P = { id: string };
-type Ask = { kind: 'audience' | 'batch' | 'test' | 'test_result'; step?: number; variant?: string; test?: 'mail_tester' | 'glockapps' };
+type Ask = { kind: 'audience' | 'batch' | 'test' | 'test_result' | 'examples'; step?: number; variant?: string; test?: 'mail_tester' | 'glockapps' };
 
 /**
  * Work for your sender. It runs on your laptop with your own Snowhouse login, Gmail and keys:
@@ -21,6 +23,16 @@ export const POST = route<P>(async ({ me, profile, params, req }) => {
   if (!spec) throw new UserError('No such campaign', 404);
   const ask = await body<Ask>(req);
   const step = Math.trunc(Number(ask.step ?? 1));
+
+  if (ask.kind === 'examples') {
+    // A few emails this campaign really sent, read from your Gmail Sent by your sender. Picked here,
+    // from your own send history, so the browser never chooses which messages get read.
+    const open = (await jobs(me.email, spec.id, 30)).find((j) => j.kind === 'examples' && ['PENDING', 'CLAIMED'].includes(j.state));
+    if (open) return { job_id: open.job_id, existing: true };
+    const picks = pickExamples(await userHistory(me.email), spec.id);
+    if (!picks.length) throw new UserError('Nothing from this campaign has gone out yet');
+    return { job_id: await newJob(me.email, 'examples', spec.id, { picks }) };
+  }
 
   if (ask.kind === 'audience') {
     const problems = validate(spec, p.limits, false);

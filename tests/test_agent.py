@@ -421,3 +421,20 @@ def test_sign_in_is_kept_in_a_private_file_not_the_keychain(tmp_path, monkeypatc
         os.environ.pop("SF_TEMPORARY_CREDENTIAL_CACHE_DIR", None)
         if hasattr(tc.TokenCache, "_snowball_private"):
             del tc.TokenCache._snowball_private
+
+
+def test_examples_job_reads_the_picked_sent_emails_and_returns_them_by_step(monkeypatch):
+    calls = []
+
+    def fake(p, *args):
+        calls.append(args)
+        return {"examples": [{"message_id": "<a@x.example.com>", "found": True, "subject": "Hi", "text": "Hello"}], "sent": 0}
+
+    monkeypatch.setattr(agent, "sender", fake)
+    job = {"payload": {"picks": [{"message_id": "<a@x.example.com>", "step": 1}, {"message_id": "<b@x.example.com>", "step": 2}, {"step": 3}]}}
+    extra, result = agent.job_examples(None, job, {})
+    assert calls == [("sent-examples", "<a@x.example.com>", "<b@x.example.com>")] and extra == {}
+    assert result["examples"][0] == {"message_id": "<a@x.example.com>", "found": True, "subject": "Hi", "text": "Hello", "step": 1}
+    assert result["examples"][1] == {"message_id": "<b@x.example.com>", "found": False, "step": 2}
+    assert agent.job_examples(None, {"payload": {}}, {}) == ({}, {"examples": []})
+    assert agent.HANDLERS["examples"] is agent.job_examples

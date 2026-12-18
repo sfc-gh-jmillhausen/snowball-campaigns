@@ -1,21 +1,20 @@
 import { body, needProfile, route, UserError } from '@/lib/api';
 import { json, listCampaigns, q, STATE } from '@/lib/db';
 import { userHistory } from '@/lib/history';
-import { levelOf, relationship, RELATIONSHIP_IDS, sideOf } from '@/lib/contacts';
+import { levelOf, RELATIONSHIP_IDS, sideOf } from '@/lib/contacts';
 import { saveOrg } from '@/lib/org';
+import { relationships, type OrgData } from '@/lib/relationships';
 
 export const dynamic = 'force-dynamic';
 
 const PEOPLE = 'SALES.RAVEN.DIM_PERSON_LATEST_VIEW';
 const CAP = 5000;
 
-type OrgData = { org?: unknown; linkedin?: unknown; relationship?: Record<string, string> };
-
 /** Everyone in your book with an email, how well you know them, and what you've sent them. */
 export const GET = route(async ({ me, profile }) => {
   const p = needProfile(profile);
   if (!p.book.length) return { contacts: [], capped: false };
-  const [rows, h, boards, org, campaigns] = await Promise.all([
+  const [rows, h, rel, campaigns] = await Promise.all([
     // Everyone you've emailed always makes the cut; the rest fill in by seniority.
     q(`SELECT p.PERSON_ID, p.FIRST_NAME, p.LAST_NAME, p.TITLE, p.SENIORITY, p.DEPARTMENT, p.EMAIL, p.TYPE,
               p.ACCOUNT_ID, p.ACCOUNT_NAME, p.ACCOUNT_OWNER
@@ -28,12 +27,9 @@ export const GET = route(async ({ me, profile }) => {
                  WHEN 'Manager' THEN 3 ELSE 4 END, p.ACCOUNT_NAME, p.LAST_NAME
         LIMIT ${CAP + 1}`, [me.email, ...p.book]),
     userHistory(me.email),
-    q(`SELECT DATA:outcomes AS OUTCOMES FROM ${STATE}.SC_BOARD WHERE OWNER_EMAIL = ?`, [me.email]),
-    q(`SELECT DATA FROM ${STATE}.SC_ORG WHERE OWNER_EMAIL = ?`, [me.email]),
+    relationships(me.email),
     listCampaigns(me.email),
   ]);
-  const outcomes = new Set(boards.flatMap((b) => json<{ email: string }[]>(b.OUTCOMES, []).map((o) => String(o.email).toLowerCase())));
-  const overrides = json<OrgData>(org[0]?.DATA, {}).relationship ?? {};
   const names = new Map(campaigns.map((c) => [c.spec.id, c.spec.name]));
   const contacts = rows.slice(0, CAP).map((r) => {
     const email = String(r.EMAIL).toLowerCase();
@@ -43,8 +39,8 @@ export const GET = route(async ({ me, profile }) => {
       person_id: String(r.PERSON_ID), email, name: `${r.FIRST_NAME ?? ''} ${r.LAST_NAME ?? ''}`.trim(),
       title: String(r.TITLE ?? ''), level: levelOf(r.SENIORITY as string), side: sideOf(false, r.DEPARTMENT as string),
       account: String(r.ACCOUNT_NAME ?? ''), account_id: String(r.ACCOUNT_ID ?? ''), type: String(r.TYPE ?? ''),
-      relationship: relationship({ replied: o.replied, outcome: outcomes.has(email) }, overrides[email]),
-      manual: email in overrides,
+      relationship: rel.of(email, o.replied),
+      manual: rel.manual(email),
       replied: o.replied, bounced: o.bounced,
       last_emailed: sends[0] ? { campaign: names.get(sends[0].campaign ?? '') ?? 'Earlier email', at: sends[0].at } : null,
       history: sends.slice(0, 20).map((s) => ({ campaign: names.get(s.campaign ?? '') ?? 'Earlier email', step: s.step, at: s.at })),

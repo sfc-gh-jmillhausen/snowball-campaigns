@@ -3,6 +3,7 @@
 import { ErrorNote } from '@/components/shell';
 import { Batches, stepName } from '@/components/campaign/batches';
 import type { Detail } from '@/components/campaign/types';
+import { useExamples, WentOut } from '@/components/campaign/went-out';
 import { typeDef } from '@/lib/campaign-types';
 import { api, changePrompt } from '@/lib/client';
 import { copyText } from '@/lib/clipboard';
@@ -27,6 +28,7 @@ export function CopyTab({ d }: { d: Detail }) {
   const spec = d.spec;
   const keys = Object.keys(spec.variants ?? {});
   const batches = d.batches.filter((b) => b.kind === 'campaign');
+  const ex = useExamples(d);
 
   return (
     <>
@@ -44,10 +46,11 @@ export function CopyTab({ d }: { d: Detail }) {
       {!keys.length && <div className="empty">No emails yet. Use the prompt above to write them with Cortex Code.</div>}
       {keys.length > 0 && (
         <Step title="First email" note={sentNote(d, 1)}>
-          {keys.map((k) => (
+          {1 > d.locked_steps && keys.map((k) => (
             <Version key={k} d={d} step={1} k={k}
               who={VARIANT_LABELS[k] ?? k} count={d.audience?.summary.by_variant?.[k]} why={spec.variants[k].why} />
           ))}
+          {(d.stats.by_step['1']?.sent ?? 0) > 0 && <WentOut step={1} ex={ex} />}
         </Step>
       )}
 
@@ -66,10 +69,11 @@ export function CopyTab({ d }: { d: Detail }) {
               : approval === 'changed' ? <><span className="pill warn">Edited, needs approval</span>{' '}
                   <button className="go" disabled={approve.isPending} onClick={() => approve.mutate(n)}>Approve this copy</button></>
               : n <= d.locked_steps ? <span className="pill">Sent before import</span> : null}>
-            {shown.map((k) => (
+            {n > d.locked_steps && shown.map((k) => (
               <Version key={k} d={d} step={n} k={k}
                 who={shown.length === 1 ? 'Everyone from the first email who hasn’t replied' : VARIANT_LABELS[k] ?? k} />
             ))}
+            {sent > 0 && <WentOut step={n} ex={ex} />}
           </Step>
         );
       })}
@@ -100,7 +104,7 @@ function Step({ title, note, status, children }: { title: string; note: string; 
   );
 }
 
-/** One version: who it's for, how many, why, and the exact email for a sample person. */
+/** One version: who it's for, how many, why, and the pattern email for a sample person. */
 function Version({ d, step, k, who, count, why }: { d: Detail; step: number; k: string; who: string; count?: number; why?: string }) {
   let r: { subject: string; html: string } | null = null;
   try { r = render(d.spec, step, k, 'Alex', { first_name: d.signer, footer_address: DEFAULT_ADDRESS }, { account: 'Example Co' }); } catch { r = null; }

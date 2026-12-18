@@ -254,3 +254,6 @@ button.link:hover { color: var(--navy); }
 .pager { margin-top: 8px; }
 .pager .row.tight { gap: 8px; align-items: center; }
 .filter-table td button { white-space: nowrap; }
+.went-out { margin: 8px 0 16px; }
+.went-out .examples { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; margin-top: 8px; }
+.went-out .mail-body { max-height: 320px; overflow: auto; font-size: 14px; }

@@ -8,22 +8,56 @@ import { api } from '@/lib/client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 type Person = { email: string; first: string; last: string | null; title: string | null; account: string; account_id?: string; tier: string; side: string;
-  type?: string; variant?: string; version_label?: string; reason?: string; email_check?: string };
+  type?: string; variant?: string; version_label?: string; reason?: string; email_check?: string;
+  relationship?: string; progress?: string; last_emailed?: number | null };
 type Aud = { loaded_at: string; included: Person[]; excluded: Person[]; warnings: string[];
   summary: NonNullable<Detail['audience']>['summary'] };
 
 const name = (p: Person) => `${p.first ?? ''} ${p.last ?? ''}`.trim();
 const CHECK_TONE: Record<string, string> = { Verified: 'ok', 'Risky (catch-all)': 'warn', 'Checked before sending': 'info' };
+const PROGRESS_TONE: Record<string, string> = { Replied: 'ok', Bounced: 'bad', Unsubscribed: 'bad', Queued: 'warn' };
+const LEVEL: Record<string, string> = { leader: 'Leader', ic: 'IC' };
+const SIDE: Record<string, string> = { technical: 'Technical', business: 'Business' };
+const day = (t?: number | null) => (t ? new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
 
 const INCLUDED: Col<Person>[] = [
   { key: 'name', label: 'Name', filter: 'text', value: name },
   { key: 'title', label: 'Title', filter: 'text', value: (p) => p.title ?? '' },
   { key: 'account', label: 'Account', filter: 'pick', value: (p) => p.account ?? '' },
+  { key: 'level', label: 'Level', filter: 'pick', value: (p) => LEVEL[p.tier] ?? p.tier ?? '' },
+  { key: 'side', label: 'Side', filter: 'pick', value: (p) => SIDE[p.side] ?? p.side ?? '' },
+  { key: 'relationship', label: 'Relationship', filter: 'pick', value: (p) => p.relationship ?? '' },
+  { key: 'progress', label: 'This campaign', filter: 'pick', value: (p) => p.progress ?? '',
+    cell: (p) => <span className={`pill ${PROGRESS_TONE[p.progress ?? ''] ?? ''}`}>{p.progress}</span> },
+  { key: 'last', label: 'Last emailed', filter: 'none', value: (p) => day(p.last_emailed),
+    cell: (p) => (p.last_emailed ? day(p.last_emailed) : <span className="muted">Never</span>) },
+  // These three often say the same thing for everyone; they only show when they differ.
   { key: 'version', label: 'Gets', filter: 'pick', value: (p) => p.version_label ?? p.variant ?? '' },
-  { key: 'type', label: 'Type', filter: 'pick', value: (p) => p.type ?? '' },
+  { key: 'type', label: 'Salesforce', filter: 'pick', value: (p) => p.type ?? '' },
   { key: 'check', label: 'Email', filter: 'pick', value: (p) => p.email_check ?? 'Checked before sending',
     cell: (p) => <span className={`pill ${CHECK_TONE[p.email_check ?? ''] ?? 'bad'}`}>{p.email_check ?? 'Checked before sending'}</span> },
 ];
+const SAME: Record<string, (v: string) => string> = {
+  version: (v) => (v === 'Everyone else' ? 'Everyone gets the same email' : `Everyone gets the ${v} version`),
+  type: (v) => `all are Salesforce ${v.toLowerCase()}s`,
+  check: (v) => (v === 'Checked before sending'
+    ? 'each address is checked right before its email goes out, and held if it doesn\u2019t pass'
+    : `every address is ${v.toLowerCase()}`),
+};
+
+/** Columns worth showing for these rows, and a sentence for the ones that are the same for everyone. */
+function tidy(rows: Person[]): { cols: Col<Person>[]; same: string } {
+  const same: string[] = [];
+  const cols = INCLUDED.filter((c) => {
+    if (!SAME[c.key]) return true;
+    const values = new Set(rows.map(c.value));
+    if (values.size > 1) return true;
+    if (values.size === 1) same.push(SAME[c.key]([...values][0]));
+    return false;
+  });
+  const text = same.join('; ');
+  return { cols, same: text ? text[0].toUpperCase() + text.slice(1) + '.' : '' };
+}
 const EXCLUDED: Col<Person>[] = [
   { key: 'name', label: 'Name', filter: 'text', value: name },
   { key: 'title', label: 'Title', filter: 'text', value: (p) => p.title ?? '' },
@@ -82,8 +116,18 @@ export function AudienceTab({ d }: { d: Detail }) {
       )}
       <Held d={d} />
       <h2>Who&apos;s in</h2>
-      <p className="muted small">Email: Verified and Risky addresses can go out. &quot;Checked before sending&quot; means your sender checks the address right before sending and holds it if it doesn&apos;t pass.</p>
-      <FilterTable rows={data.included} cols={INCLUDED} rowKey={(p) => p.email} />
+      {(() => {
+        const t = tidy(data.included);
+        return (
+          <>
+            <p className="muted small">
+              {t.same}{t.same && t.cols.some((c) => c.key === 'check') ? ' ' : ''}
+              {t.cols.some((c) => c.key === 'check') && 'Email: Verified and Risky addresses can go out. "Checked before sending" means your sender checks the address right before sending and holds it if it doesn\u2019t pass.'}
+            </p>
+            <FilterTable rows={data.included} cols={t.cols} rowKey={(p) => p.email} />
+          </>
+        );
+      })()}
       {data.excluded.length > 0 && (
         <>
           <h2>Who was left out and why</h2>

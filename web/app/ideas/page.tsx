@@ -7,16 +7,19 @@ import { api, createPrompt, when } from '@/lib/client';
 import { copyText } from '@/lib/clipboard';
 import { useQuery } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { Fragment, Suspense, useEffect, useState } from 'react';
 
 type Event = { date: string; kind: string; name: string; city: string; persona: string; url: string; online: boolean; why: string };
-type Due = { account_id: string; account: string; owner: string; people: number; leaders: number; leaders_not_emailed: number; last_contacted: number | null };
+type Person = { name: string; title: string; level: string; relationship: string; replied: boolean; last_contacted: number | null };
+type Due = { account_id: string; account: string; owner: string; total: number; leaders: number; leaders_not_emailed: number;
+  friendly: number; champions: number; last_contacted: number | null; people: Person[] };
+const REL_TONE: Record<string, string> = { 'Close / champion': 'ok', Friendly: 'info' };
 
 const GEOS = ['NoAM', 'EMEA', 'APAC', 'LATAM'];
 const TABS = [
   { id: 'events', label: 'Upcoming events' },
   { id: 'features', label: 'New features' },
-  { id: 'accounts', label: 'Accounts due a touch' },
+  { id: 'accounts', label: 'Accounts to re-engage' },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
 
@@ -109,31 +112,89 @@ function Features() {
 function Accounts() {
   const due = useQuery({ queryKey: ['ideas-accounts'], queryFn: () => api<{ due_days: number; accounts: Due[] }>('/api/ideas/accounts') });
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const chosen = (due.data?.accounts ?? []).filter((a) => picked.has(a.account_id));
+  const [open, setOpen] = useState<string | null>(null);
+  const [term, setTerm] = useState('');
+  const [page, setPage] = useState(0);
+  const all = due.data?.accounts ?? [];
+  const shown = all.filter((a) => !term || a.account.toLowerCase().includes(term.toLowerCase()));
+  const pages = Math.max(1, Math.ceil(shown.length / 25));
+  const at = Math.min(page, pages - 1);
+  const chosen = all.filter((a) => picked.has(a.account_id));
   const toggle = (id: string) => { const n = new Set(picked); if (n.has(id)) n.delete(id); else n.add(id); setPicked(n); };
-  const cols: Col<Due>[] = [
-    { key: 'pick', label: '', filter: 'none', value: () => '',
-      cell: (a) => <input type="checkbox" aria-label={`Pick ${a.account}`} checked={picked.has(a.account_id)} onChange={() => toggle(a.account_id)} /> },
-    { key: 'account', label: 'Account', filter: 'text', value: (a) => a.account },
-    { key: 'owner', label: 'Owner', filter: 'pick', value: (a) => a.owner },
-    { key: 'leaders', label: 'Leaders not emailed', filter: 'none', value: (a) => `${a.leaders_not_emailed} of ${a.leaders}` },
-    { key: 'people', label: 'People', filter: 'none', value: (a) => a.people.toLocaleString() },
-    { key: 'last', label: 'Last contacted', filter: 'pick', value: (a) => (a.last_contacted ? `Over ${due.data?.due_days ?? 60} days ago` : 'Never'),
-      cell: (a) => (a.last_contacted ? when(a.last_contacted) : <span className="muted">Never</span>) },
-  ];
+  const days = due.data?.due_days ?? 60;
   return (
     <>
       <div className="row spread">
-        <p className="muted small" style={{ margin: 0 }}>Accounts nobody has contacted in {due.data?.due_days ?? 60}+ days (Salesforce Last Contacted Date), with the most leaders you&apos;ve never emailed first.</p>
+        <p className="muted small" style={{ margin: 0 }}>
+          Accounts nobody has contacted in {days}+ days (Salesforce Last Contacted Date, or your last Snowball email). Ones where someone
+          already knows you come first, then the most leaders you&apos;ve never emailed. Open one to see its people.
+        </p>
         {chosen.length > 0 && (
           <CopyButton primary label={`Create campaign for ${chosen.length} ${chosen.length === 1 ? 'account' : 'accounts'}`}
             text={createPrompt(`It's for these accounts in my book: ${chosen.map((a) => `${a.account} (${a.account_id})`).join(', ')}. Help me pick the campaign type.`)} />
         )}
       </div>
       <ErrorNote error={due.error} />
-      {!due.data && !due.error && <Loader messages={['Checking your book']} />}
-      {due.data && !due.data.accounts.length && <div className="empty">Every account in your book has had a recent email.</div>}
-      {due.data && due.data.accounts.length > 0 && <FilterTable rows={due.data.accounts} cols={cols} rowKey={(a) => a.account_id} pageSize={25} />}
+      {!due.data && !due.error && <Loader messages={['Checking your book', 'Finding who you know at each account']} />}
+      {due.data && !all.length && <div className="empty">Every account in your book has had a recent touch.</div>}
+      {all.length > 0 && (
+        <>
+          <input aria-label="Find an account" placeholder="Find an account" value={term} style={{ width: 280, margin: '8px 0' }}
+            onChange={(e) => { setTerm(e.target.value); setPage(0); }} />
+          <table className="due-table">
+            <tbody>
+              <tr><th></th><th>Account</th><th>Who knows you</th><th>Leaders not emailed</th><th>Last contacted</th><th></th></tr>
+              {shown.slice(at * 25, at * 25 + 25).map((a) => (
+                <Fragment key={a.account_id}>
+                  <tr className="contact-row" onClick={() => setOpen(open === a.account_id ? null : a.account_id)}>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <input type="checkbox" aria-label={`Pick ${a.account}`} checked={picked.has(a.account_id)} onChange={() => toggle(a.account_id)} />
+                    </td>
+                    <td><b>{a.account}</b><div className="muted small">{a.owner}</div></td>
+                    <td>
+                      {a.champions > 0 && <span className="pill ok">{a.champions} {a.champions === 1 ? 'champion' : 'champions'}</span>}{' '}
+                      {a.friendly > 0 && <span className="pill info">{a.friendly} friendly</span>}
+                      {!a.champions && !a.friendly && <span className="muted small">Nobody yet</span>}
+                    </td>
+                    <td>{a.leaders_not_emailed} of {a.leaders}</td>
+                    <td>{a.last_contacted ? when(a.last_contacted) : <span className="muted">Never</span>}</td>
+                    <td><button className="link small" aria-expanded={open === a.account_id}>{open === a.account_id ? 'Hide people' : `${a.total} people`}</button></td>
+                  </tr>
+                  {open === a.account_id && (
+                    <tr className="contact-history"><td colSpan={6}>
+                      <table>
+                        <tbody>
+                          <tr><th>Name</th><th>Title</th><th>Level</th><th>Relationship</th><th>Last contacted</th></tr>
+                          {a.people.map((p) => (
+                            <tr key={p.name + p.title}>
+                              <td>{p.name}{p.replied && <> <span className="pill ok">Replied</span></>}</td>
+                              <td className="small">{p.title}</td>
+                              <td className="small">{p.level}</td>
+                              <td><span className={`pill ${REL_TONE[p.relationship] ?? ''}`}>{p.relationship}</span></td>
+                              <td className="small">{p.last_contacted ? when(p.last_contacted) : <span className="muted">Never</span>}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      {a.total > a.people.length && <p className="muted small">Showing the {a.people.length} you know best and most senior of {a.total}. See everyone on Contacts.</p>}
+                    </td></tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+          <div className="row spread muted small pager">
+            <span>{shown.length.toLocaleString()} accounts</span>
+            {pages > 1 && (
+              <span className="row tight">
+                <button disabled={at === 0} onClick={() => setPage(at - 1)}>Previous</button>
+                <span>Page {at + 1} of {pages}</span>
+                <button disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>Next</button>
+              </span>
+            )}
+          </div>
+        </>
+      )}
     </>
   );
 }
