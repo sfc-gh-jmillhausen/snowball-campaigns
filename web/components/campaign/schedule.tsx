@@ -59,7 +59,7 @@ export function Schedule({ d, go }: { d: Detail; go: (tab: string) => void }) {
   );
   if (!Object.keys(d.spec.variants).length) action = askCoco('Write the emails with Cortex Code.');
   else if (d.problems.length) action = askCoco(`Fix with Cortex Code: ${d.problems[0]}.`);
-  else if (!d.audience) action = <>Find who it goes to. <button className="primary" onClick={() => go('recipients')}>Open Recipients</button></>;
+  else if (!d.audience) action = <>Find who it goes to. <button className="primary" onClick={() => go('details')}>Open Details</button></>;
   else if (preview && Date.now() - new Date(preview.updated_at).getTime() >= 20 * 3600_000) action = (
     <>The emails waiting for review are over 20 hours old.{' '}
       <button className="primary" disabled={job.isPending || !!building} onClick={() => job.mutate(preview.step)}>Prepare a fresh set</button></>
@@ -71,7 +71,7 @@ export function Schedule({ d, go }: { d: Detail; go: (tab: string) => void }) {
   else if (building) action = null;
   else if (changed.length) action = (
     <>{stepName(changed[0])} was edited after you approved it, so it won&apos;t send until you approve the new copy.{' '}
-      <button className="go" disabled={series.isPending} onClick={() => go('copy')}>Review it</button>{' '}
+      <button className="go" disabled={series.isPending} onClick={() => go('details')}>Review it</button>{' '}
       <button disabled={series.isPending} onClick={() => series.mutate({ action: 'approve', step: changed[0] })}>Approve new copy</button></>
   );
   else if (!sentFirst || moreFirst > 0) action = (
@@ -81,7 +81,7 @@ export function Schedule({ d, go }: { d: Detail; go: (tab: string) => void }) {
   );
   else if (unscheduled && !approved) action = (
     <>Follow-ups aren&apos;t scheduled.{' '}
-      <button className="go" disabled={series.isPending} onClick={() => go('copy')}>Review them</button>{' '}
+      <button className="go" disabled={series.isPending} onClick={() => go('details')}>Review them</button>{' '}
       <button disabled={series.isPending} onClick={() => series.mutate({ action: 'approve' })}>Schedule follow-ups</button></>
   );
   const stop = approved && !changed.length && (

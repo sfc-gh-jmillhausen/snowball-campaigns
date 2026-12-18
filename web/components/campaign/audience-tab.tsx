@@ -4,10 +4,8 @@ import { ErrorNote, Stat } from '@/components/shell';
 import { stepName } from '@/components/campaign/batches';
 import { OPEN, type Detail } from '@/components/campaign/types';
 import { FilterTable, type Col } from '@/components/filter-table';
-import { api, changePrompt } from '@/lib/client';
-import { copyText } from '@/lib/clipboard';
+import { api } from '@/lib/client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
 
 type Person = { email: string; first: string; last: string | null; title: string | null; account: string; account_id?: string; tier: string; side: string;
   type?: string; variant?: string; version_label?: string; reason?: string; email_check?: string };
@@ -43,7 +41,6 @@ export function AudienceTab({ d }: { d: Detail }) {
     mutationFn: () => api(`/api/campaigns/${d.spec.id}/jobs`, { body: { kind: 'audience' } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['campaign', d.spec.id] }),
   });
-  const [copied, setCopied] = useState(false);
   const data = aud.data?.audience;
   const a = d.spec.audience;
   const both = (xs: string[], one: Record<string, string>) => xs.map((x) => one[x] ?? x).join(' and ') || 'None';
@@ -53,7 +50,6 @@ export function AudienceTab({ d }: { d: Detail }) {
       <div className="row spread panel-head">
         <h3>Who it goes to</h3>
         <div className="row tight">
-          <button onClick={async () => setCopied(await copyText(changePrompt(d.spec.name, d.spec.id)))}>{copied ? 'Copied' : 'Change with Cortex Code'}</button>
           <button className="primary" onClick={() => build.mutate()} disabled={build.isPending || running}>
             {running ? 'Your sender is finding them...' : data ? 'Refresh recipients' : 'Find recipients'}
           </button>

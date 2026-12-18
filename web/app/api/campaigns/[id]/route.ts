@@ -1,6 +1,6 @@
 import { needProfile, route, UserError } from '@/lib/api';
 import { getCampaign, jobs, json, q, STATE } from '@/lib/db';
-import { campaignStats, History, importRules } from '@/lib/history';
+import { campaignStats, userHistory } from '@/lib/history';
 import { contentHash } from '@/lib/hash';
 import { lintCampaign } from '@/lib/lint';
 import { followupApproval } from '@/lib/series';
@@ -29,7 +29,7 @@ export const GET = route<P>(async ({ me, profile, params }) => {
     jobs(me.email, spec.id, 15),
     q(`SELECT STEP, COPY_HASH, TEST, RESULT, AT FROM ${STATE}.SC_TEST_RESULT WHERE OWNER_EMAIL = ? AND CAMPAIGN_ID = ?
         ORDER BY AT DESC`, [me.email, spec.id]),
-    History.load(me.email, importRules(me.email)),
+    userHistory(me.email),
   ]);
   const stats = campaignStats(h, spec.id);
   return {

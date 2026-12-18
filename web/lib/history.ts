@@ -4,6 +4,7 @@
  * real frequency and reply rules from its own local ledger before anything is sent.
  */
 import { json, q, STATE } from '@/lib/db';
+import { memo } from '@/lib/memo';
 
 const SENT = new Set(['ACCEPTED', 'UNKNOWN', 'IN_FLIGHT']);
 const PENDING = new Set(['QUEUED']);
@@ -124,4 +125,13 @@ export function campaignStats(h: History, id: string): CampaignStats {
 export async function importRules(email: string): Promise<ImportRule[]> {
   const rows = await q(`SELECT IMPORT_RULES::VARIANT AS IMPORT_RULES FROM ${STATE}.SC_PROFILE WHERE OWNER_EMAIL = ?`, [email]);
   return json<ImportRule[]>(rows[0]?.IMPORT_RULES, []);
+}
+
+/**
+ * Your send history, shared for 20 seconds: home, a campaign and its board all read it, often within
+ * the same second. The sender mirrors new sends every minute or so, so this hides nothing for long.
+ * Read-only: callers never change it.
+ */
+export function userHistory(email: string): Promise<History> {
+  return memo(`history:${email}`, 20_000, () => History.load(email, importRules(email)));
 }

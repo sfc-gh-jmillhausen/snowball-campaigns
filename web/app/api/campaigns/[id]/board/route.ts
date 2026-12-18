@@ -1,7 +1,7 @@
 import { body, route, UserError } from '@/lib/api';
 import { computeBoard, STAGES, type BoardState } from '@/lib/board';
 import { json, q, STATE } from '@/lib/db';
-import { History, importRules } from '@/lib/history';
+import { userHistory } from '@/lib/history';
 import { isCampaignId } from '@/lib/spec';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +21,7 @@ async function audience(email: string, id: string) {
 export const GET = route<P>(async ({ me, params }) => {
   if (!isCampaignId(params.id)) throw new UserError('No such campaign', 404);
   const [st, aud, h] = await Promise.all([state(me.email, params.id), audience(me.email, params.id),
-    History.load(me.email, importRules(me.email))]);
+    userHistory(me.email)]);
   return computeBoard(params.id, st, aud, h);
 });
 

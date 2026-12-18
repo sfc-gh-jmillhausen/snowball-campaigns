@@ -6,7 +6,7 @@ import { api, createPrompt, pct, when } from '@/lib/client';
 import { copyText } from '@/lib/clipboard';
 import { typeLabel } from '@/lib/campaign-types';
 import type { Profile } from '@/lib/db';
-import { useQuery } from '@tanstack/react-query';
+import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -39,6 +39,11 @@ export default function HomePage() {
 function HomeView({ h }: { h: Home }) {
   const names = Object.fromEntries(h.campaigns.map((c) => [c.id, c.name]));
   const { people, replied: replies } = h.totals;
+  const qc = useQueryClient();
+  // Open campaigns instantly: warm the newest few in the background (hovering warms any other).
+  useEffect(() => {
+    for (const c of h.campaigns.slice(0, 3)) prefetchCampaign(qc, c.id);
+  }, [h.campaigns, qc]);
   return (
     <>
       <div className="row spread">
@@ -75,10 +80,18 @@ function HomeView({ h }: { h: Home }) {
   );
 }
 
+function prefetchCampaign(qc: QueryClient, id: string) {
+  // Same keys as the campaign page, so it renders from these on arrival.
+  void qc.prefetchQuery({ queryKey: ['campaign', id], queryFn: () => api(`/api/campaigns/${id}`) });
+  void qc.prefetchQuery({ queryKey: ['board', id], queryFn: () => api(`/api/campaigns/${id}/board`) });
+}
+
 function CampaignCard({ c }: { c: Home['campaigns'][number] }) {
   const router = useRouter();
+  const qc = useQueryClient();
   return (
     <div className="card link" onClick={() => router.push(`/campaigns/${c.id}`)} role="link" tabIndex={0}
+      onMouseEnter={() => prefetchCampaign(qc, c.id)} onFocus={() => prefetchCampaign(qc, c.id)}
       onKeyDown={(e) => e.key === 'Enter' && router.push(`/campaigns/${c.id}`)}>
       <div className="row spread"><h3>{c.name}</h3><span className="pill info">{typeLabel(c.type)}</span></div>
       <div className="muted small">{c.stats.last_sent ? `Last sent ${when(c.stats.last_sent)}` : c.versions ? 'Not sent yet' : 'Draft'}</div>
