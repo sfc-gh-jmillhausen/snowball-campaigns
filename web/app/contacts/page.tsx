@@ -119,7 +119,9 @@ export default function ContactsPage() {
             </div>
           </div>
           {data.capped && <p className="muted small">Showing 5,000 people: everyone you&apos;ve emailed, then the most senior. Pick an account to narrow it down.</p>}
-          {view === 'board' ? <Board people={shown} onOpen={setOpen} /> : <List people={shown} onOpen={setOpen} />}
+          {view === 'board'
+            ? <Board people={shown} onOpen={setOpen} onMove={(email, stage) => edit.mutate({ email, stage })} />
+            : <List people={shown} onOpen={setOpen} />}
         </>
       )}
       {person && <Panel c={person} onClose={() => setOpen(null)} onEdit={(b) => edit.mutate({ email: person.email, ...b })} />}
@@ -147,8 +149,12 @@ function applyEdit(c: Contact, b: Edit): Contact {
   return n;
 }
 
-function Board({ people, onOpen }: { people: Contact[]; onOpen: (email: string) => void }) {
+/** Drag a card to another column to set that stage yourself (Stopped only fills from bounces and
+ *  unsubscribes, so nothing drops there). Clicking a card still opens it. */
+function Board({ people, onOpen, onMove }: { people: Contact[]; onOpen: (email: string) => void; onMove: (email: string, stage: Stage) => void }) {
   const [more, setMore] = useState<Record<string, number>>({});
+  const [over, setOver] = useState<string | null>(null);
+  const [dragging, setDragging] = useState<Contact | null>(null);
   const by = useMemo(() => {
     const m = new Map<string, Contact[]>();
     for (const c of people) m.set(c.stage, [...(m.get(c.stage) ?? []), c]);
@@ -161,12 +167,24 @@ function Board({ people, onOpen }: { people: Contact[]; onOpen: (email: string) 
         const list = by.get(s.id) ?? [];
         const limit = more[s.id] ?? PAGE;
         const leaders = list.filter((c) => c.level <= 3).length;
+        const droppable = s.id !== 'stopped';
         return (
-          <div key={s.id} className={`bcol ${s.id === 'stopped' ? 'stopped' : ''}`}>
+          <div key={s.id} className={`bcol ${s.id === 'stopped' ? 'stopped' : ''} ${over === s.id ? 'drop-over' : ''}`}
+            onDragOver={(e) => { if (droppable && dragging && dragging.stage !== s.id) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(s.id); } }}
+            onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null); }}
+            onDrop={(e) => {
+              e.preventDefault();
+              setOver(null);
+              if (dragging && droppable && dragging.stage !== s.id) onMove(dragging.email, s.id);
+              setDragging(null);
+            }}>
             <div className="bcol-head row spread"><b>{s.label}</b><span className="muted small">{list.length.toLocaleString()}</span></div>
             <div className="bcol-body">
               {list.slice(0, limit).map((c) => (
-                <div key={c.email} className="bcard" role="button" tabIndex={0} onClick={() => onOpen(c.email)}
+                <div key={c.email} className={`bcard ${dragging?.email === c.email ? 'dragging' : ''}`} role="button" tabIndex={0}
+                  draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', c.email); e.dataTransfer.effectAllowed = 'move'; setDragging(c); }}
+                  onDragEnd={() => { setDragging(null); setOver(null); }}
+                  onClick={() => onOpen(c.email)}
                   onKeyDown={(e) => e.key === 'Enter' && onOpen(c.email)}>
                   <b className="ellip" style={{ display: 'block' }}>{c.name}</b>
                   <div className="small muted ellip">{c.title}</div>

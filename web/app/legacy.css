@@ -279,3 +279,6 @@ button.link:hover { color: var(--navy); }
 .drawer-fields { margin-top: 12px; }
 .drawer-fields th { width: 120px; vertical-align: top; }
 .why-lead { font-size: 17px; line-height: 1.5; margin: 4px 0 16px; }
+.bcol.drop-over { border-color: var(--accent); box-shadow: 0 0 0 2px #bfe6f7; background: var(--tint); }
+.bcard[draggable="true"] { cursor: grab; }
+.bcard.dragging { opacity: 0.4; }
