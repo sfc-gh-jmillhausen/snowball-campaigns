@@ -11,6 +11,8 @@ export const dynamic = 'force-dynamic';
 /** Who you are, what we detected, and whether your sender is connected. `?lite` is just you and your
  * profile: the page frame only needs that to route, and it skips the slow account lookups. */
 export const GET = route(async ({ me, profile: saved, req }) => {
+  // Test mode (welcome flow on every load) is for admins only; anyone else who had it on before is ignored.
+  if (saved?.test_onboarding && !isAdmin(me.email)) saved = { ...saved, test_onboarding: false };
   if (saved) markSeen(me.email);
   if (new URL(req.url).searchParams.has('lite')) return { me, profile: saved };
   let profile = saved;
