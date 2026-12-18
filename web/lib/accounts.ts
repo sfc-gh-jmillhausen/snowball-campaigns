@@ -57,7 +57,11 @@ async function loadOwners(email: string): Promise<{ role: string | null; owners:
         WHERE m.OWNER IS NOT NULL AND m.OWNER <> 'Not assigned'
         GROUP BY 1 ORDER BY 3 DESC`,
       [email, email],
-    ),
+    ).catch((e) => {
+      // Team books are extra: if the app can't read them, you still get the books you own or lead.
+      console.warn('[sc] team books unavailable', (e as Error).message);
+      return [] as { NAME: string; EMAIL: string | null; ACCOUNTS: string; MANAGER: boolean }[];
+    }),
   ]);
   const direct = rows.map((r) => ({
     name: r.NAME, email: r.EMAIL, accounts: Number(r.ACCOUNTS), people: 0, how: r.HOW === 'yours' ? 'yours' : 'assigned',
