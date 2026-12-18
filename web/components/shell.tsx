@@ -15,7 +15,7 @@ type Me = { me: { email: string; name: string }; profile: { role: string | null;
 const NAV: { href: string; label: string; Icon: LucideIcon; match: (p: string) => boolean }[] = [
   { href: '/', label: 'Campaigns', Icon: Megaphone, match: (p) => p === '/' || p.startsWith('/campaigns') || p.startsWith('/batches') },
   { href: '/ideas', label: 'Ideas', Icon: Lightbulb, match: (p) => p.startsWith('/ideas') },
-  { href: '/contacts', label: 'Relationships', Icon: Users, match: (p) => p.startsWith('/contacts') || p.startsWith('/people') },
+  { href: '/contacts', label: 'Relationships', Icon: Users, match: (p) => p.startsWith('/contacts') },
 ];
 
 const ROLE: Record<string, string> = { SE: 'Sales Engineer', AE: 'Account Executive', BOTH: 'AE and SE' };

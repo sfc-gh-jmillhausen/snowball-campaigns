@@ -4,7 +4,6 @@ import { relationship, type Relationship } from '@/lib/contacts';
 
 export type LinkedIn = { status: 'NONE' | 'SENT' | 'CONNECTED'; url?: string };
 export type OrgData = {
-  org?: unknown;
   /** By Salesforce person ID; set by hand, nothing is scraped. */
   linkedin?: Record<string, LinkedIn>;
   /** By lowercase email: your pick of relationship (lib/contacts RELATIONSHIPS). */

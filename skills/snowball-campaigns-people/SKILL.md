@@ -1,9 +1,9 @@
 ---
 name: snowball-campaigns-people
-description: "Org charts, LinkedIn status and the campaign pipeline board in snowball-campaigns: pull the user's book (Manager and up at every account they own) from Snowhouse, show or fix who reports to whom at an account, mark LinkedIn connections, and move people between pipeline stages. Use when someone asks for an org chart, account map, who's who at a customer, LinkedIn connections, a pipeline or CRM view, or to move people on a campaign board."
+description: "People, relationships, LinkedIn status and the campaign pipeline board in snowball-campaigns: pull the user's book (Manager and up at every account they own) from Snowhouse, list who's at an account, mark LinkedIn connections and relationships, and move people between pipeline stages. Use when someone asks who's who at a customer, who they know, LinkedIn connections, a pipeline or CRM view, or to move people on a campaign board."
 ---
 
-# People, org charts and the pipeline board
+# People, relationships and the pipeline board
 
 Everything is local to the user (`~/.local/share/snowball-campaigns/people/` and each campaign's
 `board.json`). Nothing calls LinkedIn or any outside service.
@@ -15,15 +15,10 @@ Everything is local to the user (`~/.local/share/snowball-campaigns/people/` and
 3. `snowball-campaigns people-load <result file>`. Report people and accounts loaded.
    Refresh when titles look stale or the user changes their book.
 
-## Org chart
+## Who's at an account
 - `snowball-campaigns people` lists accounts with counts. `snowball-campaigns people "<name or id>"`
-  shows each person, their level, who they report to, and whether the user set that line.
-- Reporting lines are suggested from titles and Salesforce job function. When the user corrects one
-  ("Dana reports to the CDO"), find both ids in `people "<account>"` and run
-  `snowball-campaigns org "<account>" <person id> --under <manager id>`.
-  `--top` puts someone at the top, `--reset` restores the suggestion, `--reset-all` clears the account.
-  Someone can't go under their own team; the command says so.
-- In the app: People > account > Org chart. Drag a card onto their manager; Cmd+Z undoes.
+  shows each person, their level, LinkedIn status, the last campaign that emailed them and whether they replied.
+- There is no org chart and no reporting lines. Don't offer to draw one or to say who reports to whom.
 
 ## LinkedIn
 - Status is set by hand: `snowball-campaigns linkedin <person id> NONE|PENDING|CONNECTED
@@ -52,12 +47,13 @@ Bounced, unsubscribed and do-not-email people sit in Stopped, which isn't a stag
   for Results. Automatic stages fill in on their own, forward only.
 - `snowball-campaigns board <campaign id>` prints stage counts.
 
-## Contacts and relationships (web app)
-The app's Contacts page is a board of how well the user knows each person, in five fixed relationships,
+## Relationships (web app)
+The app's Relationships page is a board of how well the user knows each person, in five fixed relationships,
 the only ones that exist: **No contact**, **Engaged** (a human reply, or a logged registration, meeting
 or opportunity; fills in on its own), **Met virtually**, **Met in person** and **Close / champion** (the
 last three only when the user sets them, by dragging a card or in its panel). Email activity (not
-emailed, emailed, replied, stopped) is a filter there, not a column. Never invent another relationship.
+emailed, emailed, replied, stopped) is a filter there, not a column. Never invent another relationship. Clicking a person opens a panel; "Full page" opens their record
+(Overview, Activities, Intelligence). Notes save when the user clicks out of the box.
 
 Names, titles and LinkedIn links are customer data: keep them local, don't paste them into Slack
 or docs, and never commit them.

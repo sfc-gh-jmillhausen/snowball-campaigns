@@ -11,7 +11,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import __version__, audience, deliverability, guardrails, org, pages, people, sequence, verify
+from . import __version__, audience, deliverability, guardrails, pages, people, sequence, verify
 from . import board as boards
 from . import spec as specs
 from .batch import send_batch, test_batch
@@ -682,7 +682,7 @@ def import_load(cid, file):
             "next": "Add the next follow-up on the Emails tab, test it, then build the batch"}
 
 
-# people, org chart, LinkedIn -------------------------------------------------
+# people and LinkedIn -------------------------------------------------------
 
 def people_sql():
     return {"sql": people.book_sql(load_profile()["book"]),
@@ -691,7 +691,7 @@ def people_sql():
 
 def people_load(file):
     p = load_profile()
-    return {**people.load_book(file, p["book"]), "next": "Open People in the app to see each account's org chart"}
+    return {**people.load_book(file, p["book"]), "next": "Open People in the app to see each account's people and LinkedIn status"}
 
 
 def _history(p):
@@ -761,37 +761,9 @@ def people_account(account_id):
                      "replied": bool(h and x["email"] and h.replied(x["email"])),
                      "bounced": bool(h and x["email"] and h.bounced(x["email"])),
                      "do_not_email": bool(h and x["email"] in h.dne)})
-    lines = people.org_lines(account_id)
     return {"account_id": account_id, "account": members[0]["account"], "segment": members[0]["segment"],
-            "owner": members[0]["owner"], "people": rows, "lines": lines, "tree": org.build_tree(members, lines),
+            "owner": members[0]["owner"], "people": rows,
             "levels": people.LEVEL_NAMES, "loaded_at": (people.book() or {}).get("loaded_at")}
-
-
-def org_set(account_id, person_id, action, manager_id=None):
-    """action: set (under manager_id), top, reset (back to the suggestion), reset-all."""
-    people.check_account(account_id)
-    members = people.account_people(account_id)
-    ids = {x["id"] for x in members}
-    lines = dict(people.org_lines(account_id))
-    if action == "reset-all":
-        lines = {}
-    else:
-        if person_id not in ids:
-            raise KitError("That person isn't in this account's chart")
-        if action == "reset":
-            lines.pop(person_id, None)
-        elif action == "top":
-            lines[person_id] = None
-        elif action == "set":
-            if manager_id not in ids:
-                raise KitError("Pick a manager from this account")
-            if not org.can_move(members, lines, person_id, manager_id):
-                raise KitError("They can't report to someone on their own team")
-            lines[person_id] = manager_id
-        else:
-            raise KitError("action must be set, top, reset or reset-all")
-    people.save_org_lines(account_id, lines)
-    return {"lines": lines, "tree": org.build_tree(members, lines)}
 
 
 def linkedin_set(person_id, status, url=None):

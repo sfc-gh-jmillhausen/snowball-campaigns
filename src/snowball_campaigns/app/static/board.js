@@ -117,7 +117,7 @@ async function cardDetail(id, c, d, body) {
     c.person_id ? el("div", { class: "row", style: "margin-top:10px" }, el("span", { class: "small muted" }, "LinkedIn"), status, saveLi,
       el("a", { href: safeLink(c.linkedin_url) || liSearch({ name: c.name, account: c.account }), target: "_blank", rel: "noopener noreferrer", class: "small" },
         c.linkedin_url ? "Open profile" : "Find on LinkedIn"),
-      c.account_id ? el("a", { href: `#/people/${c.account_id}`, class: "small" }, "Org chart") : null) : null,
+      c.account_id ? el("a", { href: `#/people/${c.account_id}`, class: "small" }, "Account people") : null) : null,
     el("div", { class: "row", style: "margin-top:10px" }, ["meeting", "registered", "opportunity"].map(log)),
     el("h3", { style: "margin-top:16px" }, "Timeline"),
     t.error ? el("div", { class: "small" }, t.error) : t.timeline.length ? table([["When", (r) => (r.at ? new Date(r.at * 1000).toLocaleString() : "")], ["What", "what"], ["", (r) => r.detail || ""]], t.timeline)

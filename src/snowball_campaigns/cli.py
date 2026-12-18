@@ -4,7 +4,7 @@ Order for a campaign:
   new -> (write copy in campaign.json) -> audience-sql/audience-load -> verify -> lint
   -> test (mail-tester, glockapps) -> readout -> batch --step 1 -> safe-email-send prepare/preview/approve
   -> status / batch --step 2..4 for follow-ups -> report
-People: people-sql -> people-load FILE -> people [ACCOUNT] / org / linkedin. Board: board ID [--move EMAIL --to STAGE].
+People: people-sql -> people-load FILE -> people [ACCOUNT] / linkedin. Board: board ID [--move EMAIL --to STAGE].
 Or run `snowball-campaigns app` for the local app.
 """
 import argparse
@@ -89,18 +89,10 @@ def parser():
     r.add_argument("--opps", help="result file of the opps-sql query")
     r.add_argument("--window")
     sub.add_parser("people-sql", help="SQL for Manager-and-up people at every account in your book")
-    pl = sub.add_parser("people-load", help="Load the people-sql result file (your book for org charts)")
+    pl = sub.add_parser("people-load", help="Load the people-sql result file (your book's people)")
     pl.add_argument("file")
-    pp = sub.add_parser("people", help="Accounts in your book, or one account's people and org chart")
+    pp = sub.add_parser("people", help="Accounts in your book, or one account's people")
     pp.add_argument("account", nargs="?", help="account id or part of the name")
-    og = sub.add_parser("org", help="Set a reporting line on an account's org chart")
-    og.add_argument("account")
-    og.add_argument("person", nargs="?")
-    g = og.add_mutually_exclusive_group(required=True)
-    g.add_argument("--under", metavar="MANAGER_ID")
-    g.add_argument("--top", action="store_true")
-    g.add_argument("--reset", action="store_true", help="back to the suggested line")
-    g.add_argument("--reset-all", action="store_true", help="clear every line you set at this account")
     li = sub.add_parser("linkedin", help="Set your LinkedIn status for a person")
     li.add_argument("person")
     li.add_argument("status", choices=["NONE", "PENDING", "CONNECTED"])
@@ -206,11 +198,6 @@ def dispatch(a):
         return service.people_load(a.file)
     if c == "people":
         return _people(a.account)
-    if c == "org":
-        action = "set" if a.under else "top" if a.top else "reset" if a.reset else "reset-all"
-        if action != "reset-all" and not a.person:
-            raise KitError("Give the person id")
-        return service.org_set(_account_id(a.account), a.person, action, a.under)
     if c == "linkedin":
         return service.linkedin_set(a.person, a.status, a.url)
     if c == "board":
@@ -239,11 +226,8 @@ def _people(account):
     if not account:
         return service.people_accounts()
     d = service.people_account(_account_id(account))
-    nodes = d["tree"]["nodes"]
-    names = {p["id"]: p["name"] for p in d["people"]}
     return {"account": d["account"], "account_id": d["account_id"], "people": [
         {"id": p["id"], "name": p["name"], "title": p["title"], "level": d["levels"][p["level"]],
-         "reports_to": names.get(nodes[p["id"]]["parent"]), "set_by_you": nodes[p["id"]]["manual"],
          "linkedin": p["linkedin"], "last_emailed": (p["touches"][0]["name"] if p["touches"] else None),
          "replied": p["replied"]} for p in d["people"]]}
 

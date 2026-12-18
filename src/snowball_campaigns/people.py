@@ -1,8 +1,6 @@
-"""Your book's people: who's at each account, the lines you set on the org chart, and your
-LinkedIn statuses. All local (data_dir()/people/), one copy per person running the kit.
+"""Your book's people: who's at each account, and your LinkedIn statuses. All local (data_dir()/people/), one copy per person running the kit.
 
   book.json      Manager and up at every account in your book, from Snowhouse (people-sql / people-load)
-  org.json       {account_id: {person_id: manager_id | null}}  reporting lines set by hand (null = top)
   linkedin.json  {person_id: {status, url, at}}                your LinkedIn status, set by hand
 
 Nothing here calls LinkedIn or any other outside service.
@@ -106,21 +104,6 @@ def book():
 def account_people(account_id):
     b = book() or {"people": []}
     return [p for p in b["people"] if p["account_id"] == account_id]
-
-
-# org lines -------------------------------------------------------------------
-
-def org_lines(account_id):
-    return _read("org.json", {}).get(account_id, {})
-
-
-def save_org_lines(account_id, lines):
-    allv = _read("org.json", {})
-    if lines:
-        allv[account_id] = lines
-    else:
-        allv.pop(account_id, None)
-    _write("org.json", allv)
 
 
 # LinkedIn --------------------------------------------------------------------

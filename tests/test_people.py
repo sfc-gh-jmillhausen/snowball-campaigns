@@ -1,90 +1,15 @@
-"""Org chart inference (ported from Snowball's lib/org-chart.test.ts), the pipeline board rules,
-and the people store. Pure logic: no sender, no network."""
+"""The pipeline board rules and the people store. Pure logic: no sender, no network."""
 import json
 
 import pytest
 
-from snowball_campaigns import board, history, org, people
+from snowball_campaigns import board, history, people
 from snowball_campaigns.config import KitError
 
 NOW = 1_800_000_000.0
-_n = [0]
-
-
 @pytest.fixture(autouse=True)
 def kit_home(tmp_path, monkeypatch):
     monkeypatch.setenv("SNOWBALL_CAMPAIGNS_HOME", str(tmp_path))
-
-
-def mk(title, level, side="technical", function=""):
-    _n[0] += 1
-    return {"id": f"c{_n[0]}", "title": title, "level": level, "side": side, "function": function, "department": ""}
-
-
-# org chart -------------------------------------------------------------------
-
-def test_titles():
-    assert org.top_score("Chief Executive Officer") == 1 and org.top_score("CEO & Co-Founder") == 1
-    for t in ("President", "President & COO", "Vice President, Sales", "SVP Engineering", "Co-Founder", "Founder"):
-        assert org.top_score(t) == 0
-    assert org.title_functions("CTO") == {"engineering"}
-    assert "data" in org.title_functions("VP, Data & Analytics")
-    assert "finance" in org.title_functions("Director of FP&A")
-
-
-def test_infer_parents_by_function_side_and_top():
-    ceo, cto, cfo = mk("Chief Executive Officer", 0, "business"), mk("CTO", 0), mk("CFO", 0, "business")
-    vp_data, vp_fin = mk("VP, Data Engineering", 1), mk("VP Finance", 1, "business")
-    dir_data, dir_tax = mk("Director, Data Platform", 2), mk("Tax Director", 2, "business")
-    dir_sec, dir_odd = mk("Director of Security", 2), mk("Director of Facilities", 2, "business")
-    mgr_data = mk("Manager, Data Engineering", 3)
-    p = org.infer_parents([ceo, cto, cfo, vp_data, vp_fin, dir_data, dir_tax, dir_sec, dir_odd, mgr_data])
-    assert p[ceo["id"]] is None and p[cto["id"]] == ceo["id"] and p[cfo["id"]] == ceo["id"]
-    assert p[vp_data["id"]] == cto["id"] and p[vp_fin["id"]] == cfo["id"]
-    assert p[dir_data["id"]] == vp_data["id"] and p[dir_tax["id"]] == vp_fin["id"]
-    assert p[dir_sec["id"]] == vp_data["id"] and p[dir_odd["id"]] == vp_fin["id"]  # same side at closest level
-    assert p[mgr_data["id"]] == dir_data["id"]  # managers sit under directors (4 levels)
-
-
-def test_assistants_and_bare_founders_are_never_managers():
-    boss, ea = mk("CEO", 0, "business"), mk("Executive Assistant to Chief Marketing Officer", 0, "business")
-    mkt = mk("Director, Marketing", 2, "business")
-    p = org.infer_parents([boss, ea, mkt])
-    assert p[ea["id"]] == boss["id"] and p[mkt["id"]] == boss["id"]
-    founder, cfo = mk("Co-Founder", 0, "business", "Exec"), mk("CFO", 0, "business", "Exec")
-    vp = mk("VP, Product Development", 1, "business", "Exec")
-    assert org.infer_parents([founder, cfo, vp])[vp["id"]] == cfo["id"]
-
-
-def test_no_ceo_means_c_suite_peers():
-    a, b = mk("CTO", 0), mk("CFO", 0, "business")
-    assert org.infer_parents([a, b]) == {a["id"]: None, b["id"]: None}
-    assert org.build_tree([mk("President", 0, "business"), b])["top"] is None
-    boss = mk("Founder & CEO", 0, "business")
-    assert org.build_tree([boss, b])["top"] == boss["id"]
-
-
-def test_manual_lines_loops_and_moves():
-    ceo, cto, vp, dr = mk("CEO", 0, "business"), mk("CTO", 0), mk("VP Engineering", 1), mk("Director, Engineering", 2)
-    allp = [ceo, cto, vp, dr]
-    t = org.build_tree(allp, {dr["id"]: ceo["id"], cto["id"]: None})
-    assert t["nodes"][dr["id"]]["parent"] == ceo["id"] and t["nodes"][dr["id"]]["manual"]
-    assert t["nodes"][dr["id"]]["suggested"] == vp["id"] and t["roots"] == [ceo["id"], cto["id"]]
-    t = org.build_tree(allp, {cto["id"]: dr["id"], vp["id"]: "elsewhere", ceo["id"]: ceo["id"]})
-    assert t["nodes"][cto["id"]]["parent"] == ceo["id"] and not t["nodes"][cto["id"]]["manual"]  # would loop
-    assert t["nodes"][vp["id"]]["parent"] == cto["id"] and t["nodes"][ceo["id"]]["parent"] is None
-    t = org.build_tree(allp)
-    assert org.descendants(t, cto["id"]) == {vp["id"], dr["id"]}
-    assert not org.can_move(allp, {}, cto["id"], vp["id"])  # under their own team
-    assert org.can_move(allp, {}, ceo["id"], cto["id"])  # the top can go under someone who reported to them
-    moved = org.build_tree(allp, {ceo["id"]: cto["id"]})
-    assert moved["top"] is None and moved["roots"] == [cto["id"]] and moved["nodes"][ceo["id"]]["manual"]
-
-
-def test_next_ceo_takes_the_top():
-    a, b, c = mk("CEO", 0, "business"), mk("Chief Executive Officer, EMEA", 0, "business"), mk("CTO", 0)
-    t = org.build_tree([a, b, c], {a["id"]: b["id"]})
-    assert t["top"] == b["id"] and t["roots"] == [b["id"]] and t["nodes"][c["id"]]["parent"] == b["id"]
 
 
 # people store ----------------------------------------------------------------

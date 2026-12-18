@@ -64,7 +64,7 @@ one-time session key, so keep the terminal window open and reopen from its link 
 | Screen | What you do there |
 | --- | --- |
 | Campaigns | See every campaign with its pipeline funnel, sends today vs your cap, start a new one |
-| People | Every account in your book; per account an org chart (drag to fix who reports to whom, LinkedIn Connected/Pending, who you emailed and who replied) and a directory |
+| People | Every account in your book; per account a directory (LinkedIn Connected/Pending, who you emailed and who replied) |
 | Overview | Theme, call to action, links, event, audience settings (books, customers/prospects, leads, seniority, side) |
 | Board | Pipeline board: In queue, Emailed, Followed up, Replied, Meeting set, Opportunity. Fills in from the sender; drag to move, edit stages |
 | Audience | Load the Snowhouse result, see who's in, who was left out and why, verify with ZeroBounce |
@@ -84,7 +84,7 @@ Ask in Cortex Code:
 - "Build an invite for the Dec 9 LA Holidata to my data leaders" (snowball-campaigns-build)
 - "Test and send it" / "send the first follow-up" (snowball-campaigns-send)
 - "How did my campaigns do?" (snowball-campaigns-results)
-- "Show me the org chart at Acme" / "Dana reports to the CDO" / "move these three to Meeting set" (snowball-campaigns-people)
+- "Who do I know at Acme?" / "mark Dana as connected on LinkedIn" / "move these three to Meeting set" (snowball-campaigns-people)
 - "Import my October bootcamp emails so I can send a follow-up" (snowball-campaigns-build)
 
 Campaigns sent before the kit (through the same sender) can be imported: `snowball-campaigns import`

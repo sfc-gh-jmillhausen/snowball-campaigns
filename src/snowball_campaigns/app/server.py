@@ -106,8 +106,6 @@ def routes(state):
         ("GET", r"/api/people/sql", lambda m, b: service.people_sql()),
         ("POST", r"/api/people/load", lambda m, b: service.people_load(result_file(b["file"]))),
         ("GET", rf"/api/people/{ACC}", lambda m, b: service.people_account(m[1])),
-        ("POST", r"/api/people/org", lambda m, b: service.org_set(str(b["account_id"]), b.get("person_id"), b["action"],
-                                                                 b.get("manager_id"))),
         ("POST", r"/api/people/linkedin", lambda m, b: service.linkedin_set(str(b["person_id"]), b["status"], b.get("url"))),
         ("GET", rf"/api/campaigns/{CID}/board", lambda m, b: service.board(m[1])),
         ("POST", rf"/api/campaigns/{CID}/board/card", lambda m, b: service.board_card(m[1], str(b["email"]))),

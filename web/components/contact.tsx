@@ -4,11 +4,10 @@
  *  Both read the same cached list and save through the same edit, so a change in one shows in the other. */
 import { api, when } from '@/lib/client';
 import { copyText } from '@/lib/clipboard';
-import { CalendarCheck, Copy, Mail, Network, NotebookPen } from 'lucide-react';
-import Link from 'next/link';
+import { CalendarCheck, Copy, Mail, NotebookPen } from 'lucide-react';
 import { RELATIONSHIPS, STAGES, type Relationship, type Stage } from '@/lib/contacts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 export type LinkedIn = { status: 'NONE' | 'SENT' | 'CONNECTED'; url?: string };
 export type Contact = { person_id: string; email: string; name: string; title: string; level: number; side: string; account: string;
@@ -116,7 +115,6 @@ export function QuickActions({ c, onNote, onEdit, extra }: { c: Contact; onNote:
       <a href={`mailto:${c.email}`}><span><Mail size={16} /></span>Email</a>
       <a href={linkedinHref(c)} target="_blank" rel="noreferrer"><span className="li-glyph">in</span>LinkedIn</a>
       <button title="Set last contacted to today" onClick={() => onEdit({ contacted: today() })}><span><CalendarCheck size={16} /></span>Touched</button>
-      <Link href={`/people/${c.account_id}`}><span><Network size={16} /></span>Org chart</Link>
       {extra}
     </div>
   );
@@ -137,29 +135,38 @@ export function Highlights({ c, calls, compact }: { c: Contact; calls: number | 
 }
 
 
-/** Quick things you know about someone. Imported notes (from Gong, your earlier Snowball and local notes) are marked until you edit them. */
+/** Quick things you know about someone. Click to edit; clicking away saves (Esc puts it back).
+ *  Imported notes (from Gong, your earlier Snowball and local notes) are marked until you edit them. */
 export function Notes({ c, onEdit, label = 'Notes' }: { c: Contact; onEdit: OnEdit; label?: string }) {
   const [text, setText] = useState(c.notes?.text ?? '');
   const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const cancelled = useRef(false);
   useEffect(() => { if (!editing) setText(c.notes?.text ?? ''); }, [c.notes?.text]); // eslint-disable-line react-hooks/exhaustive-deps
-  const changed = text.trim() !== (c.notes?.text ?? '');
+  useEffect(() => { if (editing) box.current?.focus(); }, [editing]);
+  useEffect(() => { if (!saved) return; const t = setTimeout(() => setSaved(false), 1800); return () => clearTimeout(t); }, [saved]);
+  const save = () => {
+    setEditing(false);
+    if (cancelled.current) { cancelled.current = false; return; }
+    if (text.trim() === (c.notes?.text ?? '')) return;
+    onEdit({ notes: text });
+    setSaved(true);
+  };
   return (
     <section className="drawer-section">
       <div className="row spread">
         <div className="drawer-label">{label}</div>
-        {c.notes && c.notes.by !== 'you' && !editing && <span className="ai-tag" title="Imported from your Gong calls, earlier Snowball and local notes. Edit it to make it yours.">Imported</span>}
+        {saved ? <span className="muted small" role="status">Saved</span>
+          : c.notes && c.notes.by !== 'you' && !editing && <span className="ai-tag" title="Imported from your Gong calls, earlier Snowball and local notes. Edit it to make it yours.">Imported</span>}
       </div>
       {editing || !c.notes ? (
-        <>
-          <textarea className="notes-box" rows={Math.min(10, Math.max(3, text.split('\n').length + 1))} value={text} maxLength={4000}
-            placeholder="What you know: how you met, what they care about, who they work with..." onChange={(e) => { setText(e.target.value); setEditing(true); }} />
-          {(editing || changed) && (
-            <div className="row tight">
-              <button className="primary" disabled={!changed} onClick={() => { onEdit({ notes: text }); setEditing(false); }}>Save notes</button>
-              <button className="link small" onClick={() => { setText(c.notes?.text ?? ''); setEditing(false); }}>Cancel</button>
-            </div>
-          )}
-        </>
+        <textarea ref={box} className="notes-box" rows={Math.min(10, Math.max(3, text.split('\n').length + 1))} value={text} maxLength={4000}
+          placeholder="What you know: how you met, what they care about, who they work with..."
+          onChange={(e) => { setText(e.target.value); setEditing(true); }}
+          onFocus={() => { cancelled.current = false; }}
+          onBlur={save}
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); cancelled.current = true; setText(c.notes?.text ?? ''); setEditing(false); } }} />
       ) : (
         <div className="notes-text" role="button" tabIndex={0} title="Click to edit" onClick={() => setEditing(true)}
           onKeyDown={(e) => e.key === 'Enter' && setEditing(true)}>{c.notes.text}</div>

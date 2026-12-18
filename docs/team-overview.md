@@ -56,7 +56,7 @@ LA Holidata invite, exactly as it went out with only the first name changed. Res
 6. **Follow up and report.** Follow-ups go in the same thread, only to people who haven't replied.
    The pipeline board and results page show emailed, followed up, replied, meetings and opportunities.
 
-Also included: org charts for every account in your book, with LinkedIn status (set by hand, nothing
+Also included: a Relationships view of everyone in your book, with LinkedIn status (set by hand, nothing
 is scraped), and a pipeline board for each campaign.
 
 ## Why it's safe

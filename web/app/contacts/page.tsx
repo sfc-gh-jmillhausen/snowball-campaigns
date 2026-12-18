@@ -205,7 +205,7 @@ function Panel({ c, onClose, onEdit }: { c: Contact; onClose: () => void; onEdit
           <button className="icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)">×</button>
         </header>
         <QuickActions c={c} onEdit={onEdit}
-          onNote={() => document.querySelector<HTMLElement>('.drawer .notes-text, .drawer textarea')?.click()}
+          onNote={() => { const n = document.querySelector<HTMLElement>('.drawer .notes-text, .drawer .notes-box'); n?.click(); n?.focus(); }}
           extra={<Link href={contactHref(c.email)} title="Overview, activities and intelligence"><span><Maximize2 size={16} /></span>Full page</Link>} />
         <Highlights c={c} calls={null} compact />
         <Notes key={c.email} c={c} onEdit={onEdit} />

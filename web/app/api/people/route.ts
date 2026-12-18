@@ -34,7 +34,7 @@ export const POST = route(async ({ me, req }) => {
   if (!['NONE', 'SENT', 'CONNECTED'].includes(status)) throw new UserError('Bad status');
   if (url && !/^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/[^\s"'<>]{1,300}$/.test(url)) throw new UserError('That isn’t a LinkedIn profile link');
   const rows = await q(`SELECT DATA FROM ${STATE}.SC_ORG WHERE OWNER_EMAIL = ?`, [me.email]);
-  const data = json<{ org?: Record<string, Record<string, string | null>>; linkedin?: Record<string, { status: string; url?: string }> }>(rows[0]?.DATA, {});
+  const data = json<{ linkedin?: Record<string, { status: string; url?: string }> }>(rows[0]?.DATA, {});
   data.linkedin ??= {};
   if (status === 'NONE' && !url) delete data.linkedin[person_id];
   else data.linkedin[person_id] = { status, ...(url ? { url } : {}) };

@@ -94,9 +94,9 @@ async function route() {
   main.replaceChildren(el("div", { class: "loading" }, "Loading"));
   try {
     const m = h.match(/^\/c\/([a-z0-9-]+)(?:\/(\w+))?/);
-    const acct = h.match(/^\/people\/(001[A-Za-z0-9]{12,15})(?:\/(\w+))?/);
+    const acct = h.match(/^\/people\/(001[A-Za-z0-9]{12,15})/);
     if (m) await viewCampaign(m[1], m[2] || "overview");
-    else if (acct) await viewAccount(acct[1], acct[2] || "chart");
+    else if (acct) await viewAccount(acct[1]);
     else if (h.startsWith("/people")) await viewPeople();
     else if (h.startsWith("/results")) await viewResults();
     else if (h.startsWith("/setup")) await viewSetup();

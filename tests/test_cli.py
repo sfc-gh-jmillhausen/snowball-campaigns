@@ -269,12 +269,12 @@ def test_people_and_board_commands(env, capsys):
     f = env["tmp"] / "book.json"
     f.write_text(json.dumps(rows))
     assert run(capsys, "people-load", str(f))["people"] == 3
-    chart = run(capsys, "people", "example")
-    assert [(p["name"], p["reports_to"]) for p in chart["people"]] == [
-        ("Name1 Doe", None), ("Name2 Doe", "Name1 Doe"), ("Name3 Doe", "Name2 Doe")]
-    out = run(capsys, "org", "Example", pid(3), "--under", pid(1))
-    assert out["lines"] == {pid(3): pid(1)}
-    assert run(capsys, "people", "001A0000000000001")["people"][2]["set_by_you"] is True
+    listed = run(capsys, "people", "example")
+    assert [p["name"] for p in listed["people"]] == ["Name1 Doe", "Name2 Doe", "Name3 Doe"]
+    assert "reports_to" not in listed["people"][0]
+    with pytest.raises(SystemExit):
+        cli.main(["org", "Example", pid(3), "--under", pid(1)])
+    capsys.readouterr()
     with pytest.raises(SystemExit):
         cli.main(["people", "nomatch"])
     capsys.readouterr()

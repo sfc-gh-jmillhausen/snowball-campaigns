@@ -209,7 +209,7 @@ def test_full_flow_over_http(app, monkeypatch):
     assert [f["name"] for f in home["campaigns"][0]["funnel"]][:2] == ["In queue", "Emailed"]
 
 
-def test_people_org_chart_and_linkedin_over_http(app):
+def test_people_and_linkedin_over_http(app):
     from snowball_campaigns import service
     service.init(name="Pat Example", email="pat.example@snowflake.com", book="Avery Owner", sender_cmd=app["fake"])
     assert ok(app, "GET", "/api/people") == {"loaded": False, "accounts": []}
@@ -227,20 +227,13 @@ def test_people_org_chart_and_linkedin_over_http(app):
     accts = ok(app, "GET", "/api/people")["accounts"]
     assert accts == [{**accts[0], "account": "Example Co", "people": 4, "connected": 0}]
     d = ok(app, "GET", f"/api/people/{acct}")
-    assert d["tree"]["roots"] == [pid(1)] and d["tree"]["nodes"][pid(3)]["parent"] == pid(2)
+    assert [p["id"] for p in d["people"]] == [pid(1), pid(2), pid(3), pid(4)] and "tree" not in d
     assert call(app, "GET", "/api/people/not-an-account")[0] == 404
     assert call(app, "GET", "/api/people", token=None)[0] == 401
-
-    r = ok(app, "POST", "/api/people/org", {"account_id": acct, "person_id": pid(4), "action": "set", "manager_id": pid(1)})
-    assert r["lines"] == {pid(4): pid(1)} and r["tree"]["nodes"][pid(4)]["manual"]
-    status, err = call(app, "POST", "/api/people/org", {"account_id": acct, "person_id": pid(2), "action": "set", "manager_id": pid(3)})
-    assert status == 400 and "own team" in err["error"]
-    assert call(app, "POST", "/api/people/org", {"account_id": "x", "person_id": pid(2), "action": "top"})[0] == 400
-    assert call(app, "POST", "/api/people/org", {"account_id": acct, "person_id": pid(2), "action": "set", "manager_id": "003Y00000000000099"})[0] == 400
-    assert ok(app, "POST", "/api/people/org", {"account_id": acct, "person_id": pid(4), "action": "reset"})["lines"] == {}
+    assert call(app, "POST", "/api/people/org", {"account_id": acct, "action": "reset-all"})[0] == 404
 
     assert ok(app, "POST", "/api/people/linkedin", {"person_id": pid(2), "status": "CONNECTED"})["status"] == "CONNECTED"
     assert call(app, "POST", "/api/people/linkedin", {"person_id": pid(2), "status": "CONNECTED", "url": "javascript:alert(1)"})[0] == 400
     assert ok(app, "GET", "/api/people")["accounts"][0]["connected"] == 1
     status, js = call(app, "GET", "/people.js", token=None)
-    assert status == 200 and b"layoutOrg" in js
+    assert status == 200 and b"drawDirectory" in js and b"layoutOrg" not in js

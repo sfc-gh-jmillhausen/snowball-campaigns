@@ -39,7 +39,7 @@ export default function ContactPage() {
   const known = useMemo(() => colleagues.filter((x) => x.relationship !== 'none')
     .sort((a, b) => WARMTH[a.relationship] - WARMTH[b.relationship] || a.level - b.level), [colleagues]);
   const items = useMemo(() => (c ? timeline(c, calls.data?.calls ?? []) : []), [c, calls.data]);
-  const toNotes = () => { pick('overview'); setTimeout(() => notesRef.current?.querySelector<HTMLElement>('textarea, .notes-text')?.click(), 50); };
+  const toNotes = () => { pick('overview'); setTimeout(() => { const n = notesRef.current?.querySelector<HTMLElement>('.notes-box, .notes-text'); n?.click(); n?.focus(); }, 50); };
 
   return (
     <Shell>
@@ -56,7 +56,7 @@ export default function ContactPage() {
             </section>
             <Card title="About this contact">
               <Field label="Title">{c.title || '--'}</Field>
-              <Field label="Account"><Link href={`/people/${c.account_id}`}>{c.account}</Link></Field>
+              <Field label="Account">{c.account}</Field>
               <Field label="Level">{LEVELS[c.level]}</Field>
               <Field label="Technical or business">{c.side}</Field>
               {c.type && <Field label="In Salesforce as">{c.type}</Field>}
@@ -238,7 +238,7 @@ function AccountCard({ c, colleagues }: { c: Contact; colleagues: Contact[] }) {
   return (
     <Card title="Account" count={1}>
       <div className="assoc">
-        <Link href={`/people/${c.account_id}`}><b>{c.account}</b></Link>
+        <b>{c.account}</b>
         <div className="hs-field"><span>People in your book</span><div>{all.length.toLocaleString()}</div></div>
         <div className="hs-field"><span>You know</span><div>{known}</div></div>
         <div className="hs-field"><span>VP and up</span><div>{all.filter((x) => x.level <= 1).length}</div></div>
@@ -248,7 +248,6 @@ function AccountCard({ c, colleagues }: { c: Contact; colleagues: Contact[] }) {
           </div>
         )}
       </div>
-      <Link className="hs-link small" href={`/people/${c.account_id}`}>View org chart</Link>
     </Card>
   );
 }
