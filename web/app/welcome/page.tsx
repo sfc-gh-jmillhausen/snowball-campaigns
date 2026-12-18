@@ -82,7 +82,7 @@ export default function Welcome() {
     <div className="onboard">
       <div className="brand" style={{ marginBottom: 24 }}><img src="/icon.png" alt="" /><span>Snowball <b>Campaigns</b></span></div>
       {data?.profile?.test_onboarding && (
-        <div className="next"><b>Test mode: </b>this is the first sign-in a new user sees. Nothing here is saved. Turn it off in Settings.</div>
+        <div className="next"><b>Test mode: </b>this is the first sign-in a new user sees. Nothing here is saved. Turn it off in Settings &gt; Admin.</div>
       )}
       <h1>Welcome to Snowball Campaigns{greet ? `, ${greet}` : ''}</h1>
       <div className="muted">Step {step + 1} of {steps.length}</div>
