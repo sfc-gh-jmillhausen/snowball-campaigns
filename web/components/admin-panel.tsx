@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 type AppUser = {
   email: string; name: string; role: string | null; books: number; onboarded_at: string | null; updated_at: string | null;
-  test_onboarding: boolean; sender_seen_at: string | null; campaigns: number; last_seen_at: string | null;
+  test_onboarding: boolean; sender_seen_at: string | null; campaigns: number; last_seen_at: string | null; has_profile: boolean;
 };
 
 const ago = (s: string | null) => (s ? when(Date.parse(s) / 1000) : '');
@@ -23,7 +23,7 @@ export function AdminPanel() {
   const users = data?.users ?? [];
   return (
     <>
-      <div className="muted">Everyone who has confirmed their accounts, most recently active first. Reset onboarding shows them the welcome flow again with their books kept; Delete removes their profile so they start from scratch. Neither touches campaigns, notes or send history.</div>
+      <div className="muted">Everyone who has used Snowball, in the app or through Cortex Code, most recently active first. Reset onboarding shows them the welcome flow again with their books kept; Delete removes their profile so they start from scratch. Neither touches campaigns, notes or send history.</div>
       <ErrorNote error={error ?? reset.error} />
       {!data && !error && <Loader messages={['Loading people']} />}
       {data && (
@@ -34,18 +34,19 @@ export function AdminPanel() {
               {users.map((u) => (
                 <tr key={u.email}>
                   <td><b>{u.name || u.email}</b><div className="muted small">{u.email}</div></td>
-                  <td>{u.last_seen_at ? ago(u.last_seen_at) : <span className="muted">Not since this was added</span>}</td>
+                  <td>{u.last_seen_at ? ago(u.last_seen_at) : ''}</td>
                   <td>{u.role ?? ''}</td>
                   <td>{u.books}</td>
-                  <td>{u.onboarded_at ? <>Done {ago(u.onboarded_at)}</> : <span className="pill">Not finished</span>}
+                  <td>{!u.has_profile ? <span className="pill warn" title="Used Snowball through Cortex Code but never finished onboarding in the app">Never in the app</span>
+                    : u.onboarded_at ? <>Done {ago(u.onboarded_at)}</> : <span className="pill">Not finished</span>}
                     {u.test_onboarding && <div className="muted small">Test mode on</div>}</td>
                   <td>{u.sender_seen_at ? <>Seen {ago(u.sender_seen_at)}</> : <span className="muted">Not connected</span>}</td>
                   <td>{u.campaigns}</td>
                   <td className="nowrap">
-                    <button className="small" disabled={reset.isPending || !u.onboarded_at}
+                    <button className="small" disabled={reset.isPending || !u.onboarded_at || !u.has_profile}
                       title="They see the welcome flow again next time, with their books and settings kept"
                       onClick={() => reset.mutate({ email: u.email, how: 'onboarding' })}>Reset onboarding</button>{' '}
-                    <button className="small danger" disabled={reset.isPending}
+                    <button className="small danger" disabled={reset.isPending || !u.has_profile}
                       title="Deletes their profile: next sign-in starts onboarding from scratch, with books and role detected again"
                       onClick={() => { if (window.confirm(`Delete ${u.name || u.email}'s profile? Their next sign-in starts onboarding from scratch, with books and role detected again from Salesforce. Their campaigns, notes and send history stay.`)) reset.mutate({ email: u.email, how: 'fresh' }); }}>Delete</button>
                   </td>
