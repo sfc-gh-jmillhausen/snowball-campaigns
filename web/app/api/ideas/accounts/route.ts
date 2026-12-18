@@ -13,7 +13,9 @@ const DUE_DAYS = 60;
 const PER_ACCOUNT = 30;
 const REL = Object.fromEntries(RELATIONSHIPS.map((r) => [r.id, r.label]));
 
-type Person = { name: string; title: string; level: string; relationship: string; replied: boolean; last_contacted: number | null; rank: number };
+type Person = { person_id: string; email: string; name: string; title: string; account: string; level: string;
+  relationship: string; relationship_id: string; manual: boolean; replied: boolean;
+  linkedin: { status: string; url?: string }; last_contacted: number | null; contacted_by_you: number | null; rank: number };
 
 /** Accounts in your book nobody has contacted in 60+ days (Salesforce Last Contacted Date, or a Snowball
  *  send if that's newer). Warm ones first (someone there replied or is your champion), then the most leaders
@@ -23,7 +25,7 @@ export const GET = route(async ({ me, profile }) => {
   if (!p.book.length) return { accounts: [] };
   const [rows, h, rel] = await Promise.all([
     q(`WITH p AS (
-         SELECT ACCOUNT_ID, ACCOUNT_NAME, ACCOUNT_OWNER, LOWER(EMAIL) AS EMAIL, SENIORITY, FIRST_NAME, LAST_NAME, TITLE
+         SELECT PERSON_ID, ACCOUNT_ID, ACCOUNT_NAME, ACCOUNT_OWNER, LOWER(EMAIL) AS EMAIL, SENIORITY, FIRST_NAME, LAST_NAME, TITLE
            FROM ${PEOPLE}
           WHERE ACCOUNT_OWNER IN (${p.book.map(() => '?').join(', ')}) AND EMAIL IS NOT NULL
             AND NOT COALESCE(IS_SNOWFLAKE_EMPLOYEE, FALSE)
@@ -53,7 +55,8 @@ export const GET = route(async ({ me, profile }) => {
     const sends = (h.byEmail.get(email) ?? []).filter((s) => s.sent);
     const sent = sends.length ? Math.max(...sends.map((s) => s.at)) : null;
     const sf = r.PERSON_LAST == null ? null : Number(r.PERSON_LAST);
-    const last = Math.max(sent ?? 0, sf ?? 0) || null;
+    const yours = rel.contacted(email);
+    const last = Math.max(sent ?? 0, sf ?? 0, yours ?? 0) || null;
     const level = levelOf(r.SENIORITY as string);
     const replied = h.outcome(email).replied;
     const how = rel.of(email, replied);
@@ -61,8 +64,11 @@ export const GET = route(async ({ me, profile }) => {
     if (how === 'friendly') a.friendly++;
     if (how === 'champion') a.champions++;
     if (last && (!a.last_contacted || last > a.last_contacted)) a.last_contacted = last;
-    a.people.push({ name: `${r.FIRST_NAME ?? ''} ${r.LAST_NAME ?? ''}`.trim(), title: String(r.TITLE ?? ''), level: LEVELS[level],
-      relationship: REL[how], replied, last_contacted: last, rank: (how === 'champion' ? 0 : how === 'friendly' ? 10 : 20) + level });
+    a.people.push({ person_id: String(r.PERSON_ID), email, name: `${r.FIRST_NAME ?? ''} ${r.LAST_NAME ?? ''}`.trim(),
+      title: String(r.TITLE ?? ''), account: a.account, level: LEVELS[level],
+      relationship: REL[how], relationship_id: how, manual: rel.manual(email), replied,
+      linkedin: rel.linkedin(String(r.PERSON_ID)), last_contacted: last, contacted_by_you: yours,
+      rank: (how === 'champion' ? 0 : how === 'friendly' ? 10 : 20) + level });
     acc.set(id, a);
   }
   const due = [...acc.values()]

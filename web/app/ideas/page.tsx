@@ -5,15 +5,93 @@ import { Loader } from '@/components/loader';
 import { ErrorNote, Shell } from '@/components/shell';
 import { api, createPrompt, when } from '@/lib/client';
 import { copyText } from '@/lib/clipboard';
-import { useQuery } from '@tanstack/react-query';
+import { RELATIONSHIPS } from '@/lib/contacts';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Fragment, Suspense, useEffect, useState } from 'react';
 
 type Event = { date: string; kind: string; name: string; city: string; persona: string; url: string; online: boolean; why: string };
-type Person = { name: string; title: string; level: string; relationship: string; replied: boolean; last_contacted: number | null };
+type Person = { person_id: string; email: string; name: string; title: string; account: string; level: string;
+  relationship: string; relationship_id: string; manual: boolean; replied: boolean;
+  linkedin: { status: 'NONE' | 'SENT' | 'CONNECTED'; url?: string }; last_contacted: number | null; contacted_by_you: number | null };
 type Due = { account_id: string; account: string; owner: string; total: number; leaders: number; leaders_not_emailed: number;
   friendly: number; champions: number; last_contacted: number | null; people: Person[] };
-const REL_TONE: Record<string, string> = { 'Close / champion': 'ok', Friendly: 'info' };
+const REL_TONE: Record<string, string> = { champion: 'ok', friendly: 'info' };
+const LI = { NONE: 'Not connected', SENT: 'Invite sent', CONNECTED: 'Connected' } as const;
+const LI_NEXT = { NONE: 'SENT', SENT: 'CONNECTED', CONNECTED: 'NONE' } as const;
+const isoDay = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
+
+/** The profile when you've saved one, otherwise a LinkedIn people search for them at their company. */
+const linkedinHref = (p: Person) => p.linkedin.url
+  ?? `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${p.name} ${p.account}`)}`;
+
+/** One person, editable in place. Edits save to your Snowball notes (never Salesforce) and show at once;
+ *  the account list itself re-sorts the next time you open it. */
+function PersonRow({ p: initial }: { p: Person }) {
+  const [p, setP] = useState(initial);
+  const [editing, setEditing] = useState(false);
+  const [day, setDay] = useState(isoDay(Date.now() / 1000));
+  const note = useMutation({ mutationFn: (b: { relationship?: string; contacted?: string | null }) => api('/api/contacts', { body: { email: p.email, ...b } }) });
+  const li = useMutation({ mutationFn: (b: { status: Person['linkedin']['status']; url?: string }) => api('/api/people', { body: { person_id: p.person_id, status: b.status, url: 'url' in b ? b.url : p.linkedin.url } }) });
+  const setRel = (id: string) => {
+    note.mutate({ relationship: id });
+    const label = id === 'auto' ? (p.replied ? 'Friendly' : 'No contact') : RELATIONSHIPS.find((r) => r.id === id)!.label;
+    setP({ ...p, manual: id !== 'auto', relationship_id: id === 'auto' ? (p.replied ? 'friendly' : 'none') : id, relationship: label });
+  };
+  const saveDay = (value: string | null) => {
+    note.mutate({ contacted: value });
+    const yours = value ? Date.parse(`${value}T12:00:00Z`) / 1000 : null;
+    const others = p.contacted_by_you && p.last_contacted === p.contacted_by_you ? null : p.last_contacted;
+    setP({ ...p, contacted_by_you: yours, last_contacted: Math.max(others ?? 0, yours ?? 0) || null });
+    setEditing(false);
+  };
+  return (
+    <tr>
+      <td>
+        <a href={linkedinHref(p)} target="_blank" rel="noreferrer" title={p.linkedin.url ? 'LinkedIn profile' : 'Search LinkedIn'}>{p.name}</a>
+        {p.replied && <> <span className="pill ok">Replied</span></>}
+        {(note.error || li.error) && <div className="small" role="alert">Couldn&apos;t save that. Try again.</div>}
+      </td>
+      <td className="small">{p.title}</td>
+      <td className="small">{p.level}</td>
+      <td>
+        <select aria-label={`Relationship with ${p.name}`} className={`pill-select ${REL_TONE[p.relationship_id] ?? ''}`}
+          value={p.manual ? p.relationship_id : 'auto'} onChange={(e) => setRel(e.target.value)}>
+          <option value="auto">{p.replied ? 'Friendly (replied)' : 'No contact'}</option>
+          {RELATIONSHIPS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+        </select>
+      </td>
+      <td>
+        <button className={`small li-toggle ${p.linkedin.status === 'CONNECTED' ? 'on' : ''}`} title="Set by hand; click to change"
+          onClick={() => { const next = LI_NEXT[p.linkedin.status]; li.mutate({ status: next }); setP({ ...p, linkedin: { ...p.linkedin, status: next } }); }}>
+          {LI[p.linkedin.status]}
+        </button>{' '}
+        <button className="link small" title="Paste their LinkedIn profile link" onClick={() => {
+          const url = window.prompt(`Paste ${p.name}'s LinkedIn profile link`, p.linkedin.url ?? 'https://www.linkedin.com/in/')?.trim();
+          if (url === undefined) return;
+          if (url && !/^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\/[^\s"'<>]{1,300}$/.test(url)) { window.alert('That isn\u2019t a LinkedIn profile link (https://www.linkedin.com/in/...)'); return; }
+          const clean = url && url !== 'https://www.linkedin.com/in/' ? url : undefined;
+          li.mutate({ status: p.linkedin.status, url: clean });
+          setP({ ...p, linkedin: { status: p.linkedin.status, ...(clean ? { url: clean } : {}) } });
+        }}>{p.linkedin.url ? 'Edit link' : 'Add link'}</button>
+      </td>
+      <td className="small">
+        {editing ? (
+          <span className="row tight">
+            <input type="date" aria-label={`Last contacted ${p.name}`} value={day} max={isoDay(Date.now() / 1000)} onChange={(e) => setDay(e.target.value)} />
+            <button className="small" onClick={() => saveDay(day)} disabled={!day}>Save</button>
+            {p.contacted_by_you && <button className="link small" onClick={() => saveDay(null)}>Clear mine</button>}
+            <button className="link small" onClick={() => setEditing(false)}>Cancel</button>
+          </span>
+        ) : (
+          <button className="link small" title="Set when you were last in touch" onClick={() => setEditing(true)}>
+            {p.last_contacted ? when(p.last_contacted) : 'Never'}
+          </button>
+        )}
+      </td>
+    </tr>
+  );
+}
 
 const GEOS = ['NoAM', 'EMEA', 'APAC', 'LATAM'];
 const TABS = [
@@ -164,16 +242,8 @@ function Accounts() {
                     <tr className="contact-history"><td colSpan={6}>
                       <table>
                         <tbody>
-                          <tr><th>Name</th><th>Title</th><th>Level</th><th>Relationship</th><th>Last contacted</th></tr>
-                          {a.people.map((p) => (
-                            <tr key={p.name + p.title}>
-                              <td>{p.name}{p.replied && <> <span className="pill ok">Replied</span></>}</td>
-                              <td className="small">{p.title}</td>
-                              <td className="small">{p.level}</td>
-                              <td><span className={`pill ${REL_TONE[p.relationship] ?? ''}`}>{p.relationship}</span></td>
-                              <td className="small">{p.last_contacted ? when(p.last_contacted) : <span className="muted">Never</span>}</td>
-                            </tr>
-                          ))}
+                          <tr><th>Name</th><th>Title</th><th>Level</th><th>Relationship</th><th>LinkedIn</th><th>Last contacted</th></tr>
+                          {a.people.map((p) => <PersonRow key={p.email} p={p} />)}
                         </tbody>
                       </table>
                       {a.total > a.people.length && <p className="muted small">Showing the {a.people.length} you know best and most senior of {a.total}. See everyone on Contacts.</p>}

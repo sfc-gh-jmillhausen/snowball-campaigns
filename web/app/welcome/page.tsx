@@ -84,7 +84,7 @@ export default function Welcome() {
         {steps.map((t, i) => <button key={t} className={i === step ? 'active' : ''} disabled={i > step} onClick={() => setStep(i)}>{t}</button>)}
       </div>
       <ErrorNote error={save.error} />
-      {step < ACCOUNTS ? <How i={step} /> : !data && error ? (
+      {step < ACCOUNTS ? <>{step === 0 && <Why />}<How i={step} /></> : !data && error ? (
         <div className="panel" role="alert">
           <h3>Couldn&apos;t load your accounts</h3>
           <p className="muted">The Snowhouse connection may need a moment or a new sign-in.</p>
@@ -197,6 +197,28 @@ function BookRow({ book, onRemove, canRemove }: { book: Owner; onRemove: () => v
         </td></tr>
       )}
     </>
+  );
+}
+
+const WHY = [
+  { title: 'Built around Cortex Code',
+    body: 'Describe the campaign in plain words. Cortex Code writes the emails, picks who gets them from your book and publishes it here for you to review. No templates to fill in or lists to upload.' },
+  { title: 'Uses what you know',
+    body: 'Cortex Code works on your Mac, so it can use your own notes, account plans, meeting notes and the Snowhouse data your login can see. A hosted email tool never has that context.' },
+  { title: 'Safe by design',
+    body: 'Emails go out from your own Gmail through a sender on your Mac, and your password stays in your Mac\u2019s Keychain. Every address is checked, and nothing sends until you approve the exact emails.' },
+];
+
+function Why() {
+  return (
+    <div className="why-grid" style={{ maxWidth: 720 }}>
+      {WHY.map((w) => (
+        <div key={w.title} className="panel">
+          <h3>{w.title}</h3>
+          <p className="muted small" style={{ margin: 0 }}>{w.body}</p>
+        </div>
+      ))}
+    </div>
   );
 }
 

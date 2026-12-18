@@ -51,17 +51,31 @@ export const GET = route(async ({ me, profile }) => {
   return { contacts, capped: rows.length > CAP };
 });
 
-/** Put someone in No contact, Friendly or Close / champion yourself, or back to automatic. */
+/** Your own notes on a person: No contact / Friendly / Close or champion (or back to automatic), and when
+ *  you were last in touch (a date, or null to clear it). Stays in Snowball; nothing is written to Salesforce. */
 export const POST = route(async ({ me, req }) => {
-  const { email, relationship: rel } = await body<{ email: string; relationship: string }>(req);
+  const { email, relationship: rel, contacted } = await body<{ email: string; relationship?: string; contacted?: string | null }>(req);
   const e = String(email ?? '').trim().toLowerCase();
   if (!/^[^\s@"'<>]{1,200}@[^\s@"'<>]{1,200}$/.test(e)) throw new UserError('Pick a person');
-  if (rel !== 'auto' && !RELATIONSHIP_IDS.includes(rel)) throw new UserError('Pick No contact, Friendly or Close / champion');
+  if (rel !== undefined && rel !== 'auto' && !RELATIONSHIP_IDS.includes(rel)) throw new UserError('Pick No contact, Friendly or Close / champion');
+  let at: number | null | undefined;
+  if (contacted !== undefined) {
+    at = contacted === null || contacted === '' ? null : Date.parse(`${contacted}T12:00:00Z`) / 1000;
+    if (at !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(String(contacted)) || !Number.isFinite(at) || at > Date.now() / 1000 + 86400))
+      throw new UserError('Pick a date that isn\u2019t in the future');
+  }
   const rows = await q(`SELECT DATA FROM ${STATE}.SC_ORG WHERE OWNER_EMAIL = ?`, [me.email]);
   const data = json<OrgData>(rows[0]?.DATA, {});
-  data.relationship ??= {};
-  if (rel === 'auto') delete data.relationship[e];
-  else data.relationship[e] = rel;
+  if (rel !== undefined) {
+    data.relationship ??= {};
+    if (rel === 'auto') delete data.relationship[e];
+    else data.relationship[e] = rel;
+  }
+  if (at !== undefined) {
+    data.contacted ??= {};
+    if (at === null) delete data.contacted[e];
+    else data.contacted[e] = at;
+  }
   await saveOrg(me.email, data);
   return { ok: true };
 });
