@@ -22,7 +22,7 @@ type MeData = {
 
 const HOW = [
   { title: 'Create a campaign',
-    body: 'Start with an idea, not a finished email. In the app, you can name your campaign and choose who it is for. Or ask Cortex Code to help shape the idea, draft the email, and pick the audience.',
+    body: 'Start with an idea, not a finished email. Tell Cortex Code what you want to send and who it\u2019s for. It shapes the idea with you, writes a version for each kind of reader, picks the audience from your book and publishes the campaign here.',
     examples: [
       'Invite data leaders in your book to a local Snowflake event, with a version for technical and business roles.',
       'Share a public product update with accounts you select; tailor the message for a director versus an engineer.',
@@ -64,8 +64,10 @@ export default function Welcome() {
   });
 
   // The intro steps need no data, so they come first: accounts load while the user reads them.
-  const steps = ['Create a campaign', 'Review & approve', 'Send & follow up', 'Confirm your accounts', 'Connect your sender'];
-  const ACCOUNTS = HOW.length;
+  // A first step on what Snowball is, then the intro steps that need no data, so accounts load while
+  // the user reads them.
+  const steps = ['Why Snowball', 'Create a campaign', 'Review & approve', 'Send & follow up', 'Confirm your accounts', 'Connect your sender'];
+  const ACCOUNTS = 1 + HOW.length;
   const needsData = step >= ACCOUNTS;
   const next = async () => {
     if (step === ACCOUNTS) await save.mutateAsync(false);
@@ -84,7 +86,7 @@ export default function Welcome() {
         {steps.map((t, i) => <button key={t} className={i === step ? 'active' : ''} disabled={i > step} onClick={() => setStep(i)}>{t}</button>)}
       </div>
       <ErrorNote error={save.error} />
-      {step < ACCOUNTS ? <>{step === 0 && <Why />}<How i={step} /></> : !data && error ? (
+      {step === 0 ? <Why /> : step < ACCOUNTS ? <How i={step - 1} /> : !data && error ? (
         <div className="panel" role="alert">
           <h3>Couldn&apos;t load your accounts</h3>
           <p className="muted">The Snowhouse connection may need a moment or a new sign-in.</p>
@@ -211,13 +213,20 @@ const WHY = [
 
 function Why() {
   return (
-    <div className="why-grid" style={{ maxWidth: 720 }}>
+    <div style={{ maxWidth: 720 }}>
+      <p className="why-lead">
+        Snowball is a Cortex Code\u2013first outreach tool for Snowflake sellers. Tell Cortex Code what you want to send, and it
+        writes personal emails for the right people in your book. You approve them here, they go out from your own Gmail, and
+        replies and follow-ups are tracked for you.
+      </p>
+      <div className="why-grid">
       {WHY.map((w) => (
         <div key={w.title} className="panel">
           <h3>{w.title}</h3>
           <p className="muted small" style={{ margin: 0 }}>{w.body}</p>
         </div>
       ))}
+      </div>
     </div>
   );
 }
