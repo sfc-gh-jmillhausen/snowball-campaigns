@@ -129,7 +129,7 @@ function timeline(c: Contact, calls: Call[]): Item[] {
     ...calls.map((k): Item => ({ at: k.at, kind: 'call', title: k.title, detail: k.brief || `${k.mins} min call`, url: k.url })),
   ];
   if (c.contacted_by_you) out.push({ at: c.contacted_by_you, kind: 'you', title: 'You were in touch', detail: 'Date you set' });
-  if (c.notes) out.push({ at: c.notes.at, kind: 'note', title: c.notes.by === 'you' ? 'You updated notes' : 'Notes imported', detail: c.notes.text.split('\n')[0] });
+  for (const n of c.notes) out.push({ at: n.at, kind: 'note', title: n.by === 'import' ? 'Imported note' : 'Note', detail: n.text });
   return out.sort((a, b) => b.at - a.at);
 }
 

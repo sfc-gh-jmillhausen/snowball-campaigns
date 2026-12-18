@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { levelOf, relationship, RELATIONSHIPS, sideOf } from '@/lib/contacts';
+import { changeNotes, levelOf, noteList, relationship, RELATIONSHIPS, sideOf } from '@/lib/contacts';
 
 describe('contacts', () => {
   it('has exactly three relationships', () => {
@@ -36,5 +36,25 @@ describe('stageOf', () => {
     expect(stageOf({ ...base, stopped: true, outcomes: new Set(['meeting']) })).toBe('meeting');
     expect(stageOf({ ...base, sent: true }, 'meeting')).toBe('meeting');
     expect(stageOf({ ...base, sent: true }, 'nonsense')).toBe('emailed');
+  });
+});
+
+describe('notes', () => {
+  it('reads an older single note as one entry, and lists newest first', () => {
+    expect(noteList({ text: 'Met at lunch', by: 'import', at: 100 })).toEqual([{ id: 'n-100', text: 'Met at lunch', by: 'import', at: 100 }]);
+    expect(noteList([{ id: 'aaaaaa', text: 'old', by: 'you', at: 1 }, { id: 'bbbbbb', text: 'new', by: 'you', at: 2 }]).map((n) => n.text)).toEqual(['new', 'old']);
+    expect(noteList(null)).toEqual([]);
+    expect(noteList([{ text: '  ' }, 'junk'])).toEqual([]);
+  });
+
+  it('adds dated notes, edits keep their date, and empty edits remove', () => {
+    let list = changeNotes([], { id: 'note-1', text: ' First ' }, 10);
+    list = changeNotes(list, { id: 'note-2', text: 'Second' }, 20);
+    expect(list.map((n) => [n.text, n.at])).toEqual([['Second', 20], ['First', 10]]);
+    list = changeNotes([{ id: 'n-5', text: 'imported', by: 'import', at: 5 }, ...list], { id: 'n-5', text: 'mine now' }, 30);
+    expect(list.find((n) => n.id === 'n-5')).toEqual({ id: 'n-5', text: 'mine now', by: 'you', at: 5 });
+    expect(changeNotes(list, { id: 'note-1', text: '' }, 40).map((n) => n.id)).toEqual(['n-5', 'note-2']);
+    expect(changeNotes(list, { id: 'note-2', remove: true }, 40)).toHaveLength(2);
+    expect(changeNotes(list, { id: 'new-one', text: '   ' }, 40)).toBe(list);
   });
 });

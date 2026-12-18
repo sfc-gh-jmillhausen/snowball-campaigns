@@ -1,7 +1,7 @@
 import { body, needProfile, route, UserError } from '@/lib/api';
 import { json, listCampaigns, q, STATE } from '@/lib/db';
 import { userHistory } from '@/lib/history';
-import { levelOf, RELATIONSHIP_IDS, sideOf, STAGE_IDS, stageOf } from '@/lib/contacts';
+import { changeNotes, levelOf, NOTE_ID, NOTE_MAX, noteList, RELATIONSHIP_IDS, sideOf, STAGE_IDS, stageOf } from '@/lib/contacts';
 import { saveOrg } from '@/lib/org';
 import { relationships, type OrgData } from '@/lib/relationships';
 
@@ -51,7 +51,7 @@ export const GET = route(async ({ me, profile }) => {
       relationship: rel.of(email, o.replied),
       manual: rel.manual(email),
       relationship_why: rel.relAi(email),
-      notes: rel.note(email),
+      notes: rel.notes(email),
       // Your pick of stage wins; auto_stage is what Snowball works out, for "back to automatic".
       stage: stageOf(signals, rel.stage(email)), auto_stage: stageOf(signals), stage_manual: !!rel.stage(email),
       replied: o.replied, bounced: o.bounced, unsubscribed: h.dne.has(email),
@@ -66,16 +66,19 @@ export const GET = route(async ({ me, profile }) => {
   return { contacts, capped: rows.length > CAP };
 });
 
-/** Your own notes on a person: how well you know them (or back to automatic), a pipeline
- *  stage (or automatic), and when you were last in touch (a date, or null to clear it). Stays in Snowball;
- *  nothing is written to Salesforce. */
+/** What you know about a person: how well you know them (or back to automatic), a pipeline stage
+ *  (or automatic), when you were last in touch (a date, or null to clear it), and dated notes (add, edit,
+ *  remove one at a time). Stays in Snowball; nothing is written to Salesforce. */
 export const POST = route(async ({ me, req }) => {
-  const { email, relationship: rel, contacted, stage, notes } = await body<{ email: string; relationship?: string; contacted?: string | null; stage?: string; notes?: string }>(req);
+  const { email, relationship: rel, contacted, stage, note } = await body<{ email: string; relationship?: string; contacted?: string | null; stage?: string;
+    note?: { id: string; text?: string; remove?: boolean } }>(req);
   const e = String(email ?? '').trim().toLowerCase();
   if (!/^[^\s@"'<>]{1,200}@[^\s@"'<>]{1,200}$/.test(e)) throw new UserError('Pick a person');
   if (rel !== undefined && rel !== 'auto' && !RELATIONSHIP_IDS.includes(rel)) throw new UserError('Pick a relationship');
   if (stage !== undefined && stage !== 'auto' && !STAGE_IDS.includes(stage)) throw new UserError('Pick a stage');
-  if (notes !== undefined && (typeof notes !== 'string' || notes.length > 4000)) throw new UserError('Keep notes under 4,000 characters');
+  if (note !== undefined && (!note || !NOTE_ID.test(String(note.id)) || (note.text !== undefined && typeof note.text !== 'string')))
+    throw new UserError('Pick a note');
+  if (note?.text && note.text.length > NOTE_MAX) throw new UserError('Keep each note under 4,000 characters');
   let at: number | null | undefined;
   if (contacted !== undefined) {
     at = contacted === null || contacted === '' ? null : Date.parse(`${contacted}T12:00:00Z`) / 1000;
@@ -91,10 +94,11 @@ export const POST = route(async ({ me, req }) => {
     // Your pick now; it's no longer an AI suggestion.
     if (data.rel_ai) delete data.rel_ai[e];
   }
-  if (notes !== undefined) {
+  if (note !== undefined) {
     data.notes ??= {};
-    if (!notes.trim()) delete data.notes[e];
-    else data.notes[e] = { text: notes.trim(), by: 'you', at: Math.floor(Date.now() / 1000) };
+    const list = changeNotes(noteList(data.notes[e]), { id: note.id, text: note.text, remove: !!note.remove }, Math.floor(Date.now() / 1000));
+    if (list.length > 200) throw new UserError('That person has 200 notes; remove some first');
+    if (list.length) data.notes[e] = list; else delete data.notes[e];
   }
   if (at !== undefined) {
     data.contacted ??= {};

@@ -53,7 +53,7 @@ the only ones that exist: **No contact**, **Engaged** (a human reply, or a logge
 or opportunity; fills in on its own), **Met virtually**, **Met in person** and **Close / champion** (the
 last three only when the user sets them, by dragging a card or in its panel). Email activity (not
 emailed, emailed, replied, stopped) is a filter there, not a column. Never invent another relationship. Clicking a person opens a panel; "Full page" opens their record
-(Overview, Activities, Intelligence). Notes save when the user clicks out of the box.
+(Overview, Activities, Intelligence). Notes are a dated list: the user adds one in the box (clicking away saves it) and can edit or remove each.
 
 Names, titles and LinkedIn links are customer data: keep them local, don't paste them into Slack
 or docs, and never commit them.

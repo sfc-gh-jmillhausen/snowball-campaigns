@@ -53,3 +53,30 @@ export function stageOf(a: { sent: boolean; replied: boolean; outcomes: Set<stri
   if (a.stopped) return 'stopped';
   return a.sent ? 'emailed' : 'new';
 }
+
+/** One dated note on a person. by 'import' came from the one-off research import; editing makes it yours. */
+export type Note = { id: string; text: string; by: 'import' | 'you'; at: number };
+export const NOTE_ID = /^[a-z0-9-]{6,40}$/;
+export const NOTE_MAX = 4000;
+
+/** A person's notes, newest first. Older saves held one note object; it reads as a single entry. */
+export function noteList(raw: unknown): Note[] {
+  const list = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? [raw] : [];
+  return list
+    .filter((n): n is Partial<Note> => !!n && typeof n === 'object' && typeof (n as Note).text === 'string' && !!(n as Note).text.trim())
+    .map((n) => ({
+      id: typeof n.id === 'string' && NOTE_ID.test(n.id) ? n.id : `n-${Math.round(Number(n.at) || 0)}`,
+      text: String(n.text), by: n.by === 'import' ? 'import' : 'you', at: Number(n.at) || 0,
+    } as Note))
+    .sort((a, b) => b.at - a.at);
+}
+
+/** Add a note, change one (keeping its date), or remove one. An edit with empty text removes it. */
+export function changeNotes(list: Note[], change: { id: string; text?: string; remove?: boolean }, now: number): Note[] {
+  const text = change.text?.trim() ?? '';
+  const i = list.findIndex((n) => n.id === change.id);
+  if (change.remove || (i >= 0 && !text)) return list.filter((n) => n.id !== change.id);
+  if (!text) return list;
+  if (i >= 0) return list.map((n) => (n.id === change.id ? { ...n, text, by: 'you' } : n));
+  return [{ id: change.id, text, by: 'you' as const, at: now }, ...list];
+}

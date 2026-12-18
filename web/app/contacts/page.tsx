@@ -138,7 +138,7 @@ function Board({ people, onOpen, onMove }: { people: Contact[]; onOpen: (email: 
                   <b className="ellip" style={{ display: 'block' }}>{c.name}</b>
                   <div className="small muted ellip">{c.title}</div>
                   <div className="small ellip">{c.account}</div>
-                  {c.notes && <div className="bcard-note small">{c.notes.text.split('\n')[0]}</div>}
+                  {c.notes[0] && <div className="bcard-note small">{c.notes[0].text.split('\n')[0]}</div>}
                   <div className="row tight bcard-foot">
                     <span className={`li-dot ${c.linkedin.status === 'CONNECTED' ? 'on' : ''}`} title={`LinkedIn: ${LI[c.linkedin.status]}`}>in</span>
                     {c.unsubscribed ? <span className="pill bad">Unsubscribed</span> : c.bounced ? <span className="pill bad">Bounced</span>

@@ -1,6 +1,6 @@
 /** What you've told Snowball about people (your own SC_ORG row) plus replies and logged outcomes. Server only. */
 import { json, q, STATE } from '@/lib/db';
-import { relationship, type Relationship } from '@/lib/contacts';
+import { noteList, relationship, type Note, type Relationship } from '@/lib/contacts';
 
 export type LinkedIn = { status: 'NONE' | 'SENT' | 'CONNECTED'; url?: string };
 export type OrgData = {
@@ -12,8 +12,8 @@ export type OrgData = {
   contacted?: Record<string, number>;
   /** By lowercase email: a pipeline stage you set by hand. */
   stage?: Record<string, string>;
-  /** By lowercase email: short notes on the person. by 'import' came from a one-off import (Gong, earlier Snowball, local notes); editing makes it yours. */
-  notes?: Record<string, { text: string; by: 'import' | 'you'; at: number }>;
+  /** By lowercase email: dated notes on the person (lib/contacts noteList; older saves held one object). */
+  notes?: Record<string, unknown>;
   /** By lowercase email: relationships set by that one-off import (with why), not picked by you. */
   rel_ai?: Record<string, { why: string; at: number }>;
 };
@@ -25,7 +25,8 @@ export type Relationships = {
   /** Meeting or opportunity logged on any campaign board. */
   outcomes: (email: string) => Set<string>;
   stage: (email: string) => string | null;
-  note: (email: string) => { text: string; by: 'import' | 'you'; at: number } | null;
+  /** Dated notes, newest first. */
+  notes: (email: string) => Note[];
   /** Why the import set the current relationship, when it did (cleared once you pick one yourself). */
   relAi: (email: string) => string | null;
 };
@@ -50,7 +51,7 @@ export async function relationships(owner: string): Promise<Relationships> {
     contacted: (email) => data.contacted?.[email] ?? null,
     outcomes: (email) => outcomes.get(email) ?? new Set(),
     stage: (email) => data.stage?.[email] ?? null,
-    note: (email) => data.notes?.[email] ?? null,
+    notes: (email) => noteList(data.notes?.[email]),
     relAi: (email) => data.rel_ai?.[email]?.why ?? null,
   };
 }

@@ -366,3 +366,11 @@ body.resizing { cursor: col-resize; user-select: none; }
   .record { display: flex; flex-direction: column; }
   .highlights { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Dated notes */
+.notes-new { min-height: 0; }
+.note-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.note-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.note-remove { margin-left: auto; font-size: 16px; line-height: 1; opacity: 0; transition: opacity .15s; }
+.note-item:hover .note-remove, .note-remove:focus { opacity: 1; }
+.feed-note .feed-box p { white-space: pre-wrap; }

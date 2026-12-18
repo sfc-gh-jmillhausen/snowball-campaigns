@@ -6,7 +6,7 @@ import { api, when } from '@/lib/client';
 import { copyText } from '@/lib/clipboard';
 import { Copy, Maximize2 } from 'lucide-react';
 import Link from 'next/link';
-import { RELATIONSHIPS, STAGES, type Relationship, type Stage } from '@/lib/contacts';
+import { changeNotes, NOTE_MAX, RELATIONSHIPS, STAGES, type Note, type Relationship, type Stage } from '@/lib/contacts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
@@ -14,10 +14,11 @@ export type LinkedIn = { status: 'NONE' | 'SENT' | 'CONNECTED'; url?: string };
 export type Contact = { person_id: string; email: string; name: string; title: string; level: number; side: string; account: string;
   account_id: string; type: string; relationship: Relationship; manual: boolean; stage: Stage; auto_stage: Stage; stage_manual: boolean;
   replied: boolean; bounced: boolean; unsubscribed: boolean; linkedin: LinkedIn; last_contacted: number | null; contacted_by_you: number | null;
-  relationship_why: string | null; notes: { text: string; by: 'import' | 'you'; at: number } | null;
+  relationship_why: string | null; notes: Note[];
   last_emailed: { campaign: string; at: number } | null; history: { campaign: string; step: number; at: number }[] };
 export type Contacts = { contacts: Contact[]; capped: boolean };
-export type Edit = { email: string; relationship?: string; stage?: string; contacted?: string | null; linkedin?: LinkedIn; notes?: string };
+export type NoteChange = { id: string; text?: string; remove?: boolean };
+export type Edit = { email: string; relationship?: string; stage?: string; contacted?: string | null; linkedin?: LinkedIn; note?: NoteChange };
 export type Call = { at: number; title: string; mins: number; brief: string; url: string | null; others: number };
 
 // Email activity, worked out from sends, replies and campaign-board outcomes.
@@ -42,7 +43,7 @@ export function applyEdit(c: Contact, b: Edit): Contact {
     n.relationship = b.relationship === 'auto' ? autoRelationship(c) : (b.relationship as Relationship);
     n.relationship_why = null;
   }
-  if (b.notes !== undefined) n.notes = b.notes.trim() ? { text: b.notes.trim(), by: 'you', at: Date.now() / 1000 } : null;
+  if (b.note) n.notes = changeNotes(c.notes, b.note, Math.floor(Date.now() / 1000));
   if (b.stage !== undefined) {
     n.stage_manual = b.stage !== 'auto';
     n.stage = b.stage === 'auto' ? c.auto_stage : (b.stage as Stage);
@@ -126,43 +127,72 @@ export function Highlights({ c, calls, compact }: { c: Contact; calls: number | 
 }
 
 
-/** Quick things you know about someone. Click to edit; clicking away saves (Esc puts it back).
- *  Imported notes (from Gong, your earlier Snowball and local notes) are marked until you edit them. */
+const newNoteId = () => `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const noteDate = (t: number) => new Date(t * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+/** Dated notes, newest first. Type in the box and click away to add one; click a note to change it
+ *  (clicking away saves, Esc puts it back, emptying it removes it). Imported notes are marked until you edit them. */
 export function Notes({ c, onEdit, label = 'Notes' }: { c: Contact; onEdit: OnEdit; label?: string }) {
-  const [text, setText] = useState(c.notes?.text ?? '');
-  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
   const [saved, setSaved] = useState(false);
-  const box = useRef<HTMLTextAreaElement>(null);
-  const cancelled = useRef(false);
-  useEffect(() => { if (!editing) setText(c.notes?.text ?? ''); }, [c.notes?.text]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (editing) box.current?.focus(); }, [editing]);
   useEffect(() => { if (!saved) return; const t = setTimeout(() => setSaved(false), 1800); return () => clearTimeout(t); }, [saved]);
-  const save = () => {
-    setEditing(false);
-    if (cancelled.current) { cancelled.current = false; return; }
-    if (text.trim() === (c.notes?.text ?? '')) return;
-    onEdit({ notes: text });
+  const add = () => {
+    if (!draft.trim()) return;
+    onEdit({ note: { id: newNoteId(), text: draft } });
+    setDraft('');
     setSaved(true);
   };
   return (
     <section className="drawer-section">
       <div className="row spread">
-        <div className="drawer-label">{label}</div>
-        {saved ? <span className="muted small" role="status">Saved</span>
-          : c.notes && c.notes.by !== 'you' && !editing && <span className="ai-tag" title="Imported from your Gong calls, earlier Snowball and local notes. Edit it to make it yours.">Imported</span>}
+        <div className="drawer-label">{label}{c.notes.length ? ` (${c.notes.length})` : ''}</div>
+        {saved && <span className="muted small" role="status">Saved</span>}
       </div>
-      {editing || !c.notes ? (
-        <textarea ref={box} className="notes-box" rows={Math.min(10, Math.max(3, text.split('\n').length + 1))} value={text} maxLength={4000}
-          placeholder="What you know: how you met, what they care about, who they work with..."
-          onChange={(e) => { setText(e.target.value); setEditing(true); }}
-          onFocus={() => { cancelled.current = false; }}
-          onBlur={save}
-          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); cancelled.current = true; setText(c.notes?.text ?? ''); setEditing(false); } }} />
-      ) : (
-        <div className="notes-text" role="button" tabIndex={0} title="Click to edit" onClick={() => setEditing(true)}
-          onKeyDown={(e) => e.key === 'Enter' && setEditing(true)}>{c.notes.text}</div>
+      <textarea className="notes-box notes-new" rows={draft ? Math.min(8, Math.max(2, draft.split('\n').length + 1)) : 2} value={draft} maxLength={NOTE_MAX}
+        placeholder="Add a note: how you met, what they care about, who they work with..."
+        onChange={(e) => setDraft(e.target.value)} onBlur={add}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); add(); }
+          if (e.key === 'Escape') { e.stopPropagation(); setDraft(''); (e.target as HTMLTextAreaElement).blur(); }
+        }} />
+      {c.notes.length > 0 && (
+        <ol className="note-list">{c.notes.map((n) => <NoteItem key={n.id} n={n} onEdit={onEdit} onSaved={() => setSaved(true)} />)}</ol>
       )}
     </section>
+  );
+}
+
+function NoteItem({ n, onEdit, onSaved }: { n: Note; onEdit: OnEdit; onSaved: () => void }) {
+  const [text, setText] = useState(n.text);
+  const [editing, setEditing] = useState(false);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const cancelled = useRef(false);
+  useEffect(() => { if (!editing) setText(n.text); }, [n.text]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (editing) box.current?.focus(); }, [editing]);
+  const save = () => {
+    setEditing(false);
+    if (cancelled.current) { cancelled.current = false; return; }
+    if (text.trim() === n.text) return;
+    onEdit({ note: { id: n.id, text } });
+    onSaved();
+  };
+  return (
+    <li className="note-item">
+      <div className="note-meta small">
+        <span className="muted">{noteDate(n.at)}</span>
+        {n.by === 'import' && <span className="ai-tag" title="Imported from your Gong calls, earlier Snowball and local notes. Edit it to make it yours.">Imported</span>}
+        <button className="icon-btn small note-remove" aria-label="Remove note" title="Remove note"
+          onClick={() => { if (window.confirm('Remove this note?')) onEdit({ note: { id: n.id, remove: true } }); }}>×</button>
+      </div>
+      {editing ? (
+        <textarea ref={box} className="notes-box" rows={Math.min(10, Math.max(2, text.split('\n').length + 1))} value={text} maxLength={NOTE_MAX}
+          onChange={(e) => setText(e.target.value)} onFocus={() => { cancelled.current = false; }} onBlur={save}
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); cancelled.current = true; setText(n.text); setEditing(false); } }} />
+      ) : (
+        <div className="notes-text" role="button" tabIndex={0} title="Click to edit" onClick={() => setEditing(true)}
+          onKeyDown={(e) => e.key === 'Enter' && setEditing(true)}>{n.text}</div>
+      )}
+    </li>
   );
 }
 
