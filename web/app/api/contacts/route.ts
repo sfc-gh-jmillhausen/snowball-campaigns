@@ -17,18 +17,21 @@ export const GET = route(async ({ me, profile }) => {
   const p = needProfile(profile);
   if (!p.book.length) return { contacts: [], capped: false };
   const [rows, h, rel, campaigns] = await Promise.all([
-    // Everyone you've emailed always makes the cut; the rest fill in by seniority.
+    // Everyone you've emailed or know (a relationship or notes) always makes the cut; the rest fill in by seniority.
     q(`SELECT p.PERSON_ID, p.FIRST_NAME, p.LAST_NAME, p.TITLE, p.SENIORITY, p.DEPARTMENT, p.EMAIL, p.TYPE,
               p.ACCOUNT_ID, p.ACCOUNT_NAME, p.ACCOUNT_OWNER, DATE_PART(EPOCH_SECOND, c.LAST_CONTACTED_DATE_C) AS SF_LAST
          FROM ${PEOPLE} p
          LEFT JOIN (SELECT DISTINCT LOWER(RECIPIENT) AS R FROM ${STATE}.SC_MESSAGE WHERE OWNER_EMAIL = ?) m ON m.R = LOWER(p.EMAIL)
+         LEFT JOIN (SELECT LOWER(f.KEY) AS K FROM ${STATE}.SC_ORG o, LATERAL FLATTEN(INPUT => o.DATA:relationship) f WHERE o.OWNER_EMAIL = ?
+                    UNION
+                    SELECT LOWER(f.KEY) FROM ${STATE}.SC_ORG o, LATERAL FLATTEN(INPUT => o.DATA:notes) f WHERE o.OWNER_EMAIL = ?) k ON k.K = LOWER(p.EMAIL)
          LEFT JOIN ${SF_CONTACTS} c ON c.ID = p.PERSON_ID AND NOT COALESCE(c.IS_DELETED, FALSE)
         WHERE p.ACCOUNT_OWNER IN (${p.book.map(() => '?').join(', ')}) AND p.EMAIL IS NOT NULL
           AND NOT COALESCE(p.IS_SNOWFLAKE_EMPLOYEE, FALSE)
       QUALIFY ROW_NUMBER() OVER (PARTITION BY LOWER(p.EMAIL) ORDER BY IFF(p.TYPE = 'Contact', 0, 1), p.PERSON_ID) = 1
-        ORDER BY IFF(m.R IS NULL, 1, 0), CASE p.SENIORITY WHEN 'CxO / Founder' THEN 0 WHEN 'VP' THEN 1 WHEN 'Director / Head of' THEN 2
+        ORDER BY IFF(m.R IS NULL AND k.K IS NULL, 1, 0), CASE p.SENIORITY WHEN 'CxO / Founder' THEN 0 WHEN 'VP' THEN 1 WHEN 'Director / Head of' THEN 2
                  WHEN 'Manager' THEN 3 ELSE 4 END, p.ACCOUNT_NAME, p.LAST_NAME
-        LIMIT ${CAP + 1}`, [me.email, ...p.book]),
+        LIMIT ${CAP + 1}`, [me.email, me.email, me.email, ...p.book]),
     userHistory(me.email),
     relationships(me.email),
     listCampaigns(me.email),
@@ -47,6 +50,8 @@ export const GET = route(async ({ me, profile }) => {
       account: String(r.ACCOUNT_NAME ?? ''), account_id: String(r.ACCOUNT_ID ?? ''), type: String(r.TYPE ?? ''),
       relationship: rel.of(email, o.replied),
       manual: rel.manual(email),
+      relationship_why: rel.relAi(email),
+      notes: rel.note(email),
       // Your pick of stage wins; auto_stage is what Snowball works out, for "back to automatic".
       stage: stageOf(signals, rel.stage(email)), auto_stage: stageOf(signals), stage_manual: !!rel.stage(email),
       replied: o.replied, bounced: o.bounced, unsubscribed: h.dne.has(email),
@@ -65,11 +70,12 @@ export const GET = route(async ({ me, profile }) => {
  *  stage (or automatic), and when you were last in touch (a date, or null to clear it). Stays in Snowball;
  *  nothing is written to Salesforce. */
 export const POST = route(async ({ me, req }) => {
-  const { email, relationship: rel, contacted, stage } = await body<{ email: string; relationship?: string; contacted?: string | null; stage?: string }>(req);
+  const { email, relationship: rel, contacted, stage, notes } = await body<{ email: string; relationship?: string; contacted?: string | null; stage?: string; notes?: string }>(req);
   const e = String(email ?? '').trim().toLowerCase();
   if (!/^[^\s@"'<>]{1,200}@[^\s@"'<>]{1,200}$/.test(e)) throw new UserError('Pick a person');
   if (rel !== undefined && rel !== 'auto' && !RELATIONSHIP_IDS.includes(rel)) throw new UserError('Pick a relationship');
   if (stage !== undefined && stage !== 'auto' && !STAGE_IDS.includes(stage)) throw new UserError('Pick a stage');
+  if (notes !== undefined && (typeof notes !== 'string' || notes.length > 4000)) throw new UserError('Keep notes under 4,000 characters');
   let at: number | null | undefined;
   if (contacted !== undefined) {
     at = contacted === null || contacted === '' ? null : Date.parse(`${contacted}T12:00:00Z`) / 1000;
@@ -82,6 +88,13 @@ export const POST = route(async ({ me, req }) => {
     data.relationship ??= {};
     if (rel === 'auto') delete data.relationship[e];
     else data.relationship[e] = rel;
+    // Your pick now; it's no longer an AI suggestion.
+    if (data.rel_ai) delete data.rel_ai[e];
+  }
+  if (notes !== undefined) {
+    data.notes ??= {};
+    if (!notes.trim()) delete data.notes[e];
+    else data.notes[e] = { text: notes.trim(), by: 'you', at: Math.floor(Date.now() / 1000) };
   }
   if (at !== undefined) {
     data.contacted ??= {};

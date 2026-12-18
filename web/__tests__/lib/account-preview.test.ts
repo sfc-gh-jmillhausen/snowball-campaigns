@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   q: vi.fn(),
   detectOwners: vi.fn(),
   previewAccounts: vi.fn(),
-  actualPreview: undefined as undefined | ((email: string, owner: string) => Promise<unknown>),
+  actualPreview: undefined as undefined | ((email: string, owner: string, how?: never) => Promise<unknown>),
 }));
 
 vi.mock('@/lib/db', () => ({ q: mocks.q }));
@@ -25,7 +25,7 @@ import { GET } from '@/app/api/me/accounts/route';
 describe('welcome account preview', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.detectOwners.mockResolvedValue({ owners: [{ name: 'Avery Owner' }] });
+    mocks.detectOwners.mockResolvedValue({ owners: [{ name: 'Avery Owner', how: 'yours' }, { name: 'Team Owner', how: 'team' }] });
   });
 
   it('filters the account query by the signed-in email and requested owner', async () => {
@@ -61,6 +61,14 @@ describe('welcome account preview', () => {
     });
     expect(result.accounts).toHaveLength(100);
     expect(result.has_more).toBe(true);
-    expect(mocks.previewAccounts).toHaveBeenCalledWith('alex.seller@snowflake.com', 'Avery Owner');
+    expect(mocks.previewAccounts).toHaveBeenCalledWith('alex.seller@snowflake.com', 'Avery Owner', 'yours');
+  });
+
+  it('previews all of an AE\'s accounts for a book you have through your team', async () => {
+    mocks.q.mockResolvedValue([]);
+    await mocks.actualPreview!('alex.seller@snowflake.com', 'Team Owner', 'team' as never);
+    const [sql, binds] = mocks.q.mock.calls[0];
+    expect(sql).not.toContain('REP_EMAIL');
+    expect(binds).toEqual(['alex.seller@snowflake.com', 'Team Owner', 'Team Owner']);
   });
 });

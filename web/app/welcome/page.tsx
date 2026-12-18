@@ -9,7 +9,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { finishTestOnboarding } from '@/lib/onboarding-test';
 
-type Owner = { name: string; email: string | null; accounts: number; people: number; how: 'yours' | 'assigned' | 'approved' | 'added' | 'requested' };
+type Owner = { name: string; email: string | null; accounts: number; people: number; how: 'yours' | 'assigned' | 'team' | 'approved' | 'added' | 'requested' };
 type AccountPreview = { id: string; name: string; contacts: number };
 type MeData = {
   me: { login: string; email: string; name: string };
@@ -129,6 +129,8 @@ export default function Welcome() {
   );
 }
 
+const ROLE: Record<string, string> = { AE: 'an AE', SE: 'an SE', 'AE + SE': 'an AE and SE', Manager: 'a manager', Overlay: 'an overlay' };
+
 function You({ data, book, setBook, first, setFirst, intro, setIntro }: {
   data: MeData; book: Owner[]; setBook: (b: Owner[]) => void; first: string; setFirst: (s: string) => void; intro: string; setIntro: (s: string) => void;
 }) {
@@ -141,7 +143,7 @@ function You({ data, book, setBook, first, setFirst, intro, setIntro }: {
   return (
     <>
       <p style={{ margin: '0 0 14px' }}>
-        Hi {data.me.name.split(' ')[0]}! {role ? <>You&apos;re {role === 'AE' ? 'an AE' : role === 'SE' ? 'an SE' : 'an AE and SE'}, and these are the books you&apos;ll email. </> : <>We didn&apos;t find accounts assigned to you in Salesforce. </>}
+        Hi {data.me.name.split(' ')[0]}! {role ? <>You&apos;re {ROLE[role] ?? role}, and these are the books you&apos;ll email{role === 'Manager' || role === 'Overlay' ? ', across the AEs you work with' : ''}. </> : <>We didn&apos;t find accounts assigned to you in Salesforce. </>}
         {accounts > 0 && <>That&apos;s <b>{accounts}</b> accounts and <b>{people.toLocaleString()}</b> contacts.</>}
       </p>
       {book.length > 0 && (
@@ -176,10 +178,10 @@ function BookRow({ book, onRemove, canRemove }: { book: Owner; onRemove: () => v
     <>
       <tr>
         <td>{book.name}&apos;s accounts</td>
-        <td>{{ yours: 'You own these', assigned: 'You\'re the lead SE', approved: 'Approved by the AE', added: 'Added by you', requested: 'Waiting for the AE to approve' }[book.how]}</td>
+        <td>{{ yours: 'You own these', assigned: 'You\'re the lead SE', team: 'Your team in Salesforce', approved: 'Approved by the AE', added: 'Added by you', requested: 'Waiting for the AE to approve' }[book.how]}</td>
         <td>{book.people ? book.people.toLocaleString() : ''}</td>
         <td className="book-actions">
-          {(book.how === 'yours' || book.how === 'assigned') && (
+          {(book.how === 'yours' || book.how === 'assigned' || book.how === 'team') && (
             <button aria-expanded={expanded} aria-label={`${expanded ? 'Hide' : 'Preview'} accounts in ${book.name}'s book`}
               onClick={() => setExpanded((value) => !value)}>{expanded ? 'Hide accounts' : 'Preview accounts'}</button>
           )}

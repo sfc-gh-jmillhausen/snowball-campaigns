@@ -3,52 +3,21 @@
 import { FilterTable, type Col } from '@/components/filter-table';
 import { Loader } from '@/components/loader';
 import { ErrorNote, Shell } from '@/components/shell';
-import { api, when } from '@/lib/client';
-import { LEVELS, RELATIONSHIPS, STAGES, type Relationship, type Stage } from '@/lib/contacts';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  ACTIVITY, ActivityStatus, contactHref, EmailHistory, initials, LastContactedEditor, LI, LinkedInEditor, linkedinHref, Notes,
+  REL_LABEL, REL_TONE, RelationshipEditor, STAGE_LABEL, useContacts, type Contact, type Edit,
+} from '@/components/contact';
+import { when } from '@/lib/client';
+import { LEVELS, RELATIONSHIPS, type Relationship, type Stage } from '@/lib/contacts';
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 
-type LinkedIn = { status: 'NONE' | 'SENT' | 'CONNECTED'; url?: string };
-type Contact = { person_id: string; email: string; name: string; title: string; level: number; side: string; account: string;
-  account_id: string; type: string; relationship: Relationship; manual: boolean; stage: Stage; auto_stage: Stage; stage_manual: boolean;
-  replied: boolean; bounced: boolean; unsubscribed: boolean; linkedin: LinkedIn; last_contacted: number | null; contacted_by_you: number | null;
-  last_emailed: { campaign: string; at: number } | null; history: { campaign: string; step: number; at: number }[] };
-type Contacts = { contacts: Contact[]; capped: boolean };
-type Edit = { email: string; relationship?: string; stage?: string; contacted?: string | null; linkedin?: LinkedIn };
-
-// Email activity, worked out from sends, replies and campaign-board outcomes: the filter above the board.
-const ACTIVITY: { id: Stage; label: string }[] = [...STAGES, { id: 'stopped', label: 'Stopped' }];
-const STAGE_LABEL: Record<string, string> = Object.fromEntries(ACTIVITY.map((s) => [s.id, s.label]));
-const REL_LABEL: Record<string, string> = Object.fromEntries(RELATIONSHIPS.map((r) => [r.id, r.label]));
-const REL_TONE: Record<string, string> = { friendly: 'info', virtual: 'info', in_person: 'ok', champion: 'ok' };
-const LI = { NONE: 'Not connected', SENT: 'Invite sent', CONNECTED: 'Connected' } as const;
 const PAGE = 40;
-const isoDay = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
-const linkedinHref = (c: Contact) => c.linkedin.url
-  ?? `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${c.name} ${c.account}`)}`;
 
 /** Everyone in your book as a relationship board: columns go from No contact to Close / champion. Engaged
  *  fills in on its own; drag a card (or use its panel) for the rest. Email activity and the rest are filters. */
 export default function ContactsPage() {
-  const qc = useQueryClient();
-  const { data, error } = useQuery({ queryKey: ['contacts'], queryFn: () => api<Contacts>('/api/contacts') });
-  const edit = useMutation({
-    mutationFn: async (b: Edit) => {
-      const c = data?.contacts.find((x) => x.email === b.email);
-      if (b.linkedin && c) await api('/api/people', { body: { person_id: c.person_id, status: b.linkedin.status, url: b.linkedin.url } });
-      const { linkedin: _li, ...notes } = b;
-      if (Object.keys(notes).length > 1) await api('/api/contacts', { body: notes });
-    },
-    // Change it on screen right away; the save happens behind it.
-    onMutate: async (b) => {
-      await qc.cancelQueries({ queryKey: ['contacts'] });
-      const before = qc.getQueryData<Contacts>(['contacts']);
-      if (before) qc.setQueryData<Contacts>(['contacts'], { ...before, contacts: before.contacts.map((c) => (c.email === b.email ? applyEdit(c, b) : c)) });
-      return { before };
-    },
-    onError: (_e, _b, ctx) => { if (ctx?.before) qc.setQueryData(['contacts'], ctx.before); },
-    onSettled: () => qc.invalidateQueries({ queryKey: ['contacts'] }),
-  });
+  const { data, error, edit } = useContacts();
 
   const [activity, setActivity] = useState<Stage | 'all'>('all');
   const [account, setAccount] = useState('');
@@ -77,7 +46,7 @@ export default function ContactsPage() {
     <Shell>
       <div className="row spread">
         <div>
-          <h1>Contacts</h1>
+          <h1>Relationships</h1>
           <div className="muted">Everyone in your book, by how well you know them. People move to Engaged on their own when they reply or register; drag a card when you meet someone or they become a champion.</div>
         </div>
         <div className="view-toggle" role="group" aria-label="View">
@@ -131,29 +100,6 @@ export default function ContactsPage() {
   );
 }
 
-/** What Snowball would say on its own: Engaged after a reply, registration, meeting or opportunity. */
-const autoRelationship = (c: Contact): Relationship => (c.replied || ['replied', 'meeting', 'opportunity'].includes(c.auto_stage) ? 'friendly' : 'none');
-
-function applyEdit(c: Contact, b: Edit): Contact {
-  const n = { ...c };
-  if (b.relationship !== undefined) {
-    n.manual = b.relationship !== 'auto';
-    n.relationship = b.relationship === 'auto' ? autoRelationship(c) : (b.relationship as Relationship);
-  }
-  if (b.stage !== undefined) {
-    n.stage_manual = b.stage !== 'auto';
-    n.stage = b.stage === 'auto' ? c.auto_stage : (b.stage as Stage);
-  }
-  if (b.contacted !== undefined) {
-    const yours = b.contacted ? Date.parse(`${b.contacted}T12:00:00Z`) / 1000 : null;
-    const others = c.contacted_by_you && c.last_contacted === c.contacted_by_you ? c.last_emailed?.at ?? null : c.last_contacted;
-    n.contacted_by_you = yours;
-    n.last_contacted = Math.max(others ?? 0, yours ?? 0) || null;
-  }
-  if (b.linkedin) n.linkedin = b.linkedin;
-  return n;
-}
-
 /** Drag a card to another column to set how well you know them yourself; back to automatic is in its
  *  panel. Clicking a card still opens it. */
 function Board({ people, onOpen, onMove }: { people: Contact[]; onOpen: (email: string) => void; onMove: (email: string, relationship: Relationship) => void }) {
@@ -192,6 +138,7 @@ function Board({ people, onOpen, onMove }: { people: Contact[]; onOpen: (email: 
                   <b className="ellip" style={{ display: 'block' }}>{c.name}</b>
                   <div className="small muted ellip">{c.title}</div>
                   <div className="small ellip">{c.account}</div>
+                  {c.notes && <div className="bcard-note small">{c.notes.text.split('\n')[0]}</div>}
                   <div className="row tight bcard-foot">
                     <span className={`li-dot ${c.linkedin.status === 'CONNECTED' ? 'on' : ''}`} title={`LinkedIn: ${LI[c.linkedin.status]}`}>in</span>
                     {c.unsubscribed ? <span className="pill bad">Unsubscribed</span> : c.bounced ? <span className="pill bad">Bounced</span>
@@ -231,12 +178,8 @@ function List({ people, onOpen }: { people: Contact[]; onOpen: (email: string) =
 /** Everything about one person, editable. Saves to your Snowball notes; nothing goes to Salesforce.
  *  Drag the left edge to resize; the width is remembered on this browser. */
 function Panel({ c, onClose, onEdit }: { c: Contact; onClose: () => void; onEdit: (b: Omit<Edit, 'email'>) => void }) {
-  const [day, setDay] = useState(isoDay(c.last_contacted ?? Date.now() / 1000));
-  const [link, setLink] = useState(c.linkedin.url ?? '');
   const [width, setWidth] = useState(460);
   useEffect(() => { const w = Number(localStorage.getItem('sc-drawer-width')); if (w >= 360 && w <= 1000) setWidth(w); }, []);
-  useEffect(() => { setDay(isoDay(c.last_contacted ?? Date.now() / 1000)); setLink(c.linkedin.url ?? ''); }, [c.email]); // eslint-disable-line react-hooks/exhaustive-deps
-  const goodLink = !link || /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\/[^\s"'<>]{1,300}$/.test(link);
   useEffect(() => { const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc); }, [onClose]);
   const resize = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -251,20 +194,19 @@ function Panel({ c, onClose, onEdit }: { c: Contact; onClose: () => void; onEdit
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   };
-  const initials = c.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-  const auto = autoRelationship(c);
   return (
     <>
       <div className="drawer-scrim" onClick={onClose} />
       <aside className="drawer" aria-label={c.name} style={{ width }}>
         <div className="drawer-handle" role="separator" aria-orientation="vertical" aria-label="Resize panel" title="Drag to resize" onPointerDown={resize} />
         <header className="drawer-head">
-          <span className="avatar big" aria-hidden>{initials}</span>
+          <span className="avatar big" aria-hidden>{initials(c.name)}</span>
           <div className="grow" style={{ minWidth: 0 }}>
             <h2>{c.name}</h2>
             <div className="muted">{c.title}</div>
             <div className="drawer-account">{c.account}</div>
           </div>
+          <Link className="btn small open-full" href={contactHref(c.email)} title="Overview, activities and intelligence">Open full page</Link>
           <button className="icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)">×</button>
         </header>
         <div className="row tight drawer-tags">
@@ -274,62 +216,12 @@ function Panel({ c, onClose, onEdit }: { c: Contact; onClose: () => void; onEdit
           <a className="pill li-pill" href={linkedinHref(c)} target="_blank" rel="noreferrer">{c.linkedin.url ? 'LinkedIn profile' : 'Find on LinkedIn'} ↗</a>
         </div>
         <div className="muted small drawer-email">{c.email}</div>
-
-        <section className="drawer-section">
-          <div className="drawer-label">Relationship</div>
-          <div className="choice-row" role="radiogroup" aria-label="Relationship">
-            {RELATIONSHIPS.map((r) => (
-              <button key={r.id} role="radio" aria-checked={c.relationship === r.id} className={c.relationship === r.id ? 'on' : ''}
-                title={r.how} onClick={() => onEdit({ relationship: r.id === auto && !c.manual ? 'auto' : r.id })}>{r.label}</button>
-            ))}
-          </div>
-          <div className="muted small">
-            {RELATIONSHIPS.find((r) => r.id === c.relationship)?.how}.{' '}
-            {c.manual ? <button className="link small" onClick={() => onEdit({ relationship: 'auto' })}>Back to automatic ({REL_LABEL[auto]})</button> : 'Set automatically.'}
-          </div>
-        </section>
-
-        <section className="drawer-section">
-          <div className="drawer-label">Email activity</div>
-          <div><span className={`pill ${c.unsubscribed || c.bounced ? 'bad' : c.auto_stage === 'new' ? '' : 'info'}`}>{c.unsubscribed ? 'Unsubscribed' : c.bounced ? 'Bounced' : STAGE_LABEL[c.auto_stage]}</span>
-            {c.last_emailed && <span className="muted small"> Last email {when(c.last_emailed.at)}, {c.last_emailed.campaign}</span>}</div>
-        </section>
-
-        <section className="drawer-section">
-          <div className="drawer-label">LinkedIn</div>
-          <div className="segmented" role="radiogroup" aria-label="LinkedIn">
-            {(['NONE', 'SENT', 'CONNECTED'] as const).map((s) => (
-              <button key={s} role="radio" aria-checked={c.linkedin.status === s} className={c.linkedin.status === s ? 'on' : ''}
-                onClick={() => onEdit({ linkedin: { ...c.linkedin, status: s } })}>{LI[s]}</button>
-            ))}
-          </div>
-          <div className="row tight" style={{ marginTop: 8, flexWrap: 'nowrap' }}>
-            <input aria-label="LinkedIn profile link" placeholder="Paste their profile link" value={link} onChange={(e) => setLink(e.target.value.trim())} style={{ flex: 1, minWidth: 0 }} />
-            <button disabled={!goodLink || link === (c.linkedin.url ?? '')}
-              onClick={() => onEdit({ linkedin: { status: c.linkedin.status, ...(link ? { url: link } : {}) } })}>Save</button>
-          </div>
-          {!goodLink && <div className="small" role="alert">Use their profile link: https://www.linkedin.com/in/...</div>}
-        </section>
-
-        <section className="drawer-section">
-          <div className="drawer-label">Last contacted</div>
-          <div className="drawer-value">{c.last_contacted ? when(c.last_contacted) : 'Never'}{c.contacted_by_you ? <span className="muted small"> (you set {when(c.contacted_by_you)})</span> : null}</div>
-          <div className="row tight" style={{ marginTop: 8 }}>
-            <input type="date" aria-label="Last contacted" value={day} max={isoDay(Date.now() / 1000)} onChange={(e) => setDay(e.target.value)} />
-            <button disabled={!day} onClick={() => onEdit({ contacted: day })}>Set</button>
-            {c.contacted_by_you && <button className="link small" onClick={() => onEdit({ contacted: null })}>Clear mine</button>}
-          </div>
-          <div className="muted small">The latest of Salesforce, your Snowball emails and the date you set.</div>
-        </section>
-
-        <section className="drawer-section">
-          <div className="drawer-label">Emails</div>
-          {c.history.length ? (
-            <ol className="timeline">{c.history.map((x, i) => (
-              <li key={i}><b>{x.campaign}</b><span className="muted small">{x.step === 1 ? 'First email' : `Follow-up ${x.step - 1}`} · {when(x.at)}</span></li>
-            ))}</ol>
-          ) : <p className="muted small" style={{ margin: 0 }}>No campaign emails yet.</p>}
-        </section>
+        <Notes key={c.email} c={c} onEdit={onEdit} />
+        <RelationshipEditor c={c} onEdit={onEdit} />
+        <ActivityStatus c={c} />
+        <LinkedInEditor c={c} onEdit={onEdit} />
+        <LastContactedEditor c={c} onEdit={onEdit} />
+        <EmailHistory c={c} />
       </aside>
     </>
   );

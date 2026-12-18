@@ -13,6 +13,10 @@ export type OrgData = {
   contacted?: Record<string, number>;
   /** By lowercase email: a pipeline stage you set by hand. */
   stage?: Record<string, string>;
+  /** By lowercase email: short notes on the person. by 'import' came from a one-off import (Gong, earlier Snowball, local notes); editing makes it yours. */
+  notes?: Record<string, { text: string; by: 'import' | 'you'; at: number }>;
+  /** By lowercase email: relationships set by that one-off import (with why), not picked by you. */
+  rel_ai?: Record<string, { why: string; at: number }>;
 };
 export type Relationships = {
   of: (email: string, replied: boolean) => Relationship;
@@ -22,6 +26,9 @@ export type Relationships = {
   /** Meeting or opportunity logged on any campaign board. */
   outcomes: (email: string) => Set<string>;
   stage: (email: string) => string | null;
+  note: (email: string) => { text: string; by: 'import' | 'you'; at: number } | null;
+  /** Why the import set the current relationship, when it did (cleared once you pick one yourself). */
+  relAi: (email: string) => string | null;
 };
 
 export async function relationships(owner: string): Promise<Relationships> {
@@ -44,5 +51,7 @@ export async function relationships(owner: string): Promise<Relationships> {
     contacted: (email) => data.contacted?.[email] ?? null,
     outcomes: (email) => outcomes.get(email) ?? new Set(),
     stage: (email) => data.stage?.[email] ?? null,
+    note: (email) => data.notes?.[email] ?? null,
+    relAi: (email) => data.rel_ai?.[email]?.why ?? null,
   };
 }

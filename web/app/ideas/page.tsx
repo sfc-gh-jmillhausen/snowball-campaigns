@@ -247,7 +247,7 @@ function Accounts() {
                           {a.people.map((p) => <PersonRow key={p.email} p={p} />)}
                         </tbody>
                       </table>
-                      {a.total > a.people.length && <p className="muted small">Showing the {a.people.length} you know best and most senior of {a.total}. See everyone on Contacts.</p>}
+                      {a.total > a.people.length && <p className="muted small">Showing the {a.people.length} you know best and most senior of {a.total}. See everyone on Relationships.</p>}
                     </td></tr>
                   )}
                 </Fragment>
