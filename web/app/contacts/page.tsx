@@ -4,7 +4,7 @@ import { FilterTable, type Col } from '@/components/filter-table';
 import { Loader } from '@/components/loader';
 import { ErrorNote, Shell } from '@/components/shell';
 import {
-  ACTIVITY, contactHref, EmailHistory, Highlights, LastContactedEditor, LI, LinkedInEditor, Notes, PersonHead,
+  ACTIVITY, activityOf, contactHref, type Activity, EmailHistory, Highlights, LastContactedEditor, LI, LinkedInEditor, Notes, PersonHead,
   REL_LABEL, REL_TONE, RelationshipEditor, STAGE_LABEL, useContacts, type Contact, type Edit,
 } from '@/components/contact';
 import { when } from '@/lib/client';
@@ -19,7 +19,7 @@ const PAGE = 40;
 export default function ContactsPage() {
   const { data, error, edit } = useContacts();
 
-  const [activity, setActivity] = useState<Stage | 'all'>('all');
+  const [activity, setActivity] = useState<Activity | 'all'>('all');
   const [account, setAccount] = useState('');
   const [side, setSide] = useState('');
   const [level, setLevel] = useState('');
@@ -38,8 +38,8 @@ export default function ContactsPage() {
   const base = useMemo(() => all.filter((c) => (!account || c.account_id === account) && (!side || c.side === side)
     && (!level || String(c.level) === level)
     && (!term || `${c.name} ${c.title} ${c.account}`.toLowerCase().includes(term.toLowerCase()))), [all, account, side, level, term]);
-  const actCounts = useMemo(() => Object.fromEntries(ACTIVITY.map((a) => [a.id, base.filter((c) => c.auto_stage === a.id).length])), [base]);
-  const shown = useMemo(() => (activity === 'all' ? base : base.filter((c) => c.auto_stage === activity)), [base, activity]);
+  const actCounts = useMemo(() => Object.fromEntries(ACTIVITY.map((a) => [a.id, base.filter((c) => activityOf(c) === a.id).length])), [base]);
+  const shown = useMemo(() => (activity === 'all' ? base : base.filter((c) => activityOf(c) === activity)), [base, activity]);
   const person = all.find((c) => c.email === open) ?? null;
 
   return (
@@ -66,7 +66,7 @@ export default function ContactsPage() {
                 Everyone <span className="muted small">{base.length.toLocaleString()}</span>
               </button>
               {ACTIVITY.filter((a) => a.id !== 'stopped' || actCounts.stopped > 0).map((a) => (
-                <button key={a.id} className={activity === a.id ? 'on' : ''} aria-pressed={activity === a.id} onClick={() => setActivity(a.id)}>
+                <button key={a.id} title={a.how} className={activity === a.id ? 'on' : ''} aria-pressed={activity === a.id} onClick={() => setActivity(a.id)}>
                   {a.label} <span className="muted small">{actCounts[a.id].toLocaleString()}</span>
                 </button>
               ))}
@@ -142,7 +142,7 @@ function Board({ people, onOpen, onMove }: { people: Contact[]; onOpen: (email: 
                   <div className="row tight bcard-foot">
                     <span className={`li-dot ${c.linkedin.status === 'CONNECTED' ? 'on' : ''}`} title={`LinkedIn: ${LI[c.linkedin.status]}`}>in</span>
                     {c.unsubscribed ? <span className="pill bad">Unsubscribed</span> : c.bounced ? <span className="pill bad">Bounced</span>
-                      : c.auto_stage !== 'new' && c.auto_stage !== 'emailed' && <span className="pill ok">{STAGE_LABEL[c.auto_stage]}</span>}
+                      : activityOf(c) === 'replied' && <span className="pill ok">Replied</span>}
                     <span className="small muted">{c.last_contacted ? when(c.last_contacted) : 'Never contacted'}</span>
                   </div>
                 </div>
@@ -168,7 +168,7 @@ function List({ people, onOpen }: { people: Contact[]; onOpen: (email: string) =
     { key: 'level', label: 'Level', filter: 'pick', value: (c) => LEVELS[c.level] },
     { key: 'relationship', label: 'Relationship', filter: 'pick', value: (c) => REL_LABEL[c.relationship],
       cell: (c) => <span className={`pill ${REL_TONE[c.relationship] ?? ''}`}>{REL_LABEL[c.relationship]}</span> },
-    { key: 'activity', label: 'Email activity', filter: 'pick', value: (c) => STAGE_LABEL[c.auto_stage] },
+    { key: 'activity', label: 'Email activity', filter: 'pick', value: (c) => STAGE_LABEL[activityOf(c)] },
     { key: 'linkedin', label: 'LinkedIn', filter: 'pick', value: (c) => LI[c.linkedin.status] },
     { key: 'last', label: 'Last contacted', filter: 'none', value: (c) => (c.last_contacted ? when(c.last_contacted) : 'Never') },
   ];

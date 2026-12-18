@@ -1,5 +1,5 @@
 import { bookSummary, detectOwners, searchOwners } from '@/lib/accounts';
-import { isAdmin } from '@/lib/admin';
+import { isAdmin, markSeen } from '@/lib/admin';
 import { body, route, UserError } from '@/lib/api';
 import { allowedBooks, myRequests, requestBook } from '@/lib/book-requests';
 import { splitBook } from '@/lib/book-rules';
@@ -11,7 +11,8 @@ export const dynamic = 'force-dynamic';
 /** Who you are, what we detected, and whether your sender is connected. `?lite` is just you and your
  * profile: the page frame only needs that to route, and it skips the slow account lookups. */
 export const GET = route(async ({ me, profile: saved, req }) => {
-  if (new URL(req.url).searchParams.has('lite')) return { me, profile: saved };
+  if (saved) markSeen(me.email);
+  if (new URL(req.url).searchParams.has('lite')) return { me, profile: saved, admin: isAdmin(me.email) };
   let profile = saved;
   const [detected, requests, sender] = await Promise.all([detectOwners(me.email), myRequests(me.email), heartbeat(me.email)]);
   // The first time someone shows up as a manager or overlay (already signed up), add their team's books

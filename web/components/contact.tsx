@@ -6,7 +6,7 @@ import { api, when } from '@/lib/client';
 import { copyText } from '@/lib/clipboard';
 import { Copy, Maximize2 } from 'lucide-react';
 import Link from 'next/link';
-import { changeNotes, NOTE_MAX, RELATIONSHIPS, STAGES, type Note, type Relationship, type Stage } from '@/lib/contacts';
+import { changeNotes, NOTE_MAX, RELATIONSHIPS, type Note, type Relationship, type Stage } from '@/lib/contacts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
@@ -22,8 +22,18 @@ export type Edit = { email: string; relationship?: string; stage?: string; conta
 export type Call = { at: number; title: string; mins: number; brief: string; url: string | null; others: number };
 
 // Email activity, worked out from sends, replies and campaign-board outcomes.
-export const ACTIVITY: { id: Stage; label: string }[] = [...STAGES, { id: 'stopped', label: 'Stopped' }];
+// Email activity on Relationships: what your emails have done with this person. A logged meeting or
+// opportunity counts as Replied here; those stages live on each campaign's board.
+export type Activity = 'new' | 'emailed' | 'replied' | 'stopped';
+export const ACTIVITY: { id: Activity; label: string; how: string }[] = [
+  { id: 'new', label: 'Not emailed', how: 'No Snowball email yet' },
+  { id: 'emailed', label: 'Emailed', how: 'Emailed, no reply yet' },
+  { id: 'replied', label: 'Replied', how: 'A human reply, or a meeting or opportunity logged on a campaign' },
+  { id: 'stopped', label: 'Can\u2019t email', how: 'Bounced, unsubscribed or on the do-not-email list' },
+];
 export const STAGE_LABEL: Record<string, string> = Object.fromEntries(ACTIVITY.map((s) => [s.id, s.label]));
+export const activityOf = (c: Pick<Contact, 'auto_stage'>): Activity =>
+  c.auto_stage === 'meeting' || c.auto_stage === 'opportunity' ? 'replied' : c.auto_stage;
 export const REL_LABEL: Record<string, string> = Object.fromEntries(RELATIONSHIPS.map((r) => [r.id, r.label]));
 export const REL_TONE: Record<string, string> = { friendly: 'info', virtual: 'info', in_person: 'ok', champion: 'ok' };
 export const LI = { NONE: 'Not connected', SENT: 'Invite sent', CONNECTED: 'Connected' } as const;
@@ -119,7 +129,7 @@ export function Highlights({ c, calls, compact }: { c: Contact; calls: number | 
       <div className="highlights">
         <div><span>Relationship</span>{REL_LABEL[c.relationship]}</div>
         <div><span>Last contacted</span>{c.last_contacted ? when(c.last_contacted) : 'Never'}</div>
-        <div><span>Email activity</span>{c.unsubscribed ? 'Unsubscribed' : c.bounced ? 'Bounced' : STAGE_LABEL[c.auto_stage]}</div>
+        <div><span>Email activity</span>{c.unsubscribed ? 'Unsubscribed' : c.bounced ? 'Bounced' : STAGE_LABEL[activityOf(c)]}</div>
         {calls !== null && <div><span>Calls with you</span>{calls}</div>}
       </div>
     </section>
@@ -220,7 +230,7 @@ export function ActivityStatus({ c }: { c: Contact }) {
   return (
     <section className="drawer-section">
       <div className="drawer-label">Email activity</div>
-      <div><span className={`pill ${c.unsubscribed || c.bounced ? 'bad' : c.auto_stage === 'new' ? '' : 'info'}`}>{c.unsubscribed ? 'Unsubscribed' : c.bounced ? 'Bounced' : STAGE_LABEL[c.auto_stage]}</span>
+      <div><span className={`pill ${c.unsubscribed || c.bounced ? 'bad' : c.auto_stage === 'new' ? '' : 'info'}`}>{c.unsubscribed ? 'Unsubscribed' : c.bounced ? 'Bounced' : STAGE_LABEL[activityOf(c)]}</span>
         {c.last_emailed && <span className="muted small"> Last email {when(c.last_emailed.at)}, {c.last_emailed.campaign}</span>}</div>
     </section>
   );
