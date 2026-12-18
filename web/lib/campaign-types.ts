@@ -1,4 +1,4 @@
-/** The four campaign types, from campaign-types.json (identical to the kit's copy; a test checks). */
+/** The campaign types, from campaign-types.json (identical to the kit's copy; a test checks). */
 import data from '@/lib/campaign-types.json';
 import type { Spec } from '@/lib/spec';
 

@@ -7,7 +7,7 @@
     "event.link": "Add the registration link (https)",
     "link": "Add the public link this is about (https)",
     "theme": "Add one line on what this is and why it matters to them",
-    "link_or_ask": "Add a booking link, or proposed times in the ask"
+    "link_or_ask": "Add a link (https), or say exactly what you're asking for in the ask"
   },
   "types": [
     {
@@ -18,6 +18,15 @@
       "recommended": ["event.time", "event.timezone", "event.where"],
       "default_cta": "Register",
       "followups": "Short reminders. None on or after the event day."
+    },
+    {
+      "id": "event_followup",
+      "label": "Event follow-up",
+      "definition": "After an event: thanks for coming, or sorry we missed you, with the recording, slides or a next step.",
+      "required": ["event.name", "link_or_ask"],
+      "recommended": ["event.date"],
+      "default_cta": "Reply, or grab 15 minutes to go deeper",
+      "followups": "Up to 1, within a week of the event."
     },
     {
       "id": "update",
@@ -36,6 +45,15 @@
       "recommended": [],
       "default_cta": "Reply",
       "followups": "Up to 2."
+    },
+    {
+      "id": "checkin",
+      "label": "Check-in",
+      "definition": "A short personal note to reconnect with someone you haven't been in touch with lately, with one easy ask.",
+      "required": ["theme"],
+      "recommended": [],
+      "default_cta": "Reply",
+      "followups": "Up to 1."
     },
     {
       "id": "meeting",

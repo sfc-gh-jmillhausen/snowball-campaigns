@@ -194,7 +194,7 @@ def test_publish_refuses_changes_to_a_step_that_went_out(tmp_path, monkeypatch):
 def test_campaign_types_come_from_one_file(tmp_path, monkeypatch):
     from snowball_campaigns import spec as specs
     s, p = _series_campaign(tmp_path, monkeypatch)
-    assert specs.TYPES == {"event", "update", "content", "meeting"}
+    assert specs.TYPES == {"event", "event_followup", "update", "content", "checkin", "meeting"}
     assert specs.type_problems(s) == ["Add the public link this is about (https)"]
     s["type"] = "campaign"
     specs.save(s)

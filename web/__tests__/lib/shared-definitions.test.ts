@@ -24,9 +24,9 @@ describe('one definition of types and stages, shared with the kit and skills', (
     expect(people).toMatch(/stages are fixed/i);
   });
 
-  it('exactly six stages and four types', () => {
+  it('exactly six stages and six types', () => {
     expect(STAGES.map((s) => s.name)).toEqual(['In queue', 'Emailed', 'Followed up', 'Replied', 'Meeting set', 'Opportunity']);
-    expect(CAMPAIGN_TYPES.map((t) => t.id)).toEqual(['event', 'update', 'content', 'meeting']);
+    expect(CAMPAIGN_TYPES.map((t) => t.id)).toEqual(['event', 'event_followup', 'update', 'content', 'checkin', 'meeting']);
   });
 
   it('legacy campaign reads as Content share and each type checks what it needs', () => {

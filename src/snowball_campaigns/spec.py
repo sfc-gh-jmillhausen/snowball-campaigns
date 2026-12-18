@@ -3,7 +3,7 @@
 {
   "id": "2026-12-holidata-la",          set by `new`
   "name": "Holidata LA invite",
-  "type": "event" | "update" | "content" | "meeting"   (campaign_types.json; legacy "campaign" = content),
+  "type": "event" | "event_followup" | "update" | "content" | "checkin" | "meeting"   (campaign_types.json; legacy "campaign" = content),
   "theme": "one line on what this is and why now",
   "cta": "Register / reply / grab 15 minutes",
   "links": [{"label": "Register", "url": "https://..."}],

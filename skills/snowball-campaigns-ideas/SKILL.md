@@ -5,8 +5,9 @@ description: "Suggest 3-5 email campaigns for the user's book with snowball-camp
 
 # Campaign ideas
 
-Output: 3 to 5 ideas the user can pick from. Each idea: name, type (one of the four in
-`snowball-campaigns types`: Event invite, Product update, Content share, Meeting request; never another),
+Output: 3 to 5 ideas the user can pick from. Each idea: name, type (one of the six in
+`snowball-campaigns types`: Event invite, Event follow-up, Product update, Content share, Check-in, Meeting request;
+never another),
 one-line hook, who it's for (tier and side), which accounts or segment, rough audience size,
 and the link it would use. Then offer to build the one they pick (snowball-campaigns-build skill).
 The app's Ideas page "Run campaign idea update" button starts this skill.

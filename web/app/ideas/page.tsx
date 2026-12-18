@@ -209,7 +209,7 @@ function Accounts() {
         </p>
         {chosen.length > 0 && (
           <CopyButton primary label={`Create campaign for ${chosen.length} ${chosen.length === 1 ? 'account' : 'accounts'}`}
-            text={createPrompt(`It's for these accounts in my book: ${chosen.map((a) => `${a.account} (${a.account_id})`).join(', ')}. Help me pick the campaign type.`)} />
+            text={createPrompt(`It's probably a Check-in for these accounts in my book: ${chosen.map((a) => `${a.account} (${a.account_id})`).join(', ')}. Confirm the type with me first.`)} />
         )}
       </div>
       <ErrorNote error={due.error} />

@@ -37,7 +37,7 @@ def parser():
     n.add_argument("name")
     n.add_argument("--type", required=True, choices=sorted(specs.TYPES | set(specs.LEGACY_TYPES)))
     sub.add_parser("list")
-    sub.add_parser("types", help="The four campaign types, what each needs and its default ask")
+    sub.add_parser("types", help="The campaign types, what each needs and its default ask")
     ideas = sub.add_parser("ideas-sql", help="SQL for upcoming events and a snapshot of your book")
     ideas.add_argument("--days", type=int, default=60)
     ideas.add_argument("--geo", default="NoAM")

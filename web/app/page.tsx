@@ -64,7 +64,7 @@ function HomeView({ h }: { h: Home }) {
           <Link href={`/batches/${p.batch_id}`}>Review and approve</Link>
         </div>
       ))}
-      {h.working.map((j) => (
+      {h.working.filter((j) => KIND[j.kind]).map((j) => (
         <div key={j.job_id} className="panel small">
           <span className="pill info">{KIND[j.kind] ?? j.kind}</span> {names[j.campaign_id] ?? ''}{' '}
           <span className="muted">{j.state === 'PENDING' ? 'Waiting for your sender to pick this up' : 'Your sender is on it'}</span>

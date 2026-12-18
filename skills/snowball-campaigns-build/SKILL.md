@@ -1,6 +1,6 @@
 ---
 name: snowball-campaigns-build
-description: "Build a snowball-campaigns email campaign in chat: a short intake (which of the four types: event invite, product update, content share, meeting request; what, why now, the ask, who, follow-ups, voice, timing), then the campaign file, audience from Snowhouse with guardrails and exclusion reasons, ZeroBounce check, persona email versions in the sender's voice, follow-ups (max 3), copy lint, and an HTML readout of who gets what and why. Use when someone says create a campaign, create a snowball campaign, new campaign, or wants to draft or change an email campaign, event invite or product update email."
+description: "Build a snowball-campaigns email campaign in chat: a short intake (which of the six types: event invite, event follow-up, product update, content share, check-in, meeting request; what, why now, the ask, who, follow-ups, voice, timing), then the campaign file, audience from Snowhouse with guardrails and exclusion reasons, ZeroBounce check, persona email versions in the sender's voice, follow-ups (max 3), copy lint, and an HTML readout of who gets what and why. Use when someone says create a campaign, create a snowball campaign, new campaign, or wants to draft or change an email campaign, event invite or product update email."
 ---
 
 # Build a campaign
@@ -14,18 +14,21 @@ or with the name, so the next round can ask only what that type needs (no generi
 Date (events only)" templates). If they don't know what to send, use the snowball-campaigns-ideas skill
 first.
 
-1. **What:** which of the four campaign types it is, plus a short name. These are the only types;
+1. **What:** which of the six campaign types it is, plus a short name. These are the only types;
    never invent another (`snowball-campaigns types` prints them):
 
    | Type (`type`) | What it is | Must have | Default ask |
    |---|---|---|---|
    | Event invite (`event`) | In-person, virtual or webinar event on a date | event name, date, registration link; ask for start time, time zone and where (venue or Virtual) | Register |
+   | Event follow-up (`event_followup`) | After an event: thanks for coming, or sorry we missed you | event name (and date), plus the recording, slides or next-step link, or a clear ask | Reply, or grab 15 minutes to go deeper |
    | Product update (`update`) | Public news: a release, GA feature or docs page | the public link (docs.snowflake.com, snowflake.com, blog) | Reply or grab a 15-minute walkthrough |
    | Content share (`content`) | A public customer story, blog, guide or benchmark | the link, and one line on why it matters to them | Reply |
+   | Check-in (`checkin`) | A short personal note to reconnect with someone you haven't been in touch with | one line on why you're reaching out now | Reply |
    | Meeting request (`meeting`) | A direct ask for time: QBR, roadmap session, architecture review | what the meeting is, and a booking link or proposed times | Book 15 to 30 minutes |
 
    If it doesn't fit one of these, say which is closest and ask. Older campaigns may say `campaign`;
-   that is Content share.
+   that is Content share. Re-engaging quiet accounts (the app's Accounts to re-engage) is usually a
+   Check-in; an event that already happened is an Event follow-up, never an Event invite.
 2. **The details:** everything the type's "Must have" column lists.
 3. **Why now:** one line on what's in it for them. This becomes the theme.
 4. **The ask:** register, reply, or grab 15 minutes. One ask only.
