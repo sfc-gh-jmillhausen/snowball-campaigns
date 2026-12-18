@@ -1,5 +1,6 @@
 'use client';
 
+import { AdminPanel } from '@/components/admin-panel';
 import { GmailPanel } from '@/components/gmail-panel';
 import { ErrorNote, Shell } from '@/components/shell';
 import { api, connectPrompt, type Heartbeat } from '@/lib/client';
@@ -30,6 +31,9 @@ export default function Settings() {
   const [testCopied, setTestCopied] = useState(false);
   const [practiceCopied, setPracticeCopied] = useState(false);
   const [testOnboard, setTestOnboard] = useState(false);
+  const [tab, setTab] = useState<'settings' | 'admin'>('settings');
+  useEffect(() => { if (window.location.hash === '#admin') setTab('admin'); }, []);
+  const pick = (t: 'settings' | 'admin') => { setTab(t); history.replaceState(null, '', t === 'admin' ? '#admin' : window.location.pathname); };
   useEffect(() => { if (data?.profile) setTestOnboard(!!(data.profile as { test_onboarding?: boolean }).test_onboarding); }, [data]);
   const toggleTest = useMutation({
     mutationFn: (on: boolean) => api('/api/me', { method: 'PUT', body: { test_onboarding: on } }),
@@ -49,6 +53,13 @@ export default function Settings() {
   return (
     <Shell>
       <h1>Settings</h1>
+      {data?.admin && (
+        <div className="tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'settings'} className={tab === 'settings' ? 'active' : ''} onClick={() => pick('settings')}>Your settings</button>
+          <button role="tab" aria-selected={tab === 'admin'} className={tab === 'admin' ? 'active' : ''} onClick={() => pick('admin')}>Admin</button>
+        </div>
+      )}
+      {tab === 'admin' && data?.admin ? <AdminPanel /> : (<>
       <ErrorNote error={error ?? save.error ?? toggleTest.error} />
       {data && neverConnected && (
         <div className="panel">
@@ -67,7 +78,7 @@ export default function Settings() {
           <div className="panel">
             <h3>Profile</h3>
             <div>{data.me.name} ({data.me.email}){data.profile.role ? `, ${data.profile.role}` : ''}</div>
-            <div className="muted">Book: {data.profile.book.join(', ') || 'none yet'} <Link href="/welcome">Change</Link> · <Link href="/requests">Book requests</Link>{data.admin && <> · <Link href="/admin">People using Snowball</Link></>}</div>
+            <div className="muted">Book: {data.profile.book.join(', ') || 'none yet'} <Link href="/welcome">Change</Link> · <Link href="/requests">Book requests</Link></div>
             <div className="row" style={{ marginTop: 6 }}>
               <div><label>Sign emails as</label><input value={first} onChange={(e) => setFirst(e.target.value)} /></div>
               <div className="grow"><label>One line about you, for drafts</label><input style={{ width: '100%' }} value={intro} onChange={(e) => setIntro(e.target.value)} /></div>
@@ -138,6 +149,7 @@ export default function Settings() {
           </div>
         </>
       )}
+      </>)}
     </Shell>
   );
 }

@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
  * profile: the page frame only needs that to route, and it skips the slow account lookups. */
 export const GET = route(async ({ me, profile: saved, req }) => {
   if (saved) markSeen(me.email);
-  if (new URL(req.url).searchParams.has('lite')) return { me, profile: saved, admin: isAdmin(me.email) };
+  if (new URL(req.url).searchParams.has('lite')) return { me, profile: saved };
   let profile = saved;
   const [detected, requests, sender] = await Promise.all([detectOwners(me.email), myRequests(me.email), heartbeat(me.email)]);
   // The first time someone shows up as a manager or overlay (already signed up), add their team's books

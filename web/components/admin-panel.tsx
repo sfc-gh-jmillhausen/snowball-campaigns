@@ -1,7 +1,7 @@
 'use client';
 
 import { Loader } from '@/components/loader';
-import { ErrorNote, Shell } from '@/components/shell';
+import { ErrorNote } from '@/components/shell';
 import { api, when } from '@/lib/client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -12,8 +12,8 @@ type AppUser = {
 
 const ago = (s: string | null) => (s ? when(Date.parse(s) / 1000) : '');
 
-/** For the people who run Snowball: everyone who has signed up, and a reset for testing onboarding. */
-export default function AdminPage() {
+/** For the people who run Snowball (Settings > Admin): everyone who has signed up, and a reset for testing onboarding. */
+export function AdminPanel() {
   const qc = useQueryClient();
   const { data, error } = useQuery({ queryKey: ['admin-users'], queryFn: () => api<{ users: AppUser[] }>('/api/admin') });
   const reset = useMutation({
@@ -22,8 +22,7 @@ export default function AdminPage() {
   });
   const users = data?.users ?? [];
   return (
-    <Shell>
-      <h1>People using Snowball</h1>
+    <>
       <div className="muted">Everyone who has confirmed their accounts, most recently active first. Reset onboarding shows them the welcome flow again with their books kept; Delete removes their profile so they start from scratch. Neither touches campaigns, notes or send history.</div>
       <ErrorNote error={error ?? reset.error} />
       {!data && !error && <Loader messages={['Loading people']} />}
@@ -57,6 +56,6 @@ export default function AdminPage() {
           </table>
         </div>
       )}
-    </Shell>
+    </>
   );
 }

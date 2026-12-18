@@ -3,14 +3,14 @@
 import { Loader } from '@/components/loader';
 import { api } from '@/lib/client';
 import { useQuery } from '@tanstack/react-query';
-import { Lightbulb, Megaphone, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Lightbulb, Megaphone, Settings, Users, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { finishedTestRun } from '@/lib/onboarding-test';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 
-type Me = { me: { email: string; name: string }; admin?: boolean; profile: { role: string | null; test_onboarding?: boolean; onboarded_at?: string | null } | null };
+type Me = { me: { email: string; name: string }; profile: { role: string | null; test_onboarding?: boolean; onboarded_at?: string | null } | null };
 
 const NAV: { href: string; label: string; Icon: LucideIcon; match: (p: string) => boolean }[] = [
   { href: '/', label: 'Campaigns', Icon: Megaphone, match: (p) => p === '/' || p.startsWith('/campaigns') || p.startsWith('/batches') },
@@ -58,7 +58,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <div className="frame-body">
         <aside className={`rail ${open ? 'open' : ''}`} onMouseEnter={expand} onMouseLeave={collapse} aria-label="Main">
           <div className="rail-nav">
-            {[...NAV, ...(me?.admin ? [{ href: '/admin', label: 'Admin', Icon: ShieldCheck, match: (p: string) => p.startsWith('/admin') }] : [])].map(({ href, label, Icon, match }) => {
+            {NAV.map(({ href, label, Icon, match }) => {
               const on = match(path);
               return (
                 <Link key={href} href={href} title={label} aria-current={on ? 'page' : undefined} className={`rail-link ${on ? 'active' : ''}`}>
