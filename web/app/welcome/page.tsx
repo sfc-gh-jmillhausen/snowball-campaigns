@@ -41,6 +41,10 @@ export default function Welcome() {
     queryKey: ['me-full'], queryFn: () => api<MeData>('/api/me'),
     retry: false, refetchOnWindowFocus: false,
   });
+  // The light profile answers in about a second, so the greeting doesn't wait on the account lookups.
+  const lite = useQuery({ queryKey: ['me-full', 'lite'], queryFn: () => api<Pick<MeData, 'me' | 'profile'>>('/api/me?lite') });
+  const who = lite.data ?? data;
+  const greet = (!who?.profile?.test_onboarding && who?.profile?.first_name) || who?.me.name.split(' ')[0] || '';
   const [step, setStep] = useState(0);
   const [book, setBook] = useState<Owner[] | null>(null);
   const [first, setFirst] = useState('');
@@ -80,7 +84,7 @@ export default function Welcome() {
       {data?.profile?.test_onboarding && (
         <div className="next"><b>Test mode: </b>this is the first sign-in a new user sees. Nothing here is saved. Turn it off in Settings.</div>
       )}
-      <h1>Welcome to Snowball Campaigns</h1>
+      <h1>Welcome to Snowball Campaigns{greet ? `, ${greet}` : ''}</h1>
       <div className="muted">Step {step + 1} of {steps.length}</div>
       <div className="tabs" aria-label="Progress">
         {steps.map((t, i) => <button key={t} className={i === step ? 'active' : ''} disabled={i > step} onClick={() => setStep(i)}>{t}</button>)}
