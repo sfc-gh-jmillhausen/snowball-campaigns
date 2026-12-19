@@ -3,12 +3,12 @@ import { levelOf, LEVELS, RELATIONSHIPS } from '@/lib/contacts';
 import { q } from '@/lib/db';
 import { userHistory } from '@/lib/history';
 import { relationships } from '@/lib/relationships';
+import { SF_CONTACTS, withSalesforceContacts } from '@/lib/salesforce-contacts';
 
 export const dynamic = 'force-dynamic';
 
 const PEOPLE = 'SALES.RAVEN.DIM_PERSON_LATEST_VIEW';
-// Salesforce Contact "Last Contacted Date". The Account field of the same name is the latest of these.
-const CONTACTS = 'FIVETRAN.SALESFORCE.CONTACT';
+// Salesforce Contact "Last Contacted Date" (lib/salesforce-contacts). The Account field of the same name is the latest of these.
 const DUE_DAYS = 60;
 const PER_ACCOUNT = 30;
 const REL = Object.fromEntries(RELATIONSHIPS.map((r) => [r.id, r.label]));
@@ -26,22 +26,22 @@ export const GET = route(async ({ me, profile }) => {
   const p = needProfile(profile);
   if (!p.book.length) return { accounts: [] };
   const [rows, h, rel] = await Promise.all([
-    q(`WITH p AS (
+    withSalesforceContacts((sf) => q(`WITH p AS (
          SELECT PERSON_ID, ACCOUNT_ID, ACCOUNT_NAME, ACCOUNT_OWNER, LOWER(EMAIL) AS EMAIL, SENIORITY, FIRST_NAME, LAST_NAME, TITLE
            FROM ${PEOPLE}
           WHERE ACCOUNT_OWNER IN (${p.book.map(() => '?').join(', ')}) AND EMAIL IS NOT NULL
             AND NOT COALESCE(IS_SNOWFLAKE_EMPLOYEE, FALSE)
         QUALIFY ROW_NUMBER() OVER (PARTITION BY LOWER(EMAIL) ORDER BY IFF(TYPE = 'Contact', 0, 1), PERSON_ID) = 1),
-       lc AS (
+       lc AS (${sf ? `
          SELECT ACCOUNT_ID, LOWER(EMAIL) AS EMAIL, DATE_PART(EPOCH_SECOND, MAX(LAST_CONTACTED_DATE_C)) AS LAST_CONTACTED
-           FROM ${CONTACTS}
+           FROM ${SF_CONTACTS}
           WHERE ACCOUNT_ID IN (SELECT ACCOUNT_ID FROM p) AND NOT COALESCE(IS_DELETED, FALSE) AND LAST_CONTACTED_DATE_C IS NOT NULL
-          GROUP BY 1, 2),
+          GROUP BY 1, 2` : `SELECT NULL::STRING AS ACCOUNT_ID, NULL::STRING AS EMAIL, NULL::NUMBER AS LAST_CONTACTED WHERE FALSE`}),
        lca AS (SELECT ACCOUNT_ID, MAX(LAST_CONTACTED) AS LAST_CONTACTED FROM lc GROUP BY 1)
        SELECT p.*, lca.LAST_CONTACTED AS ACCOUNT_LAST, c.LAST_CONTACTED AS PERSON_LAST
          FROM p
          LEFT JOIN lca ON lca.ACCOUNT_ID = p.ACCOUNT_ID
-         LEFT JOIN lc c ON c.ACCOUNT_ID = p.ACCOUNT_ID AND c.EMAIL = p.EMAIL`, p.book),
+         LEFT JOIN lc c ON c.ACCOUNT_ID = p.ACCOUNT_ID AND c.EMAIL = p.EMAIL`, p.book)),
     userHistory(me.email),
     relationships(me.email),
   ]);

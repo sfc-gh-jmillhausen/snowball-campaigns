@@ -4,12 +4,12 @@ import { userHistory } from '@/lib/history';
 import { changeNotes, levelOf, NOTE_ID, NOTE_MAX, noteList, RELATIONSHIP_IDS, sideOf, STAGE_IDS, stageOf } from '@/lib/contacts';
 import { saveOrg } from '@/lib/org';
 import { relationships, type OrgData } from '@/lib/relationships';
+import { SF_CONTACTS, withSalesforceContacts } from '@/lib/salesforce-contacts';
 
 export const dynamic = 'force-dynamic';
 
 const PEOPLE = 'SALES.RAVEN.DIM_PERSON_LATEST_VIEW';
-// Salesforce Contact "Last Contacted Date", by the contact's ID (the person ID for contacts).
-const SF_CONTACTS = 'FIVETRAN.SALESFORCE.CONTACT';
+// Salesforce Contact "Last Contacted Date" is joined by the contact's ID (the person ID for contacts).
 const CAP = 5000;
 
 /** Everyone in your book with an email: how well you know them, where they are with you, and what you've sent them. */
@@ -18,20 +18,20 @@ export const GET = route(async ({ me, profile }) => {
   if (!p.book.length) return { contacts: [], capped: false };
   const [rows, h, rel, campaigns] = await Promise.all([
     // Everyone you've emailed or know (a relationship or notes) always makes the cut; the rest fill in by seniority.
-    q(`SELECT p.PERSON_ID, p.FIRST_NAME, p.LAST_NAME, p.TITLE, p.SENIORITY, p.DEPARTMENT, p.EMAIL, p.TYPE,
-              p.ACCOUNT_ID, p.ACCOUNT_NAME, p.ACCOUNT_OWNER, DATE_PART(EPOCH_SECOND, c.LAST_CONTACTED_DATE_C) AS SF_LAST
+    withSalesforceContacts((sf) => q(`SELECT p.PERSON_ID, p.FIRST_NAME, p.LAST_NAME, p.TITLE, p.SENIORITY, p.DEPARTMENT, p.EMAIL, p.TYPE,
+              p.ACCOUNT_ID, p.ACCOUNT_NAME, p.ACCOUNT_OWNER, ${sf ? 'DATE_PART(EPOCH_SECOND, c.LAST_CONTACTED_DATE_C)' : 'NULL'} AS SF_LAST
          FROM ${PEOPLE} p
          LEFT JOIN (SELECT DISTINCT LOWER(RECIPIENT) AS R FROM ${STATE}.SC_MESSAGE WHERE OWNER_EMAIL = ?) m ON m.R = LOWER(p.EMAIL)
          LEFT JOIN (SELECT LOWER(f.KEY) AS K FROM ${STATE}.SC_ORG o, LATERAL FLATTEN(INPUT => o.DATA:relationship) f WHERE o.OWNER_EMAIL = ?
                     UNION
                     SELECT LOWER(f.KEY) FROM ${STATE}.SC_ORG o, LATERAL FLATTEN(INPUT => o.DATA:notes) f WHERE o.OWNER_EMAIL = ?) k ON k.K = LOWER(p.EMAIL)
-         LEFT JOIN ${SF_CONTACTS} c ON c.ID = p.PERSON_ID AND NOT COALESCE(c.IS_DELETED, FALSE)
+         ${sf ? `LEFT JOIN ${SF_CONTACTS} c ON c.ID = p.PERSON_ID AND NOT COALESCE(c.IS_DELETED, FALSE)` : ''}
         WHERE p.ACCOUNT_OWNER IN (${p.book.map(() => '?').join(', ')}) AND p.EMAIL IS NOT NULL
           AND NOT COALESCE(p.IS_SNOWFLAKE_EMPLOYEE, FALSE)
       QUALIFY ROW_NUMBER() OVER (PARTITION BY LOWER(p.EMAIL) ORDER BY IFF(p.TYPE = 'Contact', 0, 1), p.PERSON_ID) = 1
         ORDER BY IFF(m.R IS NULL AND k.K IS NULL, 1, 0), CASE p.SENIORITY WHEN 'CxO / Founder' THEN 0 WHEN 'VP' THEN 1 WHEN 'Director / Head of' THEN 2
                  WHEN 'Manager' THEN 3 ELSE 4 END, p.ACCOUNT_NAME, p.LAST_NAME
-        LIMIT ${CAP + 1}`, [me.email, me.email, me.email, ...p.book]),
+        LIMIT ${CAP + 1}`, [me.email, me.email, me.email, ...p.book])),
     userHistory(me.email),
     relationships(me.email),
     listCampaigns(me.email),

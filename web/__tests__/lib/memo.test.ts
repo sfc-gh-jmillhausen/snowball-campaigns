@@ -21,3 +21,18 @@ describe('memo', () => {
     expect(await memo('k2', 60_000, load)).toBe('ok');
   });
 });
+
+describe('withSalesforceContacts', () => {
+  it('falls back without the Salesforce contact table and stops retrying it for a while', async () => {
+    const { withSalesforceContacts } = await import('@/lib/salesforce-contacts');
+    const calls: boolean[] = [];
+    const query = async (sf: boolean) => {
+      calls.push(sf);
+      if (sf) throw new Error("Object 'FIVETRAN.SALESFORCE.CONTACT' does not exist or not authorized.");
+      return 'ok';
+    };
+    expect(await withSalesforceContacts(query)).toBe('ok');
+    expect(await withSalesforceContacts(query)).toBe('ok');
+    expect(calls).toEqual([true, false, false]);
+  });
+});
