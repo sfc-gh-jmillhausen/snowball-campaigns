@@ -6,11 +6,12 @@ import { api, createPrompt, pct, when } from '@/lib/client';
 import { copyText } from '@/lib/clipboard';
 import { typeLabel } from '@/lib/campaign-types';
 import type { Profile } from '@/lib/db';
-import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import GridLayout, { type Layout, type LayoutItem, useContainerWidth, verticalCompactor } from 'react-grid-layout';
+import GridLayout, { type Layout, type LayoutItem, useContainerWidth } from 'react-grid-layout';
+import { flowCompactor } from '@/lib/flow-layout';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
 
@@ -18,7 +19,8 @@ type Stats = { emailed: number; followed_up: number; queued: number; replied: nu
 type Home = {
   onboarded: boolean;
   profile: Profile;
-  totals: { people: number; replied: number; champions: number };
+  days: number;
+  totals: { people: number; replied: number; champions: number; campaigns: number };
   coverage: { accounts: number; emailed: number };
   replies: { email: string; at: number; name?: string; title?: string; account?: string; campaign: string | null }[];
   quiet: { email: string; last: number | null; relationship: string; name?: string; title?: string; account?: string }[];
@@ -29,20 +31,34 @@ type Home = {
 
 const KIND: Record<string, string> = { audience: 'Building the audience', batch: 'Preparing emails', test: 'Running a test', test_result: 'Checking test results', cancel: 'Cancelling' };
 
+/** The date range for the whole page, in days (0: all time). Kept in this browser. */
+const RANGES = [{ days: 7, label: '7 days' }, { days: 30, label: '30 days' }, { days: 60, label: '60 days' }, { days: 90, label: '90 days' }, { days: 0, label: 'All time' }];
+const DAYS_KEY = 'sc-home-days';
+const rangeText = (days: number) => (days ? `the last ${days} days` : 'all time');
+
 export default function HomePage() {
   const router = useRouter();
-  const { data, error, isPending } = useQuery({ queryKey: ['home'], queryFn: () => api<Home>('/api/home'), refetchInterval: 15_000 });
+  const [days, setDays] = useState(30);
+  useEffect(() => {
+    const saved = Number(localStorage.getItem(DAYS_KEY));
+    if (RANGES.some((r) => r.days === saved) && localStorage.getItem(DAYS_KEY) !== null) setDays(saved);
+  }, []);
+  const pick = (d: number) => { setDays(d); localStorage.setItem(DAYS_KEY, String(d)); };
+  // The last range stays on screen while the next one loads.
+  const { data, error, isPending } = useQuery({
+    queryKey: ['home', days], queryFn: () => api<Home>(`/api/home?days=${days}`), refetchInterval: 15_000, placeholderData: keepPreviousData,
+  });
   useEffect(() => { if (data && !data.onboarded) router.replace('/welcome'); }, [data, router]);
   return (
     <Shell>
       <ErrorNote error={error} />
       {isPending && <Loader messages={['Loading your campaigns', 'Adding up sends and replies']} />}
-      {data?.onboarded && <HomeView h={data} />}
+      {data?.onboarded && <HomeView h={data} days={days} onDays={pick} />}
     </Shell>
   );
 }
 
-function HomeView({ h }: { h: Home }) {
+function HomeView({ h, days, onDays }: { h: Home; days: number; onDays: (d: number) => void }) {
   const names = Object.fromEntries(h.campaigns.map((c) => [c.id, c.name]));
   const { people, replied: replies } = h.totals;
   const qc = useQueryClient();
@@ -57,7 +73,14 @@ function HomeView({ h }: { h: Home }) {
           <h1>Hi {h.profile.first_name || h.profile.name.split(' ')[0]}!</h1>
           <div className="muted">Book: {h.profile.book.join(', ') || 'none yet'}</div>
         </div>
-        <NewCampaign />
+        <div className="row tight">
+          <div className="view-toggle" role="group" aria-label="Date range">
+            {RANGES.map((r) => (
+              <button key={r.days} className={days === r.days ? 'active' : ''} aria-pressed={days === r.days} onClick={() => onDays(r.days)}>{r.label}</button>
+            ))}
+          </div>
+          <NewCampaign />
+        </div>
       </div>
       {h.previews.map((p) => (
         <div key={p.batch_id} className="next">
@@ -71,13 +94,13 @@ function HomeView({ h }: { h: Home }) {
           <span className="muted">{j.state === 'PENDING' ? 'Waiting for your sender to pick this up' : 'Your sender is on it'}</span>
         </div>
       ))}
-      <Dashboard h={h} />
       <h2 className="home-h2">Campaigns</h2>
       {h.campaigns.length ? (
         <div className="grid">{h.campaigns.map((c) => <CampaignCard key={c.id} c={c} />)}</div>
       ) : (
         <div className="empty">No campaigns yet. Click New campaign, then paste the prompt into Cortex Code.</div>
       )}
+      <Dashboard h={h} />
     </>
   );
 }
@@ -157,8 +180,8 @@ function Dashboard({ h }: { h: Home }) {
     replied: <Stat value={h.totals.replied.toLocaleString()} label="replies" />,
     rate: <Stat value={pct(h.totals.replied, h.totals.people)} label="reply rate" />,
     champions: <Stat value={h.totals.champions.toLocaleString()} label="champions" />,
-    accounts: <Stat value={<>{h.coverage.emailed}<small className="muted"> / {h.coverage.accounts}</small></>} label="accounts emailed (90d)" />,
-    campaigns: <Stat value={h.campaigns.length.toLocaleString()} label="campaigns" />,
+    accounts: <Stat value={<>{h.coverage.emailed}<small className="muted"> / {h.coverage.accounts}</small></>} label="accounts emailed" />,
+    campaigns: <Stat value={h.totals.campaigns.toLocaleString()} label={h.days ? 'campaigns sending' : 'campaigns'} />,
     replies: <RecentReplies h={h} />,
     quiet: <GoneQuiet h={h} />,
   };
@@ -166,13 +189,16 @@ function Dashboard({ h }: { h: Home }) {
   const stacked = mounted && width < 760;
   return (
     <div ref={containerRef} className="home-dash">
-      {!sameLayout(layout, DEFAULT_LAYOUT) && !stacked && (
-        <button className="link small muted home-reset" onClick={() => change(DEFAULT_LAYOUT)}>Reset layout</button>
-      )}
+      <div className="row spread home-section">
+        <h2 className="home-h2">Results</h2>
+        {!sameLayout(layout, DEFAULT_LAYOUT) && !stacked && (
+          <button className="link small muted" onClick={() => change(DEFAULT_LAYOUT)}>Reset layout</button>
+        )}
+      </div>
       {stacked ? (
         <div className="home-stack">{DEFAULT_LAYOUT.map((x) => <div key={x.i} className="home-cell">{cards[x.i]}</div>)}</div>
       ) : mounted && (
-        <GridLayout width={width} layout={layout} onLayoutChange={change} compactor={verticalCompactor}
+        <GridLayout width={width} layout={layout} onLayoutChange={change} compactor={flowCompactor}
           gridConfig={{ cols: 12, rowHeight: 36, margin: [14, 14], containerPadding: [0, 0] }}
           dragConfig={{ cancel: 'a, button, input', enableUserSelectHack: false }}>
           {DEFAULT_LAYOUT.map((x) => <div key={x.i} className="home-cell">{cards[x.i]}</div>)}
@@ -196,7 +222,7 @@ function RecentReplies({ h }: { h: Home }) {
             <span className="muted small nowrap">{when(r.at)}</span>
           </li>
         ))}</ul>
-      ) : <p className="muted small" style={{ margin: '8px 0 0' }}>No replies in the last 30 days.</p>}
+      ) : <p className="muted small" style={{ margin: '8px 0 0' }}>No replies in {rangeText(h.days)}.</p>}
     </section>
   );
 }
@@ -205,7 +231,7 @@ function GoneQuiet({ h }: { h: Home }) {
   return (
     <section className="hs-card">
       <div className="hs-card-title">Gone quiet</div>
-      <div className="muted small">Champions and people you&apos;ve met, not in touch for 60+ days.</div>
+      <div className="muted small">Champions and people you&apos;ve met, {h.days ? `not in touch for ${h.days}+ days` : 'never in touch'}.</div>
       {h.quiet.length ? (
         <ul className="people-list home-list">{h.quiet.map((x) => (
           <li key={x.email}>
@@ -216,7 +242,7 @@ function GoneQuiet({ h }: { h: Home }) {
             <span className="muted small nowrap">{x.last ? when(x.last) : 'No contact yet'}</span>
           </li>
         ))}</ul>
-      ) : <p className="muted small" style={{ margin: '8px 0 0' }}>Everyone you know well has heard from you recently.</p>}
+      ) : <p className="muted small" style={{ margin: '8px 0 0' }}>{h.days ? `Everyone you know well has heard from you in ${rangeText(h.days)}.` : 'Everyone you know well has heard from you at least once.'}</p>}
     </section>
   );
 }

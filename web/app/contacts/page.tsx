@@ -2,6 +2,7 @@
 
 import { FilterTable, type Col } from '@/components/filter-table';
 import { Loader } from '@/components/loader';
+import { MultiSelect } from '@/components/multi-select';
 import { ErrorNote, Shell } from '@/components/shell';
 import {
   ACTIVITY, activityOf, contactHref, type Activity, EmailHistory, Highlights, LastContactedEditor, LI, LinkedInEditor, Notes, PersonHead,
@@ -20,7 +21,7 @@ export default function ContactsPage() {
   const { data, error, edit } = useContacts();
 
   const [activity, setActivity] = useState<Activity | 'all'>('all');
-  const [account, setAccount] = useState('');
+  const [picks, setAccounts] = useState<string[]>([]);
   const [side, setSide] = useState('');
   const [level, setLevel] = useState('');
   const [term, setTerm] = useState('');
@@ -35,9 +36,9 @@ export default function ContactsPage() {
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [all]);
   // Everything but activity, so the activity counts show what each choice would give.
-  const base = useMemo(() => all.filter((c) => (!account || c.account_id === account) && (!side || c.side === side)
+  const base = useMemo(() => all.filter((c) => (!picks.length || picks.includes(c.account_id)) && (!side || c.side === side)
     && (!level || String(c.level) === level)
-    && (!term || `${c.name} ${c.title} ${c.account}`.toLowerCase().includes(term.toLowerCase()))), [all, account, side, level, term]);
+    && (!term || `${c.name} ${c.title} ${c.account}`.toLowerCase().includes(term.toLowerCase()))), [all, picks, side, level, term]);
   const actCounts = useMemo(() => Object.fromEntries(ACTIVITY.map((a) => [a.id, base.filter((c) => activityOf(c) === a.id).length])), [base]);
   const shown = useMemo(() => (activity === 'all' ? base : base.filter((c) => activityOf(c) === activity)), [base, activity]);
   const person = all.find((c) => c.email === open) ?? null;
@@ -69,10 +70,7 @@ export default function ContactsPage() {
               ))}
             </div>
             <div className="row tight">
-              <select aria-label="Account" value={account} onChange={(e) => setAccount(e.target.value)}>
-                <option value="">All accounts ({accounts.length})</option>
-                {accounts.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.n})</option>)}
-              </select>
+              <MultiSelect label="Accounts" all={`All accounts (${accounts.length})`} options={accounts} value={picks} onChange={setAccounts} />
               <select aria-label="Level" value={level} onChange={(e) => setLevel(e.target.value)}>
                 <option value="">All levels</option>
                 {LEVELS.map((l, i) => <option key={l} value={String(i)}>{l}</option>)}
@@ -84,6 +82,9 @@ export default function ContactsPage() {
                 <option value="Not sure">Not sure</option>
               </select>
               <input placeholder="Search name, title or account" value={term} onChange={(e) => setTerm(e.target.value)} style={{ minWidth: 240 }} />
+              {(picks.length > 0 || level || side || term || activity !== 'all') && (
+                <button className="link small" onClick={() => { setAccounts([]); setLevel(''); setSide(''); setTerm(''); setActivity('all'); }}>Clear filters</button>
+              )}
             </div>
           </div>
           {data.capped && <p className="muted small">Showing 5,000 people: everyone you&apos;ve emailed, then the most senior. Pick an account to narrow it down.</p>}

@@ -45,19 +45,20 @@ function Campaign() {
           <h1>{d?.spec.name ?? 'Loading'}</h1>
           {d && <div className="muted">{typeLabel(d.spec.type)}</div>}
         </div>
+        <div className="view-toggle" role="group" aria-label="View">
+          {TABS.map((t) => (
+            <button key={t.id} className={tab === t.id ? 'active' : ''} aria-pressed={tab === t.id}
+              onClick={() => go(t.id)}>{t.label}</button>
+          ))}
+        </div>
       </div>
-      {d && <Schedule d={d} go={go} />}
-      <div className="tabs" role="tablist">
-        {TABS.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'active' : ''}
-            onClick={() => go(t.id)}>{t.label}</button>
-        ))}
-      </div>
+      {d && <Schedule d={d} go={go} part="next" />}
       <ErrorNote error={detail.error} />
       {/* The board loads on its own, alongside the campaign details rather than after them. */}
       {tab === 'pipeline' && <PipelineTab id={id} />}
       {d && tab === 'details' && (
         <div key={tab}>
+          <Schedule d={d} go={go} part="steps" />
           <CopyTab d={d} />
           <h2>Recipients</h2>
           <AudienceTab d={d} />

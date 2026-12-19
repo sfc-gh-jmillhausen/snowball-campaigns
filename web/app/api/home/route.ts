@@ -6,10 +6,18 @@ import { relationships } from '@/lib/relationships';
 
 export const dynamic = 'force-dynamic';
 
-/** The home screen: every campaign with its numbers, and what's waiting on you. */
-export const GET = route(async ({ me, profile }) => {
+/** Date ranges the home screen can show, in days; 0 is all time. */
+export const RANGES = [7, 30, 60, 90, 0];
+
+/** The home screen for a date range (?days=7|30|60|90|0, default 30): every campaign with its
+ *  numbers, and what's waiting on you. Everything but champions and the campaign list follows the range. */
+export const GET = route(async ({ me, profile, req }) => {
   if (!profile?.onboarded_at) return { onboarded: false };
   const book = profile.book ?? [];
+  const asked = Number(new URL(req.url).searchParams.get('days') ?? 30);
+  const days = RANGES.includes(asked) ? asked : 30;
+  const now = Date.now() / 1000;
+  const since = days ? now - days * 86400 : 0;
   const [campaigns, h, previews, recent, rel, coverage] = await Promise.all([
     listCampaigns(me.email),
     userHistory(me.email),
@@ -17,15 +25,16 @@ export const GET = route(async ({ me, profile }) => {
         WHERE OWNER_EMAIL = ? AND STATE = 'PREVIEW' AND KIND = 'campaign' ORDER BY UPDATED_AT DESC`, [me.email]),
     jobs(me.email, undefined, 10),
     relationships(me.email),
-    memo(`coverage:${me.email}:${book.join('|')}`, 10 * 60_000, () => accountCoverage(me.email, book)),
+    memo(`coverage:${me.email}:${days}:${book.join('|')}`, 10 * 60_000, () => accountCoverage(me.email, book, days)),
   ]);
-  // Each person once, however many campaigns they were in.
+  // Each person once, however many campaigns they were in: emailed in the range, and of those who replied.
   const reached = new Set<string>();
+  const active = new Set<string>();
   for (const { spec } of campaigns)
-    for (const [email, recs] of h.campaignSteps(spec.id)) if ([...recs.values()].some((r) => r.sent)) reached.add(email);
+    for (const [email, recs] of h.campaignSteps(spec.id))
+      if ([...recs.values()].some((r) => r.sent && r.at >= since)) { reached.add(email); active.add(spec.id); }
   const replied = [...reached].filter((e) => h.outcome(e).replied).length;
-  const now = Date.now() / 1000;
-  const recentReplies = repliesSince(h, now - 30 * 86400).slice(0, 20);
+  const recentReplies = repliesSince(h, since).slice(0, 20);
   // Champions and people you've met. Salesforce often has the same person twice (two emails at one
   // account), so they're grouped and their activity combined.
   const marked = rel.marked(['champion', 'in_person']);
@@ -46,14 +55,16 @@ export const GET = route(async ({ me, profile }) => {
     const email = g.emails.reduce((a, e) => (touched(e) > touched(a) ? e : a));
     return { email, relationship: g.relationship, last: Math.max(...g.emails.map(touched)) || null, ...who.get(email) };
   });
-  // Not in touch for 60+ days: no Snowball email, recorded call or date you set.
-  const quiet = known.filter((x) => !x.last || x.last < now - 60 * 86400).sort((a, b) => (a.last ?? 0) - (b.last ?? 0)).slice(0, 20);
+  // Not in touch in the range (all time: never): no Snowball email, recorded call or date you set.
+  const quiet = known.filter((x) => !x.last || x.last < since).sort((a, b) => (a.last ?? 0) - (b.last ?? 0)).slice(0, 20);
   const names = Object.fromEntries(campaigns.map(({ spec }) => [spec.id, spec.name]));
   return {
     onboarded: true,
     profile,
+    days,
     totals: {
       people: reached.size, replied, champions: known.filter((x) => x.relationship === 'champion').length,
+      campaigns: days ? active.size : campaigns.length,
     },
     coverage,
     replies: recentReplies.map((r) => ({ ...r, ...who.get(r.email), campaign: names[r.campaign ?? ''] ?? null })),
@@ -63,24 +74,24 @@ export const GET = route(async ({ me, profile }) => {
     campaigns: campaigns.map(({ spec, updated_at }) => ({
       id: spec.id, name: spec.name, type: spec.type, event: spec.event ?? null, updated_at,
       versions: Object.keys(spec.variants ?? {}).length, followups: spec.followups?.length ?? 0,
-      stats: campaignStats(h, spec.id),
+      stats: campaignStats(h, spec.id, since),
     })),
   };
 });
 
 const PEOPLE = 'SALES.RAVEN.DIM_PERSON_LATEST_VIEW';
 
-/** Accounts in your book, and how many got a Snowball email in the last 90 days. */
-async function accountCoverage(email: string, book: string[]) {
+/** Accounts in your book, and how many got a Snowball email in the last `days` days (0: ever). */
+async function accountCoverage(email: string, book: string[], days: number) {
   if (!book.length) return { accounts: 0, emailed: 0 };
   const [r] = await q<{ ACCOUNTS: number; EMAILED: number }>(
     `SELECT COUNT(DISTINCT p.ACCOUNT_ID) AS ACCOUNTS, COUNT(DISTINCT IFF(m.R IS NOT NULL, p.ACCOUNT_ID, NULL)) AS EMAILED
        FROM ${PEOPLE} p
        LEFT JOIN (SELECT DISTINCT LOWER(RECIPIENT) AS R FROM ${STATE}.SC_MESSAGE
                    WHERE OWNER_EMAIL = ? AND STATE IN ('ACCEPTED', 'UNKNOWN', 'IN_FLIGHT')
-                     AND LAST_ATTEMPT_AT > DATE_PART(EPOCH_SECOND, DATEADD(day, -90, CURRENT_TIMESTAMP()))) m ON m.R = LOWER(p.EMAIL)
+                     AND LAST_ATTEMPT_AT > DATE_PART(EPOCH_SECOND, DATEADD(day, -?, CURRENT_TIMESTAMP()))) m ON m.R = LOWER(p.EMAIL)
       WHERE p.ACCOUNT_OWNER IN (${book.map(() => '?').join(', ')}) AND p.EMAIL IS NOT NULL`,
-    [email, ...book]);
+    [email, days || 36500, ...book]);
   return { accounts: Number(r?.ACCOUNTS ?? 0), emailed: Number(r?.EMAILED ?? 0) };
 }
 

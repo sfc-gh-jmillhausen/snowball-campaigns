@@ -13,10 +13,11 @@ const stepName = (n: number) => (n === 1 ? 'First email' : `Follow-up ${n - 1}`)
 const day = (d: Date) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
 /**
- * Top of every campaign: each step with when it went or will go out, and the one thing to do next.
+ * The campaign's schedule. part="next" (top of every campaign): progress and the one thing to do next.
+ * part="steps" (top of Details): each step with when it went or will go out.
  * Approving the first email approves the follow-ups too; they then send on their own.
  */
-export function Schedule({ d, go }: { d: Detail; go: (tab: string) => void }) {
+export function Schedule({ d, go, part }: { d: Detail; go: (tab: string) => void; part: 'next' | 'steps' }) {
   const qc = useQueryClient();
   const [copied, setCopied] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ['campaign', d.spec.id] });
@@ -90,7 +91,7 @@ export function Schedule({ d, go }: { d: Detail; go: (tab: string) => void }) {
     </li>
   );
 
-  return (
+  if (part === 'steps') return (
     <div className="schedule">
       <ol className="schedule-steps">
         {steps.map((n) => (
@@ -98,6 +99,11 @@ export function Schedule({ d, go }: { d: Detail; go: (tab: string) => void }) {
         ))}
         {stop}
       </ol>
+    </div>
+  );
+  if (!working && !action && !job.error && !series.error) return null;
+  return (
+    <div className="schedule">
       {working && <Progress job={working} />}
       {action && <div className="next">{action}</div>}
       <ErrorNote error={job.error ?? series.error} />

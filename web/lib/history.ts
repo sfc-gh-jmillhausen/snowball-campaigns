@@ -96,10 +96,15 @@ export class History {
 export type CampaignStats = { emailed: number; followed_up: number; queued: number; replied: number; bounced: number;
   by_step: Record<number, { sent: number; queued: number; first_at?: number; last_at?: number }>; last_sent: number | null };
 
-export function campaignStats(h: History, id: string): CampaignStats {
+/** A campaign's numbers. With `since` (epoch seconds), only sends from then on count, so people
+ *  emailed earlier drop out; "Last sent" still shows the campaign's real last send. */
+export function campaignStats(h: History, id: string, since = 0): CampaignStats {
   const steps = h.campaignSteps(id);
   const s: CampaignStats = { emailed: 0, followed_up: 0, queued: 0, replied: 0, bounced: 0, by_step: {}, last_sent: null };
-  for (const [email, recs] of steps) {
+  for (const [email, all] of steps) {
+    for (const r of all.values()) if (r.sent) s.last_sent = Math.max(s.last_sent ?? 0, r.at);
+    const recs = since ? new Map([...all].filter(([, r]) => !r.sent || r.at >= since)) : all;
+    if (since && ![...recs.values()].some((r) => r.sent)) continue;
     let sentAny = false;
     for (const [n, r] of recs) {
       s.by_step[n] ??= { sent: 0, queued: 0 };
@@ -109,7 +114,6 @@ export function campaignStats(h: History, id: string): CampaignStats {
         b.first_at = Math.min(b.first_at ?? r.at, r.at);
         b.last_at = Math.max(b.last_at ?? 0, r.at);
         sentAny = true;
-        s.last_sent = Math.max(s.last_sent ?? 0, r.at);
       } else s.by_step[n].queued++;
     }
     if (sentAny) s.emailed++;

@@ -63,6 +63,7 @@ export function computeBoard(id: string, state: BoardState, aud: { included?: Au
     return {
       email: p.email, person_id: p.person_id ?? null, name: `${p.first ?? ''} ${p.last ?? ''}`.trim() || p.email,
       title: p.title ?? null, account: p.account ?? '', account_id: p.account_id ?? null, stage, stopped: stop,
+      tier: p.tier ?? null, side: p.side ?? null,
       since: since || null, days: since ? Math.floor((now - since) / 86400) : null, last_step: sent[sent.length - 1] ?? null,
       queued: [...s.values()].some((r) => !r.sent), replied: o.replied, auto_reply: o.auto, left_out: p.left_out,
       manual: p.email in manual,

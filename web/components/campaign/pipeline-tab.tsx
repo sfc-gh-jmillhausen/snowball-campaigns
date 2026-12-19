@@ -1,11 +1,12 @@
 'use client';
 
 import { Loader } from '@/components/loader';
+import { MultiSelect } from '@/components/multi-select';
 import { ErrorNote } from '@/components/shell';
 import { api } from '@/lib/client';
 import type { Card } from '@/lib/board';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 type Board = { stages: { id: string; name: string }[]; cards: Card[]; counts: Record<string, number> };
 
@@ -15,6 +16,10 @@ export function PipelineTab({ id }: { id: string }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [dragging, setDragging] = useState<string[] | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  const [picks, setAccounts] = useState<string[]>([]);
+  const [tier, setTier] = useState('');
+  const [side, setSide] = useState('');
+  const [term, setTerm] = useState('');
   const move = useMutation({
     mutationFn: ({ emails, stage }: { emails: string[]; stage: string }) => api(`/api/campaigns/${id}/board`, { body: { emails, stage } }),
     // Move the cards right away; the save and the reload happen behind it.
@@ -34,12 +39,44 @@ export function PipelineTab({ id }: { id: string }) {
     onSuccess: () => setPicked(new Set()),
     onSettled: () => qc.invalidateQueries({ queryKey: ['board', id] }),
   });
+  const cards = data?.cards;
+  const accounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of cards ?? []) if (c.account) m.set(c.account, (m.get(c.account) ?? 0) + 1);
+    return [...m].sort((a, b) => a[0].localeCompare(b[0])).map(([name, n]) => ({ id: name, name, n }));
+  }, [cards]);
+  const shown = useMemo(() => (cards ?? []).filter((c) => (!picks.length || picks.includes(c.account))
+    && (!tier || c.tier === tier) && (!side || c.side === side)
+    && (!term || `${c.name} ${c.title ?? ''} ${c.account} ${c.email}`.toLowerCase().includes(term.toLowerCase()))), [cards, picks, tier, side, term]);
+  const counts = useMemo(() => {
+    const n: Record<string, number> = {};
+    for (const c of shown) n[c.stage] = (n[c.stage] ?? 0) + 1;
+    return n;
+  }, [shown]);
   if (error) return <ErrorNote error={error} />;
   if (!data) return <Loader messages={['Loading the board']} />;
   const cols = [...data.stages, ...(data.counts.stopped ? [{ id: 'stopped', name: 'Stopped' }] : [])];
   return (
     <>
-      <p className="muted small">Stages fill in on their own from sends and replies. Drag someone to Meeting set or Opportunity when it happens (select several to move them together); it counts in your results.</p>
+      <div className="filters-bar">
+        <div className="row tight">
+          <MultiSelect label="Accounts" all={`All accounts (${accounts.length})`} options={accounts} value={picks} onChange={setAccounts} />
+          <select aria-label="Level" value={tier} onChange={(e) => setTier(e.target.value)}>
+            <option value="">All levels</option>
+            <option value="leader">Leaders</option>
+            <option value="ic">Individual contributors</option>
+          </select>
+          <select aria-label="Technical or business" value={side} onChange={(e) => setSide(e.target.value)}>
+            <option value="">Technical and business</option>
+            <option value="technical">Technical</option>
+            <option value="business">Business</option>
+          </select>
+          <input placeholder="Search name, title or account" value={term} onChange={(e) => setTerm(e.target.value)} style={{ minWidth: 240 }} />
+          {(picks.length > 0 || tier || side || term) && (
+            <button className="link small" onClick={() => { setAccounts([]); setTier(''); setSide(''); setTerm(''); }}>Clear filters</button>
+          )}
+        </div>
+      </div>
       {picked.size > 0 && (
         <div className="bulk row">
           <span>{picked.size} selected, move to</span>
@@ -65,9 +102,9 @@ export function PipelineTab({ id }: { id: string }) {
               if (droppable && emails.length) move.mutate({ emails, stage: s.id });
               setDragging(null);
             }}>
-            <div className="bcol-head row spread"><b>{s.name}</b><span className="muted small">{data.counts[s.id] ?? 0}</span></div>
+            <div className="bcol-head row spread"><b>{s.name}</b><span className="muted small">{(counts[s.id] ?? 0).toLocaleString()}</span></div>
             <div className="bcol-body">
-              {data.cards.filter((c) => c.stage === s.id).slice(0, 150).map((c) => {
+              {shown.filter((c) => c.stage === s.id).slice(0, 150).map((c) => {
                 const on = picked.has(c.email);
                 return (
                   <div key={c.email} className={`bcard ${dragging?.includes(c.email) ? 'dragging' : ''}`} role="button" tabIndex={0} aria-pressed={on}
@@ -90,7 +127,7 @@ export function PipelineTab({ id }: { id: string }) {
                   </div>
                 );
               })}
-              {(data.counts[s.id] ?? 0) === 0 && <div className="bempty small muted">Nobody here</div>}
+              {!counts[s.id] && <div className="bempty small muted">Nobody here</div>}
             </div>
           </div>
           );
