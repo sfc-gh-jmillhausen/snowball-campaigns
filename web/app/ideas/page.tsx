@@ -442,23 +442,38 @@ Members are in SNOW_CERTIFIED.SALESFORCE_CAMPAIGN_MEMBER.DD_SALESFORCE_CAMPAIGN_
 
 const MOVE = { promoted: 'Promoted', joined: 'Joined', left: 'Left' } as const;
 
+/** Ideas for turning job changes into reasons to reach out: congratulations, a dinner or event invite, a small
+ *  gift, help with the new scope. Cortex Code proposes; you pick what to build and send any gift yourself. */
+const movePrompt = (people: Move[]) => `Use the snowball-campaigns-ideas skill to help me make the most of recent job changes at my accounts. Don't publish anything until I pick.
+
+${people.map((m) => `- ${m.name}${m.email ? ` (${m.email})` : ''}: ${m.kind === 'promoted' ? `promoted to ${m.title}${m.from_title ? ` (was ${m.from_title})` : ''} at ${m.account}`
+  : m.kind === 'joined' ? `joined ${m.account} as ${m.title}${m.from_account ? `, from ${m.from_account}` : ''}`
+  : `left ${m.from_account} for ${m.account} (${m.title}); not in my book now`}, ${when(m.at)}${m.relationship_id !== 'none' ? `; ${m.relationship}` : m.emailed ? '; I have emailed them' : ''}`).join('\n')}
+
+1. Group them: big promotions and new leaders, new arrivals, and people I already know. Note who looks most worth a personal touch.
+2. Brainstorm ways to use the move, for example:
+   - a short congratulations note about the new role (not a pitch)
+   - an invite to dinner or to an upcoming Snowflake event, dinner or field event near them
+   - a small gift (a gift card, a book) within Snowflake's gift and entertainment policy; just suggest it, I'll send it myself
+   - something useful for the new scope: a briefing on what's new in their area, a working session, or an intro to the right people on my side
+   - congratulating them on LinkedIn first
+3. Propose 2 or 3 campaigns (for example a Check-in congratulations, or an Event invite to a dinner), with who goes in each, plus a short list of personal touches for the top people.
+4. Never say how we know about the move, and keep it about them. People who left aren't in my book: suggest a LinkedIn note and who on their new account's team to tell, not an email from me.
+
+Then ask which ones to build with the snowball-campaigns-build skill.`;
+
 /** People promoted at your accounts, who joined them from another company, or (people you know) who left them.
  *  Promotions and new arrivals are worth a hello; someone you know who left is worth following to their new company. */
 function Moves() {
   const q = useQuery({ queryKey: ['ideas-moves'], queryFn: () => api<{ days: number; moves: Move[] }>('/api/ideas/moves') });
   const [kind, setKind] = useState<Move['kind'] | 'all'>('all');
-  const [picked, setPicked] = useState<Set<string>>(new Set());
   const all = q.data?.moves ?? [];
   const counts = { promoted: 0, joined: 0, left: 0 };
   for (const m of all) counts[m.kind]++;
   const shown = all.filter((m) => kind === 'all' || m.kind === kind);
   const paged = usePaged(shown, { reset: kind });
-  const chosen = all.filter((m) => picked.has(m.person_id) && m.email && m.kind !== 'left');
-  const toggle = (id: string) => { const n = new Set(picked); if (n.has(id)) n.delete(id); else n.add(id); setPicked(n); };
   const change = (m: Move) => m.kind === 'promoted' ? (m.from_title ? `Was ${m.from_title}` : 'New title')
     : m.kind === 'joined' ? (m.from_account ? `From ${m.from_account}` : 'New here') : `Now at ${m.account}`;
-  const prompt = () => createPrompt(`It's probably a Check-in for people who recently started a new role at my accounts: ${chosen.map((m) => `${m.name} (${m.email}, ${m.title} at ${m.account}, ${m.kind === 'joined' ? 'joined' : 'new role'} ${when(m.at)})`).join('; ')}.
-Congratulate them on the new role and offer one useful thing for it. Don't mention where the information came from. Confirm the type with me first.`);
   return (
     <>
       <div className="row spread">
@@ -466,7 +481,7 @@ Congratulate them on the new role and offer one useful thing for it. Don't menti
           From Salesforce, the last {q.data?.days ?? 120} days: promotions at your accounts, people who joined them from another
           company, and people you know who left. Sideways title changes and account merges are left out.
         </p>
-        {chosen.length > 0 && <CopyButton primary label={`Create campaign for ${plural(chosen.length, 'person', 'people')}`} text={prompt()} />}
+        {shown.length > 0 && <CopyButton primary label="Turn this into campaigns" text={movePrompt(shown)} />}
       </div>
       <ErrorNote error={q.error} />
       {!q.data && !q.error && <Loader messages={['Checking Salesforce for job changes']} />}
@@ -484,12 +499,9 @@ Congratulate them on the new role and offer one useful thing for it. Don't menti
           {paged.anchor}
           <table className="due-table">
             <tbody>
-              <tr><th></th><th>Name</th><th>Title</th><th>Account</th><th>Change</th><th>When</th><th>Relationship</th></tr>
+              <tr><th>Name</th><th>Title</th><th>Account</th><th>Change</th><th>When</th><th>Relationship</th></tr>
               {paged.rows.map((m) => (
                 <tr key={m.person_id}>
-                  <td>{m.kind !== 'left' && m.email && (
-                    <input type="checkbox" aria-label={`Pick ${m.name}`} checked={picked.has(m.person_id)} onChange={() => toggle(m.person_id)} />
-                  )}</td>
                   <td>
                     {m.email && m.kind !== 'left' ? <a href={`/contacts/${encodeURIComponent(m.email)}`}>{m.name}</a> : <b>{m.name}</b>}
                     {m.kind === 'left' && <div><a className="small" target="_blank" rel="noreferrer"
