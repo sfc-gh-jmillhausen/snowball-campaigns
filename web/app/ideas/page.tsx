@@ -476,11 +476,7 @@ function Moves() {
     : m.kind === 'joined' ? (m.from_account ? `From ${m.from_account}` : 'New here') : `Now at ${m.account}`;
   return (
     <>
-      <div className="row spread">
-        <p className="muted small" style={{ margin: 0 }}>
-          From Salesforce, the last {q.data?.days ?? 120} days: promotions at your accounts, people who joined them from another
-          company, and people you know who left. Sideways title changes and account merges are left out.
-        </p>
+      <div className="followups-head">
         {shown.length > 0 && <CopyButton primary label="Turn this into campaigns" text={movePrompt(shown)} />}
       </div>
       <ErrorNote error={q.error} />
