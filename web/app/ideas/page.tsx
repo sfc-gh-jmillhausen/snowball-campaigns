@@ -164,7 +164,7 @@ function Events() {
     { key: 'where', label: 'Where', filter: 'pick', value: where },
     { key: 'why', label: 'Why it fits your book', filter: 'none', value: (e) => e.why, cell: (e) => <span className="small">{e.why}</span> },
     { key: 'go', label: '', filter: 'none', value: () => '',
-      cell: (e) => <CopyButton label="Create campaign" text={createPrompt(`It's an Event invite for "${cleanName(e.name)}" on ${e.date}${where(e) ? ` (${where(e)})` : ''}. Registration link: ${e.url}`)} /> },
+      cell: (e) => <CopyButton primary label="Create campaign" text={createPrompt(`It's an Event invite for "${cleanName(e.name)}" on ${e.date}${where(e) ? ` (${where(e)})` : ''}. Registration link: ${e.url}`)} /> },
   ];
   return (
     <>
