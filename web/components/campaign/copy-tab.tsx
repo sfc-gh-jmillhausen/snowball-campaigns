@@ -5,7 +5,7 @@ import { Batches, stepName } from '@/components/campaign/batches';
 import type { Detail } from '@/components/campaign/types';
 import { useExamples, WentOut } from '@/components/campaign/went-out';
 import { typeDef } from '@/lib/campaign-types';
-import { api, changePrompt } from '@/lib/client';
+import { api, changePrompt, when } from '@/lib/client';
 import { copyText } from '@/lib/clipboard';
 import { DEFAULT_ADDRESS } from '@/lib/limits';
 import { render } from '@/lib/render';
@@ -90,7 +90,7 @@ export function CopyTab({ d }: { d: Detail }) {
 
 function sentNote(d: Detail, step: number): string {
   const st = d.stats.by_step[String(step)];
-  if (st?.sent) return `${st.sent} sent${st.last_at ? `, last on ${new Date(st.last_at * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''}.`;
+  if (st?.sent) return `${st.sent} sent${st.last_at ? `, last on ${when(st.last_at)}` : ''}.`;
   return 'Not sent yet. You approve the exact emails before anything goes out.';
 }
 

@@ -1,6 +1,7 @@
 /** Campaign pipeline board. Mirrors src/snowball_campaigns/board.py. The six stages are fixed
  * (board-stages.json, identical to the kit's copy); nothing adds, renames or reorders them. */
 import stageFile from '@/lib/board-stages.json';
+import { personName } from '@/lib/contacts';
 import type { History, Send } from '@/lib/history';
 
 export const STAGES = stageFile.stages.map(({ id, name }) => ({ id, name }));
@@ -61,7 +62,7 @@ export function computeBoard(id: string, state: BoardState, aud: { included?: Au
     const [stage, since] = stop ? [STOPPED, Math.max(0, ...ev.map(([, at]) => at))] : place(ev, manual[p.email]);
     const sent = [...s].filter(([, r]) => r.sent).map(([n]) => n).sort((a, b) => a - b);
     return {
-      email: p.email, person_id: p.person_id ?? null, name: `${p.first ?? ''} ${p.last ?? ''}`.trim() || p.email,
+      email: p.email, person_id: p.person_id ?? null, name: personName(p.first, p.last) || p.email,
       title: p.title ?? null, account: p.account ?? '', account_id: p.account_id ?? null, stage, stopped: stop,
       tier: p.tier ?? null, side: p.side ?? null,
       since: since || null, days: since ? Math.floor((now - since) / 86400) : null, last_step: sent[sent.length - 1] ?? null,

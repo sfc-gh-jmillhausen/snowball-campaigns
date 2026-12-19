@@ -159,14 +159,15 @@ function Board({ people, onOpen, onMove }: { people: Contact[]; onOpen: (email: 
 }
 
 function List({ people, onOpen }: { people: Contact[]; onOpen: (email: string) => void }) {
+  // The bar above filters by name, account, level and email activity; columns only add what it can't.
   const cols: Col<Contact>[] = [
-    { key: 'name', label: 'Name', filter: 'text', value: (c) => c.name, cell: (c) => <b>{c.name}</b> },
-    { key: 'title', label: 'Title', filter: 'text', value: (c) => c.title },
-    { key: 'account', label: 'Account', filter: 'pick', value: (c) => c.account },
-    { key: 'level', label: 'Level', filter: 'pick', value: (c) => LEVELS[c.level] },
+    { key: 'name', label: 'Name', filter: 'none', value: (c) => c.name, cell: (c) => <b>{c.name}</b> },
+    { key: 'title', label: 'Title', filter: 'none', value: (c) => c.title },
+    { key: 'account', label: 'Account', filter: 'none', value: (c) => c.account },
+    { key: 'level', label: 'Level', filter: 'none', value: (c) => LEVELS[c.level] },
     { key: 'relationship', label: 'Relationship', filter: 'pick', value: (c) => REL_LABEL[c.relationship],
       cell: (c) => <span className={`pill ${REL_TONE[c.relationship] ?? ''}`}>{REL_LABEL[c.relationship]}</span> },
-    { key: 'activity', label: 'Email activity', filter: 'pick', value: (c) => STAGE_LABEL[activityOf(c)] },
+    { key: 'activity', label: 'Email activity', filter: 'none', value: (c) => STAGE_LABEL[activityOf(c)] },
     { key: 'linkedin', label: 'LinkedIn', filter: 'pick', value: (c) => LI[c.linkedin.status] },
     { key: 'last', label: 'Last contacted', filter: 'none', value: (c) => (c.last_contacted ? when(c.last_contacted) : 'Never') },
   ];

@@ -15,7 +15,7 @@ export type Contact = { person_id: string; email: string; name: string; title: s
   account_id: string; type: string; relationship: Relationship; manual: boolean; stage: Stage; auto_stage: Stage; stage_manual: boolean;
   replied: boolean; bounced: boolean; unsubscribed: boolean; linkedin: LinkedIn; last_contacted: number | null; contacted_by_you: number | null;
   relationship_why: string | null; notes: Note[];
-  last_emailed: { campaign: string; at: number } | null; history: { campaign: string; step: number; at: number }[] };
+  last_emailed: { campaign: string; at: number } | null; history: { campaign: string; step: number; at: number; replied_at?: number | null }[] };
 export type Contacts = { contacts: Contact[]; capped: boolean };
 export type NoteChange = { id: string; text?: string; remove?: boolean };
 export type Edit = { email: string; relationship?: string; stage?: string; contacted?: string | null; linkedin?: LinkedIn; note?: NoteChange };
@@ -74,7 +74,8 @@ export function useContacts() {
   const query = useQuery({ queryKey: ['contacts'], queryFn: () => api<Contacts>('/api/contacts') });
   const edit = useMutation({
     mutationFn: async (b: Edit) => {
-      const c = query.data?.contacts.find((x) => x.email === b.email);
+      // Someone past the first 5,000 was loaded on their own (the full page's ?email= lookup).
+      const c = query.data?.contacts.find((x) => x.email === b.email) ?? qc.getQueryData<Contacts>(['contact-one', b.email])?.contacts[0];
       if (b.linkedin && c) await api('/api/people', { body: { person_id: c.person_id, status: b.linkedin.status, url: b.linkedin.url } });
       const { linkedin: _li, ...notes } = b;
       if (Object.keys(notes).length > 1) await api('/api/contacts', { body: notes });
@@ -91,9 +92,17 @@ export function useContacts() {
   return { ...query, edit };
 }
 
-/** Recorded calls you were both on (Gong), for the full page. */
-export function useCalls(email: string) {
-  return useQuery({ queryKey: ['calls', email], queryFn: () => api<{ gong: boolean; calls: Call[] }>(`/api/contacts/${encodeURIComponent(email)}`), staleTime: 5 * 60_000 });
+export type Signals = { events: { name: string; date: string; status: string; came: boolean }[];
+  roles: { at: number; title: string; account: string }[]; renewal: string | null };
+
+/** Recorded calls you were both on (Gong), and with their Salesforce ids, their events, roles and renewal.
+ *  Waits for the ids so it loads once. */
+export function useCalls(email: string, c: { person_id: string; account_id: string } | null, ready: boolean) {
+  const ids = c ? `?pid=${encodeURIComponent(c.person_id)}&account=${encodeURIComponent(c.account_id)}` : '';
+  return useQuery({
+    queryKey: ['calls', email, c?.person_id ?? null], enabled: ready, staleTime: 5 * 60_000,
+    queryFn: () => api<{ gong: boolean; calls: Call[]; signals: Signals | null }>(`/api/contacts/${encodeURIComponent(email)}${ids}`),
+  });
 }
 
 type OnEdit = (b: Omit<Edit, 'email'>) => void;

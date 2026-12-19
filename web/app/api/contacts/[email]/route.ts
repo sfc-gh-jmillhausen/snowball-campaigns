@@ -1,6 +1,7 @@
 import { route, UserError } from '@/lib/api';
 import { memo } from '@/lib/memo';
 import { q } from '@/lib/db';
+import { personSignals, type PersonSignals } from '@/lib/signals';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,16 +13,25 @@ export type Call = { at: number; title: string; mins: number; brief: string; url
 /** Recorded calls you and this person were both on, newest first: the Activities and Intelligence tabs
  *  of the full contact page. Everything else on that page comes from the Relationships list. When Gong
  *  isn't readable for the app, calls is empty and gong is false, and the page says so. */
-export const GET = route<{ email: string }>(async ({ me, params }) => {
+const SF_ID = /^[a-zA-Z0-9]{15,18}$/;
+
+export const GET = route<{ email: string }>(async ({ me, params, req }) => {
   const email = decodeURIComponent(params.email ?? '').trim().toLowerCase();
   if (!/^[^\s@"'<>]{1,200}@[^\s@"'<>]{1,200}$/.test(email)) throw new UserError('Pick a person');
-  try {
-    const calls = await memo(`calls:${me.email}:${email}`, 5 * 60_000, () => loadCalls(me.email, email));
-    return { gong: true, calls };
-  } catch (e) {
-    console.warn('[sc] gong calls unavailable', (e as Error).message);
-    return { gong: false, calls: [] as Call[] };
-  }
+  // ?pid= and ?account= (Salesforce ids) add events, role history and renewal for the Intelligence tab.
+  const url = new URL(req.url);
+  const pid = url.searchParams.get('pid') ?? '', account = url.searchParams.get('account') ?? '';
+  const [calls, signals] = await Promise.all([
+    memo(`calls:${me.email}:${email}`, 5 * 60_000, () => loadCalls(me.email, email)).catch((e) => {
+      console.warn('[sc] gong calls unavailable', (e as Error).message);
+      return null;
+    }),
+    SF_ID.test(pid) ? personSignals(pid, SF_ID.test(account) ? account : null).catch((e) => {
+      console.warn('[sc] signals unavailable', (e as Error).message);
+      return null;
+    }) : Promise.resolve(null),
+  ]);
+  return { gong: calls !== null, calls: calls ?? ([] as Call[]), signals: signals as PersonSignals | null };
 });
 
 async function loadCalls(mine: string, theirs: string): Promise<Call[]> {

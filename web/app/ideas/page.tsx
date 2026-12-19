@@ -3,7 +3,7 @@
 import { FilterTable, type Col } from '@/components/filter-table';
 import { Loader } from '@/components/loader';
 import { ErrorNote, Shell } from '@/components/shell';
-import { api, createPrompt, when } from '@/lib/client';
+import { api, createPrompt, eventName, when } from '@/lib/client';
 import { copyText } from '@/lib/clipboard';
 import { RELATIONSHIPS } from '@/lib/contacts';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -15,7 +15,11 @@ type Person = { person_id: string; email: string; name: string; title: string; a
   relationship: string; relationship_id: string; manual: boolean; replied: boolean;
   linkedin: { status: 'NONE' | 'SENT' | 'CONNECTED'; url?: string }; last_contacted: number | null; contacted_by_you: number | null };
 type Due = { account_id: string; account: string; owner: string; total: number; leaders: number; leaders_not_emailed: number;
-  friendly: number; met: number; champions: number; last_contacted: number | null; people: Person[] };
+  friendly: number; met: number; champions: number; last_contacted: number | null; renewal: string | null; people: Person[] };
+type Attendee = { person_id: string; email: string; name: string; title: string; account: string; level: string; came: boolean; status: string; emailed_since: boolean };
+type FollowUp = { campaign_id: string; name: string; date: string; kind: string; url: string | null; came: number; missed: number; accounts: number; people: Attendee[] };
+type Move = { person_id: string; email: string | null; name: string; title: string; level: string; kind: 'promoted' | 'joined' | 'left'; at: number;
+  account: string; from_account: string | null; from_title: string | null; relationship: string; relationship_id: string; emailed: boolean; known: boolean };
 const REL_TONE: Record<string, string> = { champion: 'ok', in_person: 'ok', virtual: 'info', friendly: 'info' };
 const LI = { NONE: 'Not connected', SENT: 'Invite sent', CONNECTED: 'Connected' } as const;
 const LI_NEXT = { NONE: 'SENT', SENT: 'CONNECTED', CONNECTED: 'NONE' } as const;
@@ -96,14 +100,14 @@ function PersonRow({ p: initial }: { p: Person }) {
 const GEOS = ['NoAM', 'EMEA', 'APAC', 'LATAM'];
 const TABS = [
   { id: 'events', label: 'Upcoming events' },
-  { id: 'features', label: 'New features' },
+  { id: 'followups', label: 'Event follow-ups' },
+  { id: 'moves', label: 'People on the move' },
   { id: 'accounts', label: 'Accounts to re-engage' },
+  { id: 'features', label: 'New features' },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
 
-// Salesforce names repeat the date and format: "2026-12-17 - Field Event - English - Holidata".
-const cleanName = (n: string) => n.replace(/^\[([^\]]+)\]\s*/, '$1: ').replace(/^\d{4}-\d{2}-\d{2}\s*-\s*/, '')
-  .replace(/^(Field Event|Webinar|Live Demo|VHOL)\s*-\s*(English\s*-\s*)?/i, '').replace(/\s+-\s+\d{2}-\d{2}-\d{4}$/, '');
+const cleanName = eventName;
 const where = (e: Event) => (e.online ? 'Online' : e.city);
 
 const FEATURES = `Use the snowball-campaigns-ideas skill to run a campaign idea update on new Snowflake features for my book.
@@ -114,7 +118,7 @@ export default function IdeasPage() {
   return <Shell><Suspense><Ideas /></Suspense></Shell>;
 }
 
-/** Things worth sending, in three kinds. Each idea becomes a campaign through Cortex Code. */
+/** Things worth sending, by the reason to send. Each idea becomes a campaign through Cortex Code. */
 function Ideas() {
   const search = useSearchParams();
   const router = useRouter();
@@ -131,8 +135,10 @@ function Ideas() {
         ))}
       </div>
       {tab === 'events' && <Events />}
-      {tab === 'features' && <Features />}
+      {tab === 'followups' && <FollowUps />}
+      {tab === 'moves' && <Moves />}
       {tab === 'accounts' && <Accounts />}
+      {tab === 'features' && <Features />}
     </>
   );
 }
@@ -192,9 +198,12 @@ function Accounts() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<string | null>(null);
   const [term, setTerm] = useState('');
+  const [renewing, setRenewing] = useState(false);
   const [page, setPage] = useState(0);
   const all = due.data?.accounts ?? [];
-  const shown = all.filter((a) => !term || a.account.toLowerCase().includes(term.toLowerCase()));
+  const soon = (a: Due) => !!a.renewal && Date.parse(`${a.renewal}T12:00:00Z`) - Date.now() <= 90 * 86400_000;
+  const renewCount = all.filter(soon).length;
+  const shown = all.filter((a) => (!term || a.account.toLowerCase().includes(term.toLowerCase())) && (!renewing || soon(a)));
   const pages = Math.max(1, Math.ceil(shown.length / 25));
   const at = Math.min(page, pages - 1);
   const chosen = all.filter((a) => picked.has(a.account_id));
@@ -217,11 +226,20 @@ function Accounts() {
       {due.data && !all.length && <div className="empty">Every account in your book has had a recent touch.</div>}
       {all.length > 0 && (
         <>
-          <input aria-label="Find an account" placeholder="Find an account" value={term} style={{ width: 280, margin: '8px 0' }}
-            onChange={(e) => { setTerm(e.target.value); setPage(0); }} />
+          <div className="row tight" style={{ margin: '8px 0' }}>
+            <input aria-label="Find an account" placeholder="Find an account" value={term} style={{ width: 280 }}
+              onChange={(e) => { setTerm(e.target.value); setPage(0); }} />
+            {renewCount > 0 && (
+              <div className="chips">
+                <button className={renewing ? 'on' : ''} aria-pressed={renewing} onClick={() => { setRenewing(!renewing); setPage(0); }}>
+                  Renewing in 90 days <span className="muted small">{renewCount}</span>
+                </button>
+              </div>
+            )}
+          </div>
           <table className="due-table">
             <tbody>
-              <tr><th></th><th>Account</th><th>Who knows you</th><th>Leaders not emailed</th><th>Last contacted</th><th></th></tr>
+              <tr><th></th><th>Account</th><th>Who knows you</th><th>Leaders not emailed</th><th>Last contacted</th><th>Renewal</th><th></th></tr>
               {shown.slice(at * 25, at * 25 + 25).map((a) => (
                 <Fragment key={a.account_id}>
                   <tr className="contact-row" onClick={() => setOpen(open === a.account_id ? null : a.account_id)}>
@@ -237,10 +255,11 @@ function Accounts() {
                     </td>
                     <td>{a.leaders_not_emailed} of {a.leaders}</td>
                     <td>{a.last_contacted ? when(a.last_contacted) : <span className="muted">Never</span>}</td>
+                    <td>{a.renewal ? <span className={soon(a) ? 'pill warn' : 'muted small'}>{when(Date.parse(`${a.renewal}T12:00:00Z`) / 1000)}</span> : ''}</td>
                     <td><button className="link small" aria-expanded={open === a.account_id}>{open === a.account_id ? 'Hide people' : `${a.total} people`}</button></td>
                   </tr>
                   {open === a.account_id && (
-                    <tr className="contact-history"><td colSpan={6}>
+                    <tr className="contact-history"><td colSpan={7}>
                       <table>
                         <tbody>
                           <tr><th>Name</th><th>Title</th><th>Level</th><th>Relationship</th><th>LinkedIn</th><th>Last contacted</th></tr>
@@ -264,6 +283,145 @@ function Accounts() {
               </span>
             )}
           </div>
+        </>
+      )}
+    </>
+  );
+}
+
+const day = (d: string) => when(Date.parse(`${d}T12:00:00Z`) / 1000);
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+/** Past events your book came to or missed. Pick a few and Cortex Code writes one Event follow-up: a thank-you
+ *  and next step for people who came, the recording or a catch-up for people who missed it. */
+function FollowUps() {
+  const q = useQuery({ queryKey: ['ideas-followups'], queryFn: () => api<{ events: FollowUp[] }>('/api/ideas/followups') });
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [open, setOpen] = useState<string | null>(null);
+  const all = q.data?.events ?? [];
+  const chosen = all.filter((e) => picked.has(e.campaign_id));
+  const toggle = (id: string) => { const n = new Set(picked); if (n.has(id)) n.delete(id); else n.add(id); setPicked(n); };
+  const prompt = () => createPrompt(`It's an Event follow-up for these past events: ${chosen.map((e) => `"${cleanName(e.name)}" on ${e.date} (Salesforce campaign ${e.campaign_id})`).join('; ')}.
+People in my book who came (member status Attended, Attended On-demand or Visited Booth) get a thank-you and a next step; people who registered and didn't come (No Show) get the recording or a short catch-up.
+Members are in SNOW_CERTIFIED.SALESFORCE_CAMPAIGN_MEMBER.DD_SALESFORCE_CAMPAIGN_MEMBER. Skip anyone I've emailed since the event.`);
+  return (
+    <>
+      <div className="row spread">
+        <p className="muted small" style={{ margin: 0 }}>
+          Events and webinars from the last 45 days that people in your book came to or registered for and missed. Pick one or several
+          and Cortex Code writes one follow-up: thanks and a next step for people who came, the recording for people who didn&apos;t.
+        </p>
+        {chosen.length > 0 && <CopyButton primary label={`Create follow-up for ${plural(chosen.length, 'event')}`} text={prompt()} />}
+      </div>
+      <ErrorNote error={q.error} />
+      {!q.data && !q.error && <Loader messages={['Finding who came to recent events']} />}
+      {q.data && !all.length && <div className="empty">Nobody in your book came to or missed a Snowflake event in the last 45 days.</div>}
+      {all.length > 0 && (
+        <table className="due-table">
+          <tbody>
+            <tr><th></th><th>Date</th><th>Event</th><th>Came</th><th>Missed</th><th>Accounts</th><th></th></tr>
+            {all.map((e) => (
+              <Fragment key={e.campaign_id}>
+                <tr className="contact-row" onClick={() => setOpen(open === e.campaign_id ? null : e.campaign_id)}>
+                  <td onClick={(x) => x.stopPropagation()}>
+                    <input type="checkbox" aria-label={`Pick ${cleanName(e.name)}`} checked={picked.has(e.campaign_id)} onChange={() => toggle(e.campaign_id)} />
+                  </td>
+                  <td className="nowrap">{day(e.date)}</td>
+                  <td>{e.url ? <a href={e.url} target="_blank" rel="noreferrer" onClick={(x) => x.stopPropagation()}>{cleanName(e.name)}</a> : cleanName(e.name)} <span className="muted small">{e.kind}</span></td>
+                  <td>{e.came || ''}</td>
+                  <td>{e.missed || ''}</td>
+                  <td>{e.accounts}</td>
+                  <td><button className="link small" aria-expanded={open === e.campaign_id}>{open === e.campaign_id ? 'Hide people' : plural(e.people.length, 'person', 'people')}</button></td>
+                </tr>
+                {open === e.campaign_id && (
+                  <tr className="contact-history"><td colSpan={7}>
+                    <table>
+                      <tbody>
+                        <tr><th>Name</th><th>Title</th><th>Account</th><th>Level</th><th>Status</th></tr>
+                        {e.people.map((p) => (
+                          <tr key={p.email}>
+                            <td><a href={`/contacts/${encodeURIComponent(p.email)}`}>{p.name}</a>{p.emailed_since && <> <span className="pill info" title="You've sent them a Snowball email since the event">Emailed since</span></>}</td>
+                            <td className="small">{p.title}</td>
+                            <td className="small">{p.account}</td>
+                            <td className="small">{p.level}</td>
+                            <td><span className={`pill ${p.came ? 'ok' : ''}`}>{p.status}</span></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </td></tr>
+                )}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
+const MOVE = { promoted: 'Promoted', joined: 'Joined', left: 'Left' } as const;
+
+/** People promoted at your accounts, who joined them from another company, or (people you know) who left them.
+ *  Promotions and new arrivals are worth a hello; someone you know who left is worth following to their new company. */
+function Moves() {
+  const q = useQuery({ queryKey: ['ideas-moves'], queryFn: () => api<{ days: number; moves: Move[] }>('/api/ideas/moves') });
+  const [kind, setKind] = useState<Move['kind'] | 'all'>('all');
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const all = q.data?.moves ?? [];
+  const counts = { promoted: 0, joined: 0, left: 0 };
+  for (const m of all) counts[m.kind]++;
+  const shown = all.filter((m) => kind === 'all' || m.kind === kind);
+  const chosen = all.filter((m) => picked.has(m.person_id) && m.email && m.kind !== 'left');
+  const toggle = (id: string) => { const n = new Set(picked); if (n.has(id)) n.delete(id); else n.add(id); setPicked(n); };
+  const change = (m: Move) => m.kind === 'promoted' ? (m.from_title ? `Was ${m.from_title}` : 'New title')
+    : m.kind === 'joined' ? (m.from_account ? `From ${m.from_account}` : 'New here') : `Now at ${m.account}`;
+  const prompt = () => createPrompt(`It's probably a Check-in for people who recently started a new role at my accounts: ${chosen.map((m) => `${m.name} (${m.email}, ${m.title} at ${m.account}, ${m.kind === 'joined' ? 'joined' : 'new role'} ${when(m.at)})`).join('; ')}.
+Congratulate them on the new role and offer one useful thing for it. Don't mention where the information came from. Confirm the type with me first.`);
+  return (
+    <>
+      <div className="row spread">
+        <p className="muted small" style={{ margin: 0 }}>
+          From Salesforce, the last {q.data?.days ?? 120} days: promotions at your accounts, people who joined them from another
+          company, and people you know who left. Sideways title changes and account merges are left out.
+        </p>
+        {chosen.length > 0 && <CopyButton primary label={`Create campaign for ${plural(chosen.length, 'person', 'people')}`} text={prompt()} />}
+      </div>
+      <ErrorNote error={q.error} />
+      {!q.data && !q.error && <Loader messages={['Checking Salesforce for job changes']} />}
+      {q.data && !all.length && <div className="empty">No job changes at your accounts in the last {q.data.days} days.</div>}
+      {all.length > 0 && (
+        <>
+          <div className="chips" role="group" aria-label="Kind of change" style={{ margin: '8px 0' }}>
+            <button className={kind === 'all' ? 'on' : ''} aria-pressed={kind === 'all'} onClick={() => setKind('all')}>All <span className="muted small">{all.length}</span></button>
+            {(['promoted', 'joined', 'left'] as const).filter((k) => counts[k]).map((k) => (
+              <button key={k} className={kind === k ? 'on' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}>
+                {k === 'promoted' ? 'Promoted' : k === 'joined' ? 'Joined your accounts' : 'Left (people you know)'} <span className="muted small">{counts[k]}</span>
+              </button>
+            ))}
+          </div>
+          <table className="due-table">
+            <tbody>
+              <tr><th></th><th>Name</th><th>Title</th><th>Account</th><th>Change</th><th>When</th><th>Relationship</th></tr>
+              {shown.map((m) => (
+                <tr key={m.person_id}>
+                  <td>{m.kind !== 'left' && m.email && (
+                    <input type="checkbox" aria-label={`Pick ${m.name}`} checked={picked.has(m.person_id)} onChange={() => toggle(m.person_id)} />
+                  )}</td>
+                  <td>
+                    {m.email && m.kind !== 'left' ? <a href={`/contacts/${encodeURIComponent(m.email)}`}>{m.name}</a> : <b>{m.name}</b>}
+                    {m.kind === 'left' && <div><a className="small" target="_blank" rel="noreferrer"
+                      href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${m.name} ${m.account}`)}`}>Find on LinkedIn</a></div>}
+                  </td>
+                  <td className="small">{m.title}<div className="muted">{m.level}</div></td>
+                  <td className="small">{m.kind === 'left' ? m.from_account : m.account}</td>
+                  <td className="small"><span className={`pill ${m.kind === 'left' ? 'warn' : 'info'}`}>{MOVE[m.kind]}</span> {change(m)}</td>
+                  <td className="small nowrap">{when(m.at)}</td>
+                  <td className="small">{m.relationship_id !== 'none' ? m.relationship : m.emailed ? 'Emailed' : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </>
       )}
     </>

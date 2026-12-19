@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { changeNotes, levelOf, noteList, relationship, RELATIONSHIPS, sideOf } from '@/lib/contacts';
+import { changeNotes, levelOf, noteList, personName, relationship, RELATIONSHIPS, sideOf } from '@/lib/contacts';
+import { when } from '@/lib/client';
 
 describe('contacts', () => {
   it('has exactly three relationships', () => {
@@ -56,5 +57,27 @@ describe('notes', () => {
     expect(changeNotes(list, { id: 'note-1', text: '' }, 40).map((n) => n.id)).toEqual(['n-5', 'note-2']);
     expect(changeNotes(list, { id: 'note-2', remove: true }, 40)).toHaveLength(2);
     expect(changeNotes(list, { id: 'new-one', text: '   ' }, 40)).toBe(list);
+  });
+
+  it('drops Salesforce placeholder names', () => {
+    expect(personName('Alex', 'UNSPECIFIED')).toBe('Alex');
+    expect(personName('UNSPECIFIED', 'unknown')).toBe('');
+    expect(personName(' Sam ', 'Rivera')).toBe('Sam Rivera');
+    expect(personName(null, undefined)).toBe('');
+  });
+
+  it('puts executive assistants with everyone else, but keeps assistant VPs', () => {
+    expect(levelOf('CxO / Founder', 'Executive Assistant To The Chief Executive Officer')).toBe(4);
+    expect(levelOf('CxO / Founder', 'Assistant to the CFO')).toBe(4);
+    expect(levelOf('VP', 'Assistant Vice President, Data')).toBe(1);
+    expect(levelOf('CxO / Founder', 'Chief Data Officer')).toBe(0);
+  });
+
+  it('shows the year only for dates outside this year', () => {
+    const now = new Date();
+    const thisYear = new Date(now.getFullYear(), 0, 15).getTime() / 1000;
+    const lastYear = new Date(now.getFullYear() - 1, 11, 8).getTime() / 1000;
+    expect(when(thisYear)).not.toMatch(String(now.getFullYear()));
+    expect(when(lastYear)).toMatch(String(now.getFullYear() - 1));
   });
 });

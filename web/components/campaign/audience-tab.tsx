@@ -5,6 +5,7 @@ import { stepName } from '@/components/campaign/batches';
 import { OPEN, type Detail } from '@/components/campaign/types';
 import { FilterTable, type Col } from '@/components/filter-table';
 import { api } from '@/lib/client';
+import { personName } from '@/lib/contacts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 type Person = { email: string; first: string; last: string | null; title: string | null; account: string; account_id?: string; tier: string; side: string;
@@ -13,7 +14,7 @@ type Person = { email: string; first: string; last: string | null; title: string
 type Aud = { loaded_at: string; included: Person[]; excluded: Person[]; warnings: string[];
   summary: NonNullable<Detail['audience']>['summary'] };
 
-const name = (p: Person) => `${p.first ?? ''} ${p.last ?? ''}`.trim();
+const name = (p: Person) => personName(p.first, p.last);
 const CHECK_TONE: Record<string, string> = { Verified: 'ok', 'Risky (catch-all)': 'warn', 'Checked before sending': 'info' };
 const PROGRESS_TONE: Record<string, string> = { Replied: 'ok', Bounced: 'bad', Unsubscribed: 'bad', Queued: 'warn' };
 const LEVEL: Record<string, string> = { leader: 'Leader', ic: 'IC' };

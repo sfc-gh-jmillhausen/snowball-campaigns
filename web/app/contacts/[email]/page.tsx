@@ -2,13 +2,14 @@
 
 import {
   contactHref, Highlights, initials, LastContactedEditor, LI, LinkedInEditor, linkedinHref, Notes, PersonHead, REL_LABEL, REL_TONE,
-  RelationshipEditor, useCalls, useContacts, type Call, type Contact, type Edit,
+  RelationshipEditor, useCalls, useContacts, type Call, type Contact, type Edit, type Signals,
 } from '@/components/contact';
 import { Loader } from '@/components/loader';
 import { ErrorNote, Shell } from '@/components/shell';
-import { when } from '@/lib/client';
+import { api, eventName as cleanEvent, when } from '@/lib/client';
+import { useQuery } from '@tanstack/react-query';
 import { LEVELS } from '@/lib/contacts';
-import { CalendarCheck, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Mail, NotebookPen, Phone, Search } from 'lucide-react';
+import { CalendarCheck, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Mail, NotebookPen, Phone, Reply, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -18,7 +19,7 @@ type Tab = (typeof TABS)[number]['id'];
 // Warmest first, for "who you know" at the account.
 const WARMTH: Record<string, number> = { champion: 0, in_person: 1, virtual: 2, friendly: 3, none: 4 };
 
-type Item = { at: number; kind: 'email' | 'call' | 'you' | 'note'; title: string; detail: string; url?: string | null };
+type Item = { at: number; kind: 'email' | 'reply' | 'call' | 'you' | 'note'; title: string; detail: string; url?: string | null };
 type OnEdit = (b: Omit<Edit, 'email'>) => void;
 
 /** One person, full page, laid out like a CRM record: who they are and the quick actions on the left,
@@ -27,12 +28,18 @@ type OnEdit = (b: Omit<Edit, 'email'>) => void;
 export default function ContactPage() {
   const email = decodeURIComponent(useParams<{ email: string }>().email ?? '').toLowerCase();
   const { data, error, edit } = useContacts();
-  const calls = useCalls(email);
+  const listed = data?.contacts.find((x) => x.email === email) ?? null;
+  // Relationships loads 5,000 people; a link from Ideas can point past them, so fetch that one on its own.
+  const one = useQuery({
+    queryKey: ['contact-one', email], enabled: !!data && !listed,
+    queryFn: () => api<{ contacts: Contact[] }>(`/api/contacts?email=${encodeURIComponent(email)}`),
+  });
+  const c = listed ?? one.data?.contacts[0] ?? null;
+  const calls = useCalls(email, c, !!data && (!!listed || one.isFetched));
   const [tab, setTab] = useState<Tab>('overview');
   useEffect(() => { const h = window.location.hash.slice(1); if (TABS.some((t) => t.id === h)) setTab(h as Tab); }, []);
   const pick = (t: Tab) => { setTab(t); history.replaceState(null, '', `#${t}`); };
 
-  const c = data?.contacts.find((x) => x.email === email) ?? null;
   const onEdit: OnEdit = (b) => { if (c) edit.mutate({ email: c.email, ...b }); };
   const colleagues = useMemo(() => (c ? (data?.contacts ?? []).filter((x) => x.account_id === c.account_id && x.email !== c.email) : []), [data, c]);
   const known = useMemo(() => colleagues.filter((x) => x.relationship !== 'none')
@@ -43,7 +50,7 @@ export default function ContactPage() {
     <Shell>
       <ErrorNote error={error ?? edit.error} />
       {!data && !error && <Loader messages={['Loading your book']} />}
-      {data && !c && <div className="panel">This person isn&apos;t in your book, or isn&apos;t among the people Relationships loads. <Link href="/contacts">Back to Relationships</Link></div>}
+      {data && !c && (listed || one.isFetched) && <div className="panel">This person isn&apos;t in your book. <Link href="/contacts">Back to Relationships</Link></div>}
       {c && (
         <div className="record">
           <div className="record-left">
@@ -86,7 +93,7 @@ export default function ContactPage() {
                 <Feed items={items} loading={calls.isPending} gong={calls.data?.gong ?? true} searchable />
               </Card>
             )}
-            {tab === 'intelligence' && <Intelligence c={c} calls={calls.data?.calls ?? []} />}
+            {tab === 'intelligence' && <Intelligence c={c} calls={calls.data?.calls ?? []} signals={calls.data?.signals ?? null} loading={calls.isPending} />}
           </div>
 
           <div className="record-side">
@@ -123,9 +130,22 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return <div className="hs-field"><span>{label}</span><div>{children}</div></div>;
 }
 
+/** One entry per reply. A reply in a thread is matched to every email in it, so keep the latest step. */
+function replies(history: Contact['history']) {
+  const by = new Map<string, Contact['history'][number]>();
+  for (const h of history) {
+    if (!h.replied_at) continue;
+    const k = `${h.campaign}|${h.replied_at}`;
+    if (!by.has(k) || h.step > by.get(k)!.step) by.set(k, h);
+  }
+  return [...by.values()];
+}
+
 function timeline(c: Contact, calls: Call[]): Item[] {
   const out: Item[] = [
     ...c.history.map((h): Item => ({ at: h.at, kind: 'email', title: h.campaign, detail: h.step === 1 ? 'First email' : `Follow-up ${h.step - 1}` })),
+    ...replies(c.history).map((h): Item => ({ at: h.replied_at!, kind: 'reply', title: h.campaign,
+      detail: `Replied to the ${h.step === 1 ? 'first email' : `follow-up ${h.step - 1}`}` })),
     ...calls.map((k): Item => ({ at: k.at, kind: 'call', title: k.title, detail: k.brief || `${k.mins} min call`, url: k.url })),
   ];
   if (c.contacted_by_you) out.push({ at: c.contacted_by_you, kind: 'you', title: 'You were in touch', detail: 'Date you set' });
@@ -133,15 +153,15 @@ function timeline(c: Contact, calls: Call[]): Item[] {
   return out.sort((a, b) => b.at - a.at);
 }
 
-const KIND = { email: 'Email', call: 'Call', you: 'Touch', note: 'Note' } as const;
-const ICON = { email: <Mail size={14} />, call: <Phone size={14} />, you: <CalendarCheck size={14} />, note: <NotebookPen size={14} /> };
+const KIND = { email: 'Email', reply: 'Reply', call: 'Call', you: 'Touch', note: 'Note' } as const;
+const ICON = { email: <Mail size={14} />, reply: <Reply size={14} />, call: <Phone size={14} />, you: <CalendarCheck size={14} />, note: <NotebookPen size={14} /> };
 const month = (t: number) => new Date(t * 1000).toLocaleString('en-US', { month: 'long', year: 'numeric' });
 
 /** Activities grouped by month, newest first, with search and a type filter like a CRM timeline. */
 function Feed({ items, limit, loading, gong, searchable }: { items: Item[]; limit?: number; loading: boolean; gong: boolean; searchable?: boolean }) {
   const [kind, setKind] = useState<Item['kind'] | 'all'>('all');
   const [term, setTerm] = useState('');
-  const kinds = (['email', 'call', 'note', 'you'] as const).filter((k) => items.some((x) => x.kind === k));
+  const kinds = (['email', 'reply', 'call', 'note', 'you'] as const).filter((k) => items.some((x) => x.kind === k));
   const shown = items.filter((x) => (kind === 'all' || x.kind === kind)
     && (!term || `${x.title} ${x.detail}`.toLowerCase().includes(term.toLowerCase()))).slice(0, limit ?? Infinity);
   const groups: [string, Item[]][] = [];
@@ -158,7 +178,7 @@ function Feed({ items, limit, loading, gong, searchable }: { items: Item[]; limi
             <button className={kind === 'all' ? 'on' : ''} aria-pressed={kind === 'all'} onClick={() => setKind('all')}>All <span className="muted small">{items.length}</span></button>
             {kinds.map((k) => (
               <button key={k} className={kind === k ? 'on' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}>
-                {KIND[k]}s <span className="muted small">{items.filter((x) => x.kind === k).length}</span>
+                {k === 'reply' ? 'Replies' : `${KIND[k]}s`} <span className="muted small">{items.filter((x) => x.kind === k).length}</span>
               </button>
             ))}
           </div>
@@ -203,15 +223,41 @@ function People({ list, empty }: { list: Contact[]; empty: string }) {
   ) : <p className="muted small" style={{ margin: 0 }}>{empty}</p>;
 }
 
-function Intelligence({ c, calls }: { c: Contact; calls: Call[] }) {
+/** What Salesforce and Gong know beyond the basics: events they came to, how their role changed, when their
+ *  account renews, and what came up on calls. The basics are on the left. */
+function Intelligence({ c, calls, signals, loading }: { c: Contact; calls: Call[]; signals: Signals | null; loading: boolean }) {
   const briefs = calls.filter((k) => k.brief).slice(0, 5);
+  const today = new Date().toISOString().slice(0, 10);
+  const day = (d: string) => when(Date.parse(`${d}T12:00:00Z`) / 1000);
   return (
     <>
-      <Card title="Where they sit">
-        <Field label="Role">{c.title || 'No title in Salesforce'}</Field>
-        <Field label="Level">{LEVELS[c.level]} · {c.side}</Field>
-        {c.relationship_why && <Field label="Why this relationship"><span className="ai-tag">Imported</span> {c.relationship_why}</Field>}
+      {c.relationship_why && <Card title="Why this relationship"><p className="small" style={{ margin: 0 }}><span className="ai-tag">Imported</span> {c.relationship_why}</p></Card>}
+      <Card title="Events" count={signals?.events.length ?? 0}>
+        {signals?.events.map((e, i) => (
+          <div key={i} className="row spread" style={{ flexWrap: 'nowrap', gap: 10, padding: '4px 0' }}>
+            <span className="ellip small">{cleanEvent(e.name)}</span>
+            <span className="nowrap small">
+              <span className={`pill ${e.came ? 'ok' : e.date >= today ? 'info' : ''}`}>{e.date >= today && !e.came ? 'Registered' : e.status}</span>
+              <span className="muted"> {day(e.date)}</span>
+            </span>
+          </div>
+        ))}
+        {!signals?.events.length && <p className="muted small" style={{ margin: 0 }}>{loading ? 'Loading...' : 'No Snowflake events or webinars in the last year.'}</p>}
       </Card>
+      <Card title="Role history" count={signals?.roles.length ?? 0}>
+        {signals?.roles.map((r, i) => (
+          <div key={i} className="row spread" style={{ flexWrap: 'nowrap', gap: 10, padding: '4px 0' }}>
+            <span className="small">{r.title}{r.account && r.account !== c.account ? <span className="muted"> at {r.account}</span> : null}</span>
+            <span className="muted small nowrap">{i === 0 ? 'Since ' : ''}{when(r.at)}</span>
+          </div>
+        ))}
+        {!signals?.roles.length && <p className="muted small" style={{ margin: 0 }}>{loading ? 'Loading...' : 'No role changes in Salesforce.'}</p>}
+      </Card>
+      {signals?.renewal && (
+        <Card title="Account renewal">
+          <p className="small" style={{ margin: 0 }}>{c.account} has a renewal closing {day(signals.renewal)}.</p>
+        </Card>
+      )}
       <Card title="What came up on calls" count={briefs.length}>
         {briefs.map((k, i) => (
           <div key={i} className="brief">

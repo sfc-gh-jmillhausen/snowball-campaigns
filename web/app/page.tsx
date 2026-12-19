@@ -46,7 +46,7 @@ export default function HomePage() {
   const pick = (d: number) => { setDays(d); localStorage.setItem(DAYS_KEY, String(d)); };
   // The last range stays on screen while the next one loads.
   const { data, error, isPending } = useQuery({
-    queryKey: ['home', days], queryFn: () => api<Home>(`/api/home?days=${days}`), refetchInterval: 15_000, placeholderData: keepPreviousData,
+    queryKey: ['home', days], queryFn: () => api<Home>(`/api/home?days=${days}`), refetchInterval: 60_000, placeholderData: keepPreviousData,
   });
   useEffect(() => { if (data && !data.onboarded) router.replace('/welcome'); }, [data, router]);
   return (
@@ -211,7 +211,7 @@ function Dashboard({ h }: { h: Home }) {
 function RecentReplies({ h }: { h: Home }) {
   return (
     <section className="hs-card">
-      <div className="hs-card-title">Recent replies</div>
+      <div className="hs-card-title">Recent replies{h.replies.length ? <span className="muted"> ({h.replies.length})</span> : null}</div>
       {h.replies.length ? (
         <ul className="people-list home-list">{h.replies.map((r) => (
           <li key={r.email}>
@@ -230,7 +230,7 @@ function RecentReplies({ h }: { h: Home }) {
 function GoneQuiet({ h }: { h: Home }) {
   return (
     <section className="hs-card">
-      <div className="hs-card-title">Gone quiet</div>
+      <div className="hs-card-title">Gone quiet{h.quiet.length ? <span className="muted"> ({h.quiet.length})</span> : null}</div>
       <div className="muted small">Champions and people you&apos;ve met, {h.days ? `not in touch for ${h.days}+ days` : 'never in touch'}.</div>
       {h.quiet.length ? (
         <ul className="people-list home-list">{h.quiet.map((x) => (

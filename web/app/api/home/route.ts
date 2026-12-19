@@ -1,7 +1,8 @@
 import { route } from '@/lib/api';
 import { jobs, listCampaigns, q, STATE } from '@/lib/db';
 import { campaignStats, userHistory, type History } from '@/lib/history';
-import { memo } from '@/lib/memo';
+import { memo, SALESFORCE_TTL_MS } from '@/lib/memo';
+import { personName } from '@/lib/contacts';
 import { relationships } from '@/lib/relationships';
 
 export const dynamic = 'force-dynamic';
@@ -38,7 +39,12 @@ export const GET = route(async ({ me, profile, req }) => {
   // Champions and people you've met. Salesforce often has the same person twice (two emails at one
   // account), so they're grouped and their activity combined.
   const marked = rel.marked(['champion', 'in_person']);
-  const [who, calls] = await Promise.all([people([...recentReplies.map((r) => r.email), ...marked]), lastCalls(me.email, marked)]);
+  // Names and Gong calls change slowly; cached so switching the date range and the minute refresh stay quick.
+  const wanted = [...new Set([...recentReplies.map((r) => r.email), ...marked])].sort();
+  const [who, calls] = await Promise.all([
+    memo(`people:${wanted.join(',')}`, SALESFORCE_TTL_MS, () => people(wanted)),
+    memo(`calls:${me.email}:${[...marked].sort().join(',')}`, 10 * 60_000, () => lastCalls(me.email, marked)),
+  ]);
   const groups = new Map<string, { emails: string[]; relationship: string }>();
   for (const email of marked) {
     const p = who.get(email);
@@ -104,7 +110,7 @@ async function people(emails: string[]): Promise<Map<string, { name: string; tit
       WHERE LOWER(EMAIL) IN (${list.map(() => '?').join(', ')})
     QUALIFY ROW_NUMBER() OVER (PARTITION BY LOWER(EMAIL) ORDER BY IFF(TYPE = 'Contact', 0, 1), PERSON_ID) = 1`, list);
   return new Map(rows.map((r) => [String(r.E), {
-    name: `${r.FIRST_NAME ?? ''} ${r.LAST_NAME ?? ''}`.trim(), title: String(r.TITLE ?? ''), account: String(r.ACCOUNT_NAME ?? ''),
+    name: personName(r.FIRST_NAME, r.LAST_NAME), title: String(r.TITLE ?? ''), account: String(r.ACCOUNT_NAME ?? ''),
   }]));
 }
 

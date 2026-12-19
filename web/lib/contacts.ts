@@ -14,9 +14,19 @@ export const RELATIONSHIPS = [
 export type Relationship = (typeof RELATIONSHIPS)[number]['id'];
 export const RELATIONSHIP_IDS: string[] = RELATIONSHIPS.map((r) => r.id);
 
+// Salesforce fills missing names with these (same list as the kit's audience.PLACEHOLDER).
+const PLACEHOLDER = new Set(['unspecified', 'unknown', 'n/a', 'na', 'none', 'admin', 'user', 'test', '[not provided]']);
+const part = (v: unknown) => { const s = String(v ?? '').trim(); return PLACEHOLDER.has(s.toLowerCase()) ? '' : s; };
+/** "First Last" without placeholders, so "Alex UNSPECIFIED" shows as "Alex". Empty if neither is real. */
+export const personName = (first: unknown, last: unknown) => `${part(first)} ${part(last)}`.trim();
+
 export const LEVELS = ['C-suite and founders', 'VPs', 'Directors and heads of', 'Managers', 'Everyone else'] as const;
 const LEVEL: Record<string, number> = { 'CxO / Founder': 0, VP: 1, 'Director / Head of': 2, Manager: 3 };
-export const levelOf = (seniority: string | null | undefined): number => LEVEL[String(seniority ?? '')] ?? 4;
+// Salesforce often gives an executive's assistant the executive's seniority ("Executive Assistant to the CEO").
+// "Assistant Vice President" stays a VP.
+const SUPPORT = /\b(executive|administrative|admin|personal)\s+assistant\b|\bassistant\s+to\b/i;
+export const levelOf = (seniority: string | null | undefined, title?: string | null): number =>
+  title && SUPPORT.test(title) ? 4 : LEVEL[String(seniority ?? '')] ?? 4;
 
 // Same rule as the kit's audience.persona: the builder flag or a technical department.
 const TECH_DEPTS = new Set(['Engineer', 'Data Science', 'Data Science/Analytics', 'IT', 'Security', 'Product',

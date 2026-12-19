@@ -1,7 +1,7 @@
 import { body, needProfile, route, UserError } from '@/lib/api';
 import { json, listCampaigns, q, STATE } from '@/lib/db';
 import { userHistory } from '@/lib/history';
-import { changeNotes, levelOf, NOTE_ID, NOTE_MAX, noteList, RELATIONSHIP_IDS, sideOf, STAGE_IDS, stageOf } from '@/lib/contacts';
+import { changeNotes, levelOf, NOTE_ID, NOTE_MAX, noteList, personName, RELATIONSHIP_IDS, sideOf, STAGE_IDS, stageOf } from '@/lib/contacts';
 import { saveOrg } from '@/lib/org';
 import { relationships, type OrgData } from '@/lib/relationships';
 import { SF_CONTACTS, withSalesforceContacts } from '@/lib/salesforce-contacts';
@@ -12,10 +12,13 @@ const PEOPLE = 'SALES.RAVEN.DIM_PERSON_LATEST_VIEW';
 // Salesforce Contact "Last Contacted Date" is joined by the contact's ID (the person ID for contacts).
 const CAP = 5000;
 
-/** Everyone in your book with an email: how well you know them, where they are with you, and what you've sent them. */
-export const GET = route(async ({ me, profile }) => {
+/** Everyone in your book with an email: how well you know them, where they are with you, and what you've sent them.
+ *  ?email= returns just that person (still only from your book), for links to someone past the first 5,000. */
+export const GET = route(async ({ me, profile, req }) => {
   const p = needProfile(profile);
   if (!p.book.length) return { contacts: [], capped: false };
+  const only = (new URL(req.url).searchParams.get('email') ?? '').trim().toLowerCase();
+  if (only && !/^[^\s@"'<>]{1,200}@[^\s@"'<>]{1,200}$/.test(only)) throw new UserError('Pick a person');
   const [rows, h, rel, campaigns] = await Promise.all([
     // Everyone you've emailed or know (a relationship or notes) always makes the cut; the rest fill in by seniority.
     withSalesforceContacts((sf) => q(`SELECT p.PERSON_ID, p.FIRST_NAME, p.LAST_NAME, p.TITLE, p.SENIORITY, p.DEPARTMENT, p.EMAIL, p.TYPE,
@@ -27,11 +30,11 @@ export const GET = route(async ({ me, profile }) => {
                     SELECT LOWER(f.KEY) FROM ${STATE}.SC_ORG o, LATERAL FLATTEN(INPUT => o.DATA:notes) f WHERE o.OWNER_EMAIL = ?) k ON k.K = LOWER(p.EMAIL)
          ${sf ? `LEFT JOIN ${SF_CONTACTS} c ON c.ID = p.PERSON_ID AND NOT COALESCE(c.IS_DELETED, FALSE)` : ''}
         WHERE p.ACCOUNT_OWNER IN (${p.book.map(() => '?').join(', ')}) AND p.EMAIL IS NOT NULL
-          AND NOT COALESCE(p.IS_SNOWFLAKE_EMPLOYEE, FALSE)
+          AND NOT COALESCE(p.IS_SNOWFLAKE_EMPLOYEE, FALSE)${only ? ' AND LOWER(p.EMAIL) = ?' : ''}
       QUALIFY ROW_NUMBER() OVER (PARTITION BY LOWER(p.EMAIL) ORDER BY IFF(p.TYPE = 'Contact', 0, 1), p.PERSON_ID) = 1
         ORDER BY IFF(m.R IS NULL AND k.K IS NULL, 1, 0), CASE p.SENIORITY WHEN 'CxO / Founder' THEN 0 WHEN 'VP' THEN 1 WHEN 'Director / Head of' THEN 2
                  WHEN 'Manager' THEN 3 ELSE 4 END, p.ACCOUNT_NAME, p.LAST_NAME
-        LIMIT ${CAP + 1}`, [me.email, me.email, me.email, ...p.book])),
+        LIMIT ${CAP + 1}`, [me.email, me.email, me.email, ...p.book, ...(only ? [only] : [])])),
     userHistory(me.email),
     relationships(me.email),
     listCampaigns(me.email),
@@ -45,8 +48,8 @@ export const GET = route(async ({ me, profile }) => {
     const sf = r.SF_LAST == null ? null : Number(r.SF_LAST);
     const signals = { sent: sends.length > 0, replied: o.replied, outcomes: rel.outcomes(email), stopped: o.bounced || h.dne.has(email) };
     return {
-      person_id: String(r.PERSON_ID), email, name: `${r.FIRST_NAME ?? ''} ${r.LAST_NAME ?? ''}`.trim(),
-      title: String(r.TITLE ?? ''), level: levelOf(r.SENIORITY as string), side: sideOf(false, r.DEPARTMENT as string),
+      person_id: String(r.PERSON_ID), email, name: personName(r.FIRST_NAME, r.LAST_NAME),
+      title: String(r.TITLE ?? ''), level: levelOf(r.SENIORITY as string, r.TITLE as string), side: sideOf(false, r.DEPARTMENT as string),
       account: String(r.ACCOUNT_NAME ?? ''), account_id: String(r.ACCOUNT_ID ?? ''), type: String(r.TYPE ?? ''),
       relationship: rel.of(email, o.replied),
       manual: rel.manual(email),
@@ -58,7 +61,8 @@ export const GET = route(async ({ me, profile }) => {
       linkedin: rel.linkedin(String(r.PERSON_ID)),
       last_contacted: Math.max(sends[0]?.at ?? 0, sf ?? 0, yours ?? 0) || null, contacted_by_you: yours,
       last_emailed: sends[0] ? { campaign: names.get(sends[0].campaign ?? '') ?? 'Earlier email', at: sends[0].at } : null,
-      history: sends.slice(0, 20).map((s) => ({ campaign: names.get(s.campaign ?? '') ?? 'Earlier email', step: s.step, at: s.at })),
+      history: sends.slice(0, 20).map((s) => ({ campaign: names.get(s.campaign ?? '') ?? 'Earlier email', step: s.step, at: s.at,
+        replied_at: Math.max(0, s.event_at.REPLY_CANDIDATE ?? 0, s.event_at.REPLY_REVIEW ?? 0) || null })),
     };
   });
   // Back to level order for display.

@@ -26,6 +26,8 @@ export const GET = route(async ({ profile, req }) => {
               SALESFORCE_CAMPAIGN_TYPE_CATEGORY ILIKE '%webinar%' OR SALESFORCE_CAMPAIGN_NAME ILIKE ANY ('%webinar%', '%virtual%', '%live demo%', '%on-demand%') AS ONLINE
          FROM SNOW_CERTIFIED.SALESFORCE_CAMPAIGN.DD_SALESFORCE_CAMPAIGN
         WHERE IS_SALESFORCE_CAMPAIGN_EVENT_OR_WEBINAR AND NOT COALESCE(IS_SALESFORCE_CAMPAIGN_OPERATIONAL, FALSE)
+          -- Enablement sessions are run for one customer (a customer's Lunch & Learn or Snowcamp): not to invite others to.
+          AND COALESCE(SALESFORCE_CAMPAIGN_SUBTYPE, '') NOT ILIKE '%enablement%'
           AND SALESFORCE_CAMPAIGN_GEO = ?
           AND SALESFORCE_CAMPAIGN_START_DATE_AT BETWEEN DATEADD(day, 7, CURRENT_DATE()) AND DATEADD(day, 60, CURRENT_DATE())
           AND SALESFORCE_CAMPAIGN_REGISTRATION_PAGE_URL ILIKE 'https://%'

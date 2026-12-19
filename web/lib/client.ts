@@ -11,7 +11,7 @@ export async function api<T = unknown>(path: string, init?: { method?: string; b
     cache: 'no-store',
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error((data as { error?: string }).error ?? 'Something went wrong');
+  if (!r.ok) throw Object.assign(new Error((data as { error?: string }).error ?? 'Something went wrong'), { status: r.status });
   return data as T;
 }
 
@@ -32,8 +32,15 @@ export function ago(seconds: number): string {
 
 export function when(epoch: number | null | undefined): string {
   if (!epoch) return '';
-  return new Date(epoch * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const d = new Date(epoch * 1000);
+  // The year only when it isn't this one, so last December doesn't read as this December.
+  const year = d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' as const } : {};
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...year });
 }
+
+// Salesforce names repeat the date and format: "2026-12-17 - Field Event - English - Holidata".
+export const eventName = (n: string) => n.replace(/^\[([^\]]+)\]\s*/, '$1: ').replace(/^\d{4}-\d{2}-\d{2}\s*-?\s*/, '')
+  .replace(/^(Field Event|Webinar|Live Demo|VHOL)\s*[-:]\s*(English\s*-\s*)?/i, '').replace(/\s+-\s+\d{2}-\d{2}-\d{4}$/, '');
 
 export const pct = (n: number, d: number) => (d ? `${((100 * n) / d).toFixed(1)}%` : '0%');
 
