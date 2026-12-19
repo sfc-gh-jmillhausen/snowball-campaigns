@@ -45,10 +45,7 @@ export default function ContactsPage() {
   return (
     <Shell>
       <div className="row spread">
-        <div>
-          <h1>Relationships</h1>
-          <div className="muted">Everyone in your book, by how well you know them. People move to Engaged on their own when they reply or register; drag a card when you meet someone or they become a champion.</div>
-        </div>
+        <h1>Relationships</h1>
         <div className="view-toggle" role="group" aria-label="View">
           {(['board', 'list'] as const).map((v) => (
             <button key={v} className={view === v ? 'active' : ''} aria-pressed={view === v}

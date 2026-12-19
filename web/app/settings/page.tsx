@@ -25,7 +25,6 @@ export default function Settings() {
   const qc = useQueryClient();
   const { data, error } = useQuery({ queryKey: ['me-full'], queryFn: () => api<MeData>('/api/me') });
   const [limits, setLimits] = useState<Limits | null>(null);
-  const [first, setFirst] = useState('');
   const [copied, setCopied] = useState(false);
   const [testCopied, setTestCopied] = useState(false);
   const [practiceCopied, setPracticeCopied] = useState(false);
@@ -40,10 +39,10 @@ export default function Settings() {
   });
   useEffect(() => {
     if (!data?.profile || limits) return;
-    setLimits(data.profile.limits); setFirst(data.profile.first_name);
+    setLimits(data.profile.limits);
   }, [data, limits]);
   const save = useMutation({
-    mutationFn: () => api('/api/me', { method: 'PUT', body: { limits, required_tests: [], first_name: first } }),
+    mutationFn: () => api('/api/me', { method: 'PUT', body: { limits, required_tests: [] } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['me-full'] }),
   });
   const live = useQuery({ queryKey: ['sender'], queryFn: () => api<{ sender: Heartbeat; state_schema: string }>('/api/sender') });
@@ -89,11 +88,6 @@ export default function Settings() {
             <h3>Profile</h3>
             <div>{data.me.name} ({data.me.email}){data.profile.role ? `, ${data.profile.role}` : ''}</div>
             <div className="muted">Book: {data.profile.book.join(', ') || 'none yet'} <Link href="/welcome">Change</Link> · <Link href="/requests">Book requests</Link></div>
-            <div style={{ marginTop: 10 }}>
-              <label>Sign off as</label>
-              <input value={first} onChange={(e) => setFirst(e.target.value)} />
-              <div className="muted small">The name at the end of every email, just above your signature.</div>
-            </div>
           </div>
 
           <div className="panel">
