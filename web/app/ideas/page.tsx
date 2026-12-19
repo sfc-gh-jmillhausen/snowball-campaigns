@@ -18,6 +18,9 @@ type Due = { account_id: string; account: string; owner: string; total: number; 
   friendly: number; met: number; champions: number; last_contacted: number | null; renewal: string | null; people: Person[] };
 type Attendee = { person_id: string; email: string; name: string; title: string; account: string; level: string; came: boolean; status: string; emailed_since: boolean };
 type FollowUp = { campaign_id: string; name: string; date: string; kind: string; url: string | null; came: number; missed: number; accounts: number; people: Attendee[] };
+type Regular = { person_id: string; email: string; name: string; title: string; account: string; account_id: string; level: string;
+  attended: number; last: string; events: { campaign_id: string; name: string; date: string; status: string }[];
+  relationship: string; relationship_id: string; emailed: boolean };
 type Move = { person_id: string; email: string | null; name: string; title: string; level: string; kind: 'promoted' | 'joined' | 'left'; at: number;
   account: string; from_account: string | null; from_title: string | null; relationship: string; relationship_id: string; emailed: boolean; known: boolean };
 const REL_TONE: Record<string, string> = { champion: 'ok', in_person: 'ok', virtual: 'info', friendly: 'info' };
@@ -292,9 +295,88 @@ function Accounts() {
 const day = (d: string) => when(Date.parse(`${d}T12:00:00Z`) / 1000);
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
+/** Event follow-ups two ways: by event (who came to or missed each recent one) or by person (who comes to the most). */
+function FollowUps() {
+  const [view, setView] = useState<'events' | 'people'>('events');
+  return (
+    <>
+      <div className="row spread" style={{ margin: '4px 0 8px' }}>
+        <span />
+        <div className="view-toggle" role="group" aria-label="Follow up by">
+          <button className={view === 'events' ? 'active' : ''} aria-pressed={view === 'events'} onClick={() => setView('events')}>By event</button>
+          <button className={view === 'people' ? 'active' : ''} aria-pressed={view === 'people'} onClick={() => setView('people')}>Most engaged</button>
+        </div>
+      </div>
+      {view === 'events' ? <ByEvent /> : <Regulars />}
+    </>
+  );
+}
+
+/** The prompt for one person who keeps coming to events: what they've been learning, where it shows up in their
+ *  account, and the story to tell them. Usage only shapes the angle; the email never mentions it. */
+const storyPrompt = (r: Regular) => `Use the snowball-campaigns-ideas skill to help me write to one person in my book. Don't publish anything until I say so.
+
+Who: ${r.name}, ${r.title || 'no title in Salesforce'} at ${r.account} (${r.email}; Salesforce person ${r.person_id}, account ${r.account_id}).
+They came to ${r.attended} Snowflake events and webinars in the last year, most recently on ${r.last}:
+${r.events.slice(0, 12).map((e) => `- ${e.date}: ${cleanName(e.name)} (${e.status}; Salesforce campaign ${e.campaign_id})`).join('\n')}
+
+1. Review those events: what each one covered (find the event or webinar page and agenda) and what that says about what they're working on and trying to learn.
+2. Research their account's Snowflake usage where I have access, to see where those interests already show up and where they don't yet.
+3. Bring me the story: the thread through what they've been learning, why it matters to them now, and one specific next step I can offer. Then draft a short email in my voice.
+
+Use usage only to shape the angle. The email never mentions usage, how many events they came to, or how we know. If I want to send it, make it a campaign with the snowball-campaigns-build skill.`;
+
+/** The people in your book who come to the most events: the ones already learning, worth a personal note. */
+function Regulars() {
+  const q = useQuery({ queryKey: ['ideas-regulars'], queryFn: () => api<{ days: number; people: Regular[] }>('/api/ideas/regulars') });
+  const [open, setOpen] = useState<string | null>(null);
+  const all = q.data?.people ?? [];
+  return (
+    <>
+      <p className="muted small" style={{ margin: 0 }}>
+        People in your book who came to two or more Snowflake events or webinars in the last year, most first. Copy the prompt and
+        Cortex Code reviews what they came to, looks at their account&apos;s usage, and brings you a story to tell them.
+      </p>
+      <ErrorNote error={q.error} />
+      {!q.data && !q.error && <Loader messages={['Counting who comes to events']} />}
+      {q.data && !all.length && <div className="empty">Nobody in your book came to two or more events in the last year.</div>}
+      {all.length > 0 && (
+        <table className="due-table">
+          <tbody>
+            <tr><th>Name</th><th>Account</th><th>Events</th><th>Last came</th><th>Relationship</th><th></th></tr>
+            {all.map((r) => (
+              <Fragment key={r.email}>
+                <tr>
+                  <td><a href={`/contacts/${encodeURIComponent(r.email)}`}>{r.name}</a><div className="muted small">{r.title}</div></td>
+                  <td className="small">{r.account}</td>
+                  <td><button className="link" aria-expanded={open === r.email} onClick={() => setOpen(open === r.email ? null : r.email)}>{r.attended}</button></td>
+                  <td className="small nowrap">{day(r.last)}</td>
+                  <td className="small">{r.relationship_id !== 'none' ? r.relationship : r.emailed ? 'Emailed' : ''}</td>
+                  <td><CopyButton label="Copy prompt for Cortex Code" text={storyPrompt(r)} /></td>
+                </tr>
+                {open === r.email && (
+                  <tr className="contact-history"><td colSpan={6}>
+                    {r.events.map((e) => (
+                      <div key={e.campaign_id} className="row spread small" style={{ flexWrap: 'nowrap', gap: 10, padding: '2px 0' }}>
+                        <span className="ellip">{cleanName(e.name)}</span>
+                        <span className="nowrap"><span className="pill ok">{e.status}</span> <span className="muted">{day(e.date)}</span></span>
+                      </div>
+                    ))}
+                    {r.attended > r.events.length && <p className="muted small">The latest {r.events.length} of {r.attended}.</p>}
+                  </td></tr>
+                )}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
 /** Past events your book came to or missed. Pick a few and Cortex Code writes one Event follow-up: a thank-you
  *  and next step for people who came, the recording or a catch-up for people who missed it. */
-function FollowUps() {
+function ByEvent() {
   const q = useQuery({ queryKey: ['ideas-followups'], queryFn: () => api<{ events: FollowUp[] }>('/api/ideas/followups') });
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<string | null>(null);

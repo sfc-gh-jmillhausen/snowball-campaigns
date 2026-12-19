@@ -203,3 +203,44 @@ export function personSignals(personId: string, accountId: string | null): Promi
     };
   });
 }
+
+export type Regular = { person_id: string; email: string; name: string; title: string; account: string; account_id: string; level: string;
+  attended: number; last: string; events: { campaign_id: string; name: string; date: string; status: string }[] };
+
+/** The people in your book who came to the most Snowflake events and webinars in the last `days` (two or
+ *  more), with what they came to, newest first. */
+export function regulars(book: string[], days = 365): Promise<Regular[]> {
+  if (!book.length) return Promise.resolve([]);
+  return memo(`regulars:${days}:${key(book)}`, SALESFORCE_TTL_MS, async () => {
+    const rows = await q(
+      `SELECT LOWER(p.EMAIL) AS EMAIL, ANY_VALUE(p.PERSON_ID) AS PERSON_ID, ANY_VALUE(p.FIRST_NAME) AS FIRST_NAME, ANY_VALUE(p.LAST_NAME) AS LAST_NAME,
+              ANY_VALUE(p.TITLE) AS TITLE, ANY_VALUE(p.SENIORITY) AS SENIORITY, ANY_VALUE(p.ACCOUNT_NAME) AS ACCOUNT, ANY_VALUE(p.ACCOUNT_ID) AS ACCOUNT_ID,
+              COUNT(DISTINCT c.SALESFORCE_CAMPAIGN_ID) AS N, TO_CHAR(MAX(c.SALESFORCE_CAMPAIGN_START_DATE_AT)::DATE, 'YYYY-MM-DD') AS LAST,
+              ARRAY_AGG(OBJECT_CONSTRUCT('campaign_id', c.SALESFORCE_CAMPAIGN_ID, 'name', c.SALESFORCE_CAMPAIGN_NAME,
+                'date', TO_CHAR(c.SALESFORCE_CAMPAIGN_START_DATE_AT::DATE, 'YYYY-MM-DD'), 'status', m.SALESFORCE_CAMPAIGN_MEMBER_STATUS))
+                WITHIN GROUP (ORDER BY c.SALESFORCE_CAMPAIGN_START_DATE_AT DESC)::VARIANT AS EVENTS
+         FROM ${MEMBERS} m
+         JOIN ${CAMPAIGNS} c ON c.SALESFORCE_CAMPAIGN_ID = m.SALESFORCE_CAMPAIGN_ID
+         JOIN ${PEOPLE} p ON p.PERSON_ID = m.SALESFORCE_LEAD_AND_CONTACT_ID
+        WHERE p.ACCOUNT_OWNER IN (${list(book)}) AND p.EMAIL IS NOT NULL
+          AND NOT COALESCE(p.IS_SNOWFLAKE_EMPLOYEE, FALSE) AND NOT COALESCE(p.HAS_OPTED_OUT_OF_EMAIL, FALSE)
+          AND NOT COALESCE(m.IS_SALESFORCE_CAMPAIGN_MEMBER_PARTNER_OR_SNOWFLAKE_EMPLOYEE, FALSE)
+          AND c.IS_SALESFORCE_CAMPAIGN_EVENT_OR_WEBINAR AND NOT COALESCE(c.IS_SALESFORCE_CAMPAIGN_OPERATIONAL, FALSE)
+          AND c.SALESFORCE_CAMPAIGN_START_DATE_AT BETWEEN DATEADD(day, -?, CURRENT_DATE()) AND CURRENT_DATE()
+          AND ${CAME}
+        GROUP BY 1 HAVING COUNT(DISTINCT c.SALESFORCE_CAMPAIGN_ID) >= 2
+        ORDER BY N DESC, LAST DESC LIMIT 100`,
+      [...book, days]);
+    return rows.map((r) => {
+      // A person can be both a lead and a contact, so the same event can come back twice.
+      const seen = new Set<string>();
+      const events = (typeof r.EVENTS === 'string' ? JSON.parse(r.EVENTS) : (r.EVENTS ?? [])) as Regular['events'];
+      return {
+        person_id: String(r.PERSON_ID), email: String(r.EMAIL), name: personName(r.FIRST_NAME, r.LAST_NAME) || String(r.EMAIL),
+        title: String(r.TITLE ?? ''), account: String(r.ACCOUNT ?? ''), account_id: String(r.ACCOUNT_ID ?? ''),
+        level: LEVELS[levelOf(r.SENIORITY as string, r.TITLE as string)], attended: Number(r.N), last: String(r.LAST),
+        events: events.filter((e) => !seen.has(e.campaign_id) && seen.add(e.campaign_id)).slice(0, 25),
+      };
+    });
+  });
+}
