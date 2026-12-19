@@ -51,6 +51,7 @@ function HomeView({ h }: { h: Home }) {
           <h1>Hi {h.profile.first_name || h.profile.name.split(' ')[0]}!</h1>
           <div className="muted">Book: {h.profile.book.join(', ') || 'none yet'}</div>
         </div>
+        <NewCampaign />
       </div>
       <div className="stats">
         <Stat value={h.campaigns.length} label="campaigns" />
@@ -70,11 +71,10 @@ function HomeView({ h }: { h: Home }) {
           <span className="muted">{j.state === 'PENDING' ? 'Waiting for your sender to pick this up' : 'Your sender is on it'}</span>
         </div>
       ))}
-      <NewCampaign />
       {h.campaigns.length ? (
         <div className="grid">{h.campaigns.map((c) => <CampaignCard key={c.id} c={c} />)}</div>
       ) : (
-        <div className="empty">No campaigns yet. Copy the prompt above into Cortex Code to create one.</div>
+        <div className="empty">No campaigns yet. Click New campaign, then paste the prompt into Cortex Code.</div>
       )}
     </>
   );
@@ -105,17 +105,12 @@ function CampaignCard({ c }: { c: Home['campaigns'][number] }) {
   );
 }
 
+/** Campaigns are made in Cortex Code: this copies the prompt that starts one. It asks a few questions,
+ *  writes the emails and picks who gets them, then the campaign shows up here to review and approve. */
 function NewCampaign() {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="panel">
-      <div className="row spread panel-head">
-        <div>
-          <h3>Create a campaign with Cortex Code</h3>
-          <p className="muted small" style={{ margin: 0 }}>It asks a few questions, writes the emails and picks who gets them. The campaign then shows up here for you to review and approve.</p>
-        </div>
-        <button className="primary" onClick={async () => setCopied(await copyText(createPrompt()))}>{copied ? 'Copied' : 'Copy prompt for Cortex Code'}</button>
-      </div>
-    </div>
+    <button className="primary" title="Copies a prompt for Cortex Code. It writes the emails and picks who gets them; the campaign then shows up here to review."
+      onClick={async () => setCopied(await copyText(createPrompt()))}>{copied ? 'Copied, paste into Cortex Code' : 'New campaign'}</button>
   );
 }
