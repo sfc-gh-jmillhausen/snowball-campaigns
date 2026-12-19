@@ -15,7 +15,7 @@ type Stats = { emailed: number; followed_up: number; queued: number; replied: nu
 type Home = {
   onboarded: boolean;
   profile: Profile;
-  totals: { people: number; replied: number; champions: number; met: number; awaiting: number };
+  totals: { people: number; replied: number; champions: number };
   coverage: { accounts: number; emailed: number };
   replies: { email: string; at: number; name?: string; title?: string; account?: string; campaign: string | null }[];
   quiet: { email: string; last: number | null; relationship: string; name?: string; title?: string; account?: string }[];
@@ -146,45 +146,16 @@ function NewCampaign() {
 }
 
 const contactLink = (email: string) => `/contacts/${encodeURIComponent(email)}`;
-/** The number tiles. Pick which ones show; the choice is kept in this browser. */
-const TILES: { id: string; label: string; value: (h: Home) => React.ReactNode }[] = [
-  { id: 'people', label: 'people reached', value: (h) => h.totals.people.toLocaleString() },
-  { id: 'replies', label: 'replies', value: (h) => h.totals.replied.toLocaleString() },
-  { id: 'rate', label: 'reply rate', value: (h) => pct(h.totals.replied, h.totals.people) },
-  { id: 'champions', label: 'champions', value: (h) => h.totals.champions.toLocaleString() },
-  { id: 'met', label: 'champions and people met', value: (h) => h.totals.met.toLocaleString() },
-  { id: 'coverage', label: 'accounts emailed (90d)', value: (h) => <>{h.coverage.emailed}<small className="muted"> / {h.coverage.accounts}</small></> },
-  { id: 'campaigns', label: 'campaigns', value: (h) => h.campaigns.length.toLocaleString() },
-  { id: 'awaiting', label: 'emails to approve', value: (h) => h.totals.awaiting.toLocaleString() },
-];
-const DEFAULT_TILES = ['people', 'replies', 'rate', 'champions', 'coverage'];
-
+/** The number tiles across the top. */
 function Tiles({ h }: { h: Home }) {
-  const [shown, setShown] = useState<string[]>(DEFAULT_TILES);
-  const [editing, setEditing] = useState(false);
-  useEffect(() => {
-    try { const v = JSON.parse(localStorage.getItem('sc-home-tiles') ?? 'null'); if (Array.isArray(v)) setShown(v); } catch { /* keep the default */ }
-  }, []);
-  const toggle = (id: string) => {
-    const next = shown.includes(id) ? shown.filter((x) => x !== id) : TILES.map((t) => t.id).filter((x) => x === id || shown.includes(x));
-    setShown(next);
-    localStorage.setItem('sc-home-tiles', JSON.stringify(next));
-  };
   return (
-    <div className="home-tiles">
-      <div className="stats home-stats">
-        {TILES.filter((t) => shown.includes(t.id)).map((t) => <Stat key={t.id} value={t.value(h)} label={t.label} />)}
-      </div>
-      <div className="home-tiles-edit">
-        <button className="link small" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Customize'}</button>
-        {editing && (
-          <div className="tile-picker" role="group" aria-label="Tiles to show">
-            {TILES.map((t) => (
-              <label key={t.id} className="check small"><input type="checkbox" checked={shown.includes(t.id)} onChange={() => toggle(t.id)} /> {t.label}</label>
-            ))}
-          </div>
-        )}
-      </div>
+    <div className="stats home-stats">
+      <Stat value={h.totals.people.toLocaleString()} label="people reached" />
+      <Stat value={h.totals.replied.toLocaleString()} label="replies" />
+      <Stat value={pct(h.totals.replied, h.totals.people)} label="reply rate" />
+      <Stat value={h.totals.champions.toLocaleString()} label="champions" />
+      <Stat value={<>{h.coverage.emailed}<small className="muted"> / {h.coverage.accounts}</small></>} label="accounts emailed (90d)" />
+      <Stat value={h.campaigns.length.toLocaleString()} label="campaigns" />
     </div>
   );
 }

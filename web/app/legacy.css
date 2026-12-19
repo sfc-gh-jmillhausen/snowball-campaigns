@@ -374,12 +374,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 .feed-note .feed-box p { white-space: pre-wrap; }
 
 /* Home dashboard */
-.home-tiles { margin: 12px 0; }
-.home-stats { margin: 0; }
 .home-stats .stat { flex: 1; min-width: 130px; }
 .home-stats .stat small { font-size: 14px; font-weight: 400; }
-.home-tiles-edit { display: flex; justify-content: flex-end; gap: 12px; align-items: flex-start; margin-top: 6px; flex-wrap: wrap; }
-.tile-picker { display: flex; flex-wrap: wrap; gap: 6px 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; order: -1; flex: 1; }
 .home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 4px 0 18px; align-items: start; }
 .home-list { margin-top: 10px; }
 .home-h2 { font-size: 17px; margin: 6px 0 10px; }

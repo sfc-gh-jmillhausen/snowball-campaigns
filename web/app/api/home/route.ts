@@ -54,7 +54,6 @@ export const GET = route(async ({ me, profile }) => {
     profile,
     totals: {
       people: reached.size, replied, champions: known.filter((x) => x.relationship === 'champion').length,
-      met: known.length, awaiting: previews.reduce((n, p) => n + Number(p.N ?? 0), 0),
     },
     coverage,
     replies: recentReplies.map((r) => ({ ...r, ...who.get(r.email), campaign: names[r.campaign ?? ''] ?? null })),
