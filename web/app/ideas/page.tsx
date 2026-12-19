@@ -294,13 +294,13 @@ function FollowUps() {
   const events = evs.data?.events ?? [];
   return (
     <>
-      <div className="followups-head">
-        {view === 'events' && events.length > 0 && <CopyButton primary label="Turn this into campaigns" text={followupPrompt(events)} />}
-        {view === 'people' && people.length > 0 && <CopyButton primary label="Turn this into campaigns" text={planPrompt(people)} />}
+      <div className="row spread" style={{ margin: '4px 0 10px' }}>
         <div className="view-toggle" role="group" aria-label="Follow up by">
           <button className={view === 'events' ? 'active' : ''} aria-pressed={view === 'events'} onClick={() => setView('events')}>By event</button>
           <button className={view === 'people' ? 'active' : ''} aria-pressed={view === 'people'} onClick={() => setView('people')}>Most engaged</button>
         </div>
+        {view === 'events' && events.length > 0 && <CopyButton primary label="Turn this into campaigns" text={followupPrompt(events)} />}
+        {view === 'people' && people.length > 0 && <CopyButton primary label="Turn this into campaigns" text={planPrompt(people)} />}
       </div>
       {view === 'events' ? <ByEvent /> : <Regulars />}
     </>
