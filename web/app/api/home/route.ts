@@ -25,7 +25,7 @@ export const GET = route(async ({ me, profile }) => {
     for (const [email, recs] of h.campaignSteps(spec.id)) if ([...recs.values()].some((r) => r.sent)) reached.add(email);
   const replied = [...reached].filter((e) => h.outcome(e).replied).length;
   const now = Date.now() / 1000;
-  const recentReplies = repliesSince(h, now - 30 * 86400).slice(0, 6);
+  const recentReplies = repliesSince(h, now - 30 * 86400).slice(0, 20);
   // Champions and people you've met. Salesforce often has the same person twice (two emails at one
   // account), so they're grouped and their activity combined.
   const marked = rel.marked(['champion', 'in_person']);
@@ -47,7 +47,7 @@ export const GET = route(async ({ me, profile }) => {
     return { email, relationship: g.relationship, last: Math.max(...g.emails.map(touched)) || null, ...who.get(email) };
   });
   // Not in touch for 60+ days: no Snowball email, recorded call or date you set.
-  const quiet = known.filter((x) => !x.last || x.last < now - 60 * 86400).sort((a, b) => (a.last ?? 0) - (b.last ?? 0)).slice(0, 6);
+  const quiet = known.filter((x) => !x.last || x.last < now - 60 * 86400).sort((a, b) => (a.last ?? 0) - (b.last ?? 0)).slice(0, 20);
   const names = Object.fromEntries(campaigns.map(({ spec }) => [spec.id, spec.name]));
   return {
     onboarded: true,

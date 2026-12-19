@@ -10,6 +10,9 @@ import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-quer
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import GridLayout, { type Layout, type LayoutItem, useContainerWidth, verticalCompactor } from 'react-grid-layout';
+import 'react-grid-layout/css/styles.css';
+import 'react-resizable/css/styles.css';
 
 type Stats = { emailed: number; followed_up: number; queued: number; replied: number; bounced: number; last_sent: number | null };
 type Home = {
@@ -56,7 +59,6 @@ function HomeView({ h }: { h: Home }) {
         </div>
         <NewCampaign />
       </div>
-      <Tiles h={h} />
       {h.previews.map((p) => (
         <div key={p.batch_id} className="next">
           <b>Ready to review: </b>{p.messages} email(s) for {names[p.campaign_id] ?? p.campaign_id}{p.step > 1 ? `, follow-up ${p.step - 1}` : ''}.{' '}
@@ -69,37 +71,7 @@ function HomeView({ h }: { h: Home }) {
           <span className="muted">{j.state === 'PENDING' ? 'Waiting for your sender to pick this up' : 'Your sender is on it'}</span>
         </div>
       ))}
-      <div className="home-grid">
-          <section className="hs-card">
-            <div className="hs-card-title">Recent replies</div>
-            {h.replies.length ? (
-              <ul className="people-list home-list">{h.replies.map((r) => (
-                <li key={r.email}>
-                  <div className="grow" style={{ minWidth: 0 }}>
-                    <Link href={contactLink(r.email)}><b>{r.name || r.email}</b></Link>
-                    <div className="muted small ellip">{[r.account, r.campaign].filter(Boolean).join(' · ')}</div>
-                  </div>
-                  <span className="muted small nowrap">{when(r.at)}</span>
-                </li>
-              ))}</ul>
-            ) : <p className="muted small" style={{ margin: '8px 0 0' }}>No replies in the last 30 days.</p>}
-          </section>
-          <section className="hs-card">
-            <div className="hs-card-title">Gone quiet</div>
-            <div className="muted small">Champions and people you&apos;ve met, not in touch for 60+ days.</div>
-            {h.quiet.length ? (
-              <ul className="people-list home-list">{h.quiet.map((x) => (
-                <li key={x.email}>
-                  <div className="grow" style={{ minWidth: 0 }}>
-                    <Link href={contactLink(x.email)}><b>{x.name || x.email}</b></Link>
-                    <div className="muted small ellip">{x.account}</div>
-                  </div>
-                  <span className="muted small nowrap">{x.last ? when(x.last) : 'No contact yet'}</span>
-                </li>
-              ))}</ul>
-            ) : <p className="muted small" style={{ margin: '8px 0 0' }}>Everyone you know well has heard from you recently.</p>}
-          </section>
-      </div>
+      <Dashboard h={h} />
       <h2 className="home-h2">Campaigns</h2>
       {h.campaigns.length ? (
         <div className="grid">{h.campaigns.map((c) => <CampaignCard key={c.id} c={c} />)}</div>
@@ -146,16 +118,105 @@ function NewCampaign() {
 }
 
 const contactLink = (email: string) => `/contacts/${encodeURIComponent(email)}`;
-/** The number tiles across the top. */
-function Tiles({ h }: { h: Home }) {
+/** The dashboard: number tiles and the two lists. Drag a card to move it, drag its corner to resize;
+ *  the arrangement is kept in this browser. */
+const LAYOUT_KEY = 'sc-home-layout';
+const DEFAULT_LAYOUT: LayoutItem[] = [
+  ...['people', 'replied', 'rate', 'champions', 'accounts', 'campaigns'].map((i, n) => ({ i, x: n * 2, y: 0, w: 2, h: 2, minW: 2, minH: 2 })),
+  { i: 'replies', x: 0, y: 2, w: 6, h: 9, minW: 3, minH: 4 },
+  { i: 'quiet', x: 6, y: 2, w: 6, h: 9, minW: 3, minH: 4 },
+];
+
+function savedLayout(): LayoutItem[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '[]') as LayoutItem[];
+    const at = new Map(saved.map((x) => [x.i, x]));
+    // Keep each card's saved spot and size; a card added since keeps its default.
+    return DEFAULT_LAYOUT.map((d) => {
+      const x = at.get(d.i);
+      return x && [x.x, x.y, x.w, x.h].every(Number.isFinite) ? { ...d, x: x.x, y: x.y, w: Math.max(x.w, d.minW ?? 1), h: Math.max(x.h, d.minH ?? 1) } : d;
+    });
+  } catch {
+    return DEFAULT_LAYOUT;
+  }
+}
+
+const sameLayout = (a: Layout, b: Layout) =>
+  a.length === b.length && a.every((x) => b.some((y) => y.i === x.i && y.x === x.x && y.y === x.y && y.w === x.w && y.h === x.h));
+
+function Dashboard({ h }: { h: Home }) {
+  const { width, containerRef, mounted } = useContainerWidth();
+  // Only renders in the browser (after the home data loads), so the saved layout can be read up front.
+  const [layout, setLayout] = useState<Layout>(() => typeof window === 'undefined' ? DEFAULT_LAYOUT : savedLayout());
+  const change = (next: Layout) => {
+    setLayout(next);
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(next.map(({ i, x, y, w, h }) => ({ i, x, y, w, h }))));
+  };
+  const cards: Record<string, React.ReactNode> = {
+    people: <Stat value={h.totals.people.toLocaleString()} label="people reached" />,
+    replied: <Stat value={h.totals.replied.toLocaleString()} label="replies" />,
+    rate: <Stat value={pct(h.totals.replied, h.totals.people)} label="reply rate" />,
+    champions: <Stat value={h.totals.champions.toLocaleString()} label="champions" />,
+    accounts: <Stat value={<>{h.coverage.emailed}<small className="muted"> / {h.coverage.accounts}</small></>} label="accounts emailed (90d)" />,
+    campaigns: <Stat value={h.campaigns.length.toLocaleString()} label="campaigns" />,
+    replies: <RecentReplies h={h} />,
+    quiet: <GoneQuiet h={h} />,
+  };
+  // Too narrow for a 12-column grid: stack the cards in order instead.
+  const stacked = mounted && width < 760;
   return (
-    <div className="stats home-stats">
-      <Stat value={h.totals.people.toLocaleString()} label="people reached" />
-      <Stat value={h.totals.replied.toLocaleString()} label="replies" />
-      <Stat value={pct(h.totals.replied, h.totals.people)} label="reply rate" />
-      <Stat value={h.totals.champions.toLocaleString()} label="champions" />
-      <Stat value={<>{h.coverage.emailed}<small className="muted"> / {h.coverage.accounts}</small></>} label="accounts emailed (90d)" />
-      <Stat value={h.campaigns.length.toLocaleString()} label="campaigns" />
+    <div ref={containerRef} className="home-dash">
+      {!sameLayout(layout, DEFAULT_LAYOUT) && !stacked && (
+        <button className="link small muted home-reset" onClick={() => change(DEFAULT_LAYOUT)}>Reset layout</button>
+      )}
+      {stacked ? (
+        <div className="home-stack">{DEFAULT_LAYOUT.map((x) => <div key={x.i} className="home-cell">{cards[x.i]}</div>)}</div>
+      ) : mounted && (
+        <GridLayout width={width} layout={layout} onLayoutChange={change} compactor={verticalCompactor}
+          gridConfig={{ cols: 12, rowHeight: 36, margin: [14, 14], containerPadding: [0, 0] }}
+          dragConfig={{ cancel: 'a, button, input', enableUserSelectHack: false }}>
+          {DEFAULT_LAYOUT.map((x) => <div key={x.i} className="home-cell">{cards[x.i]}</div>)}
+        </GridLayout>
+      )}
     </div>
+  );
+}
+
+function RecentReplies({ h }: { h: Home }) {
+  return (
+    <section className="hs-card">
+      <div className="hs-card-title">Recent replies</div>
+      {h.replies.length ? (
+        <ul className="people-list home-list">{h.replies.map((r) => (
+          <li key={r.email}>
+            <div className="grow" style={{ minWidth: 0 }}>
+              <Link href={contactLink(r.email)}><b>{r.name || r.email}</b></Link>
+              <div className="muted small ellip">{[r.account, r.campaign].filter(Boolean).join(' · ')}</div>
+            </div>
+            <span className="muted small nowrap">{when(r.at)}</span>
+          </li>
+        ))}</ul>
+      ) : <p className="muted small" style={{ margin: '8px 0 0' }}>No replies in the last 30 days.</p>}
+    </section>
+  );
+}
+
+function GoneQuiet({ h }: { h: Home }) {
+  return (
+    <section className="hs-card">
+      <div className="hs-card-title">Gone quiet</div>
+      <div className="muted small">Champions and people you&apos;ve met, not in touch for 60+ days.</div>
+      {h.quiet.length ? (
+        <ul className="people-list home-list">{h.quiet.map((x) => (
+          <li key={x.email}>
+            <div className="grow" style={{ minWidth: 0 }}>
+              <Link href={contactLink(x.email)}><b>{x.name || x.email}</b></Link>
+              <div className="muted small ellip">{x.account}</div>
+            </div>
+            <span className="muted small nowrap">{x.last ? when(x.last) : 'No contact yet'}</span>
+          </li>
+        ))}</ul>
+      ) : <p className="muted small" style={{ margin: '8px 0 0' }}>Everyone you know well has heard from you recently.</p>}
+    </section>
   );
 }

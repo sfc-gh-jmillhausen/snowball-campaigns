@@ -374,9 +374,19 @@ body.resizing { cursor: col-resize; user-select: none; }
 .feed-note .feed-box p { white-space: pre-wrap; }
 
 /* Home dashboard */
-.home-stats .stat { flex: 1; min-width: 130px; }
-.home-stats .stat small { font-size: 14px; font-weight: 400; }
-.home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 4px 0 18px; align-items: start; }
+.home-dash { position: relative; margin: 12px 0 18px; }
+.home-reset { position: absolute; right: 0; top: -22px; }
+.home-dash .react-grid-item { cursor: grab; }
+.home-dash .react-grid-item.react-draggable-dragging { cursor: grabbing; box-shadow: 0 8px 24px rgba(0,0,0,.12); border-radius: 10px; }
+.home-dash .react-grid-item.react-grid-placeholder { background: var(--accent, #29b5e8); opacity: .15; border-radius: 10px; }
+.home-dash .react-grid-item a, .home-dash .react-grid-item button { cursor: pointer; }
+.home-cell > * { height: 100%; box-sizing: border-box; margin: 0; }
+.home-cell .stat { display: flex; flex-direction: column; justify-content: center; min-width: 0; user-select: none; }
+.home-cell .stat small { font-size: 14px; font-weight: 400; }
+.home-cell .hs-card { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.home-cell .home-list { flex: 1; min-height: 0; overflow-y: auto; }
+.home-stack { display: grid; gap: 12px; }
+.home-stack .home-cell > .stat, .home-stack .home-cell > .hs-card { height: auto; }
+.home-stack .home-list { max-height: 320px; }
 .home-list { margin-top: 10px; }
 .home-h2 { font-size: 17px; margin: 6px 0 10px; }
-@media (max-width: 860px) { .home-grid { grid-template-columns: 1fr; } }
