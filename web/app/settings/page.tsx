@@ -65,7 +65,8 @@ export default function Settings() {
           <input type="checkbox" checked={testOnboard} disabled={toggleTest.isPending} onChange={(e) => { setTestOnboard(e.target.checked); toggleTest.mutate(e.target.checked); }} />
           Show me the welcome flow every time I refresh
         </span>
-        <p className="muted small" style={{ marginBottom: 0 }}>For testing what new users see. Nothing you enter in it is saved. Works in any browser you're signed in on. {testOnboard && <a href="/">Open it now</a>}</p>
+        {toggleTest.isPending ? <span className="muted small"> Saving...</span> : toggleTest.isSuccess && <span className="pill ok" style={{ marginLeft: 8 }}>Saved</span>}
+        <p className="muted small" style={{ marginBottom: 0 }}>Saves as soon as you tick or untick it. For testing what new users see; nothing you enter in the welcome flow is saved. Works in any browser you're signed in on. {testOnboard && <a href="/">Open it now</a>}</p>
       </div>
       <AdminPanel />
       </>) : (<>
