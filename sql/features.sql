@@ -6,11 +6,16 @@ CREATE TABLE IF NOT EXISTS SC_FEATURES (
   URL STRING PRIMARY KEY, TITLE STRING, RELEASED DATE,
   STATUS STRING,            -- GA, Public preview, Private preview, Update
   CATEGORY STRING, SUMMARY STRING, BODY STRING,
-  FETCHED_AT TIMESTAMP_NTZ, SUMMARIZED_AT TIMESTAMP_NTZ
+  FETCHED_AT TIMESTAMP_NTZ, SUMMARIZED_AT TIMESTAMP_NTZ,
+  TELEMETRY ARRAY,          -- FEATURE values in FCT_SALESFORCE_ACCOUNT_PRODUCT_CATEGORY_CONSUMPTION a customer would already use
+  TAGGED_AT TIMESTAMP_NTZ
 );
+ALTER TABLE SC_FEATURES ADD COLUMN IF NOT EXISTS TELEMETRY ARRAY;
+ALTER TABLE SC_FEATURES ADD COLUMN IF NOT EXISTS TAGGED_AT TIMESTAMP_NTZ;
 
 -- Reads the release notes list, stores new entries with their article text and status,
--- then has Cortex write a one-line summary and category for anything not yet summarized.
+-- then has Cortex write a one-line summary and category for anything not yet summarized,
+-- and tag each feature (not plain updates) with the usage telemetry features it builds on.
 CREATE OR REPLACE PROCEDURE SC_REFRESH_FEATURES()
 RETURNS VARIANT
 LANGUAGE PYTHON RUNTIME_VERSION = '3.11' HANDLER = 'run'
@@ -28,6 +33,14 @@ ITEM = re.compile(r"^([A-Z][a-z]{2,8}\.? \d{1,2}, \d{4})\s*-\s*(.+)$")
 GA = re.compile(r"general availability|generally available")
 PREVIEW = re.compile(r"\(\s*preview\s*\)|public preview|\bin preview\b|\bpreview feature")
 HEADERS = {"User-Agent": "snowball-campaigns"}
+# Telemetry features customers used in the last 30 days, minus ones nearly every account has (plain queries, the Cortex Code CLI).
+TAXONOMY = """
+  SELECT LISTAGG(DISTINCT FEATURE || ' (' || PRODUCT_CATEGORY || ' / ' || USE_CASE || ')', '; ') AS LIST,
+         ARRAY_AGG(DISTINCT FEATURE) AS NAMES
+    FROM SNOW_CERTIFIED.SALESFORCE_ACCOUNT.FCT_SALESFORCE_ACCOUNT_PRODUCT_CATEGORY_CONSUMPTION
+   WHERE DATE_AT >= DATEADD(day, -30, CURRENT_DATE()) AND CREDITS_TOTAL > 0
+     AND FEATURE NOT IN ('SELECT', 'DML', 'CALL', 'Other Business Intelligence', 'Javascript SPROC child', 'Cortex Code')
+"""
 
 def released(text):
     text = text.replace(".", "").replace("Sept ", "Sep ")
@@ -99,7 +112,22 @@ def run(session):
         ) s
         WHERE t.URL = s.URL
     """).collect()[0][0]
-    return {"listed": len(items), "added": added, "summarized": summarized}
+    tagged = session.sql(f"""
+        UPDATE SC_FEATURES t SET TELEMETRY = s.R:features::ARRAY, TAGGED_AT = CURRENT_TIMESTAMP()
+        FROM (
+          SELECT f.URL, AI_COMPLETE(
+            model => 'claude-sonnet-4-5',
+            prompt => 'You match Snowflake release notes to usage telemetry. A customer is a good fit for this release if their telemetry shows they already use the thing the release improves, extends, or is built on. Pick at most 2 telemetry features that are a direct fit, best first. Do not pick loosely related or generic ones (for example governance tooling for an analytics feature). Return an empty list if none is a direct fit.\nTelemetry features: ' || tax.LIST || '\nRelease note: ' || f.TITLE || '\n' || LEFT(COALESCE(f.BODY, f.SUMMARY, ''), 2500),
+            model_parameters => {{'temperature': 0}},
+            response_format => {{'type': 'json', 'schema': {{'type': 'object', 'properties': {{
+              'features': {{'type': 'array', 'items': {{'type': 'string', 'enum': tax.NAMES}}}}}}, 'required': ['features']}}}}
+          ) AS R
+          FROM SC_FEATURES f, ({TAXONOMY}) tax
+          WHERE f.TAGGED_AT IS NULL AND f.STATUS <> 'Update'
+        ) s
+        WHERE t.URL = s.URL
+    """).collect()[0][0]
+    return {"listed": len(items), "added": added, "summarized": summarized, "tagged": tagged}
 $$;
 
 -- Mondays 7am Pacific. Set WAREHOUSE to one the owner role can use.

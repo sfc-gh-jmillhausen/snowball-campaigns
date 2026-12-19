@@ -103,26 +103,16 @@ function PersonRow({ p: initial }: { p: Person }) {
 
 const GEOS = ['NoAM', 'EMEA', 'APAC', 'LATAM'];
 const TABS = [
+  { id: 'features', label: 'New features' },
   { id: 'events', label: 'Upcoming events' },
   { id: 'followups', label: 'Event follow-ups' },
   { id: 'moves', label: 'People on the move' },
   { id: 'accounts', label: 'Accounts to re-engage' },
-  { id: 'features', label: 'New features' },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
 
 const cleanName = eventName;
 const where = (e: Event) => (e.online ? 'Online' : e.city);
-
-type Feature = { url: string; title: string; released: string | null; status: string; category: string; summary: string };
-const STATUSES = ['GA', 'Public preview', 'Private preview', 'Update'];
-const STATUS_TONE: Record<string, string> = { GA: 'ok', 'Public preview': 'info', 'Private preview': 'warn' };
-
-const featurePrompt = (fs: Feature[]) => `Use the snowball-campaigns-ideas skill to turn these new Snowflake features into campaigns for my book. Don't publish anything until I pick.
-${fs.slice(0, 40).map((f) => `- ${f.title} (${f.status}${f.released ? `, ${f.released}` : ''}): ${f.summary} ${f.url}`).join('\n')}
-Match them to my accounts' product usage where I have access, and use usage only to decide who gets an idea, never in the email copy. Say plainly when a feature is in preview.
-Suggest 3 to 5 Product update campaigns, each with the feature, its public link, who it's for, why now and a rough audience size.
-Then ask which ones to build with the snowball-campaigns-build skill.`;
 
 export default function IdeasPage() {
   return <Shell><Suspense><Ideas /></Suspense></Shell>;
@@ -133,7 +123,7 @@ function Ideas() {
   const search = useSearchParams();
   const router = useRouter();
   const path = usePathname();
-  const tab = (TABS.find((t) => t.id === search.get('tab'))?.id ?? 'events') as Tab;
+  const tab = (TABS.find((t) => t.id === search.get('tab'))?.id ?? 'features') as Tab;
   return (
     <>
       <h1>Ideas</h1>
@@ -187,26 +177,91 @@ function Events() {
   );
 }
 
-/** Release notes from the last 90 days, refreshed weekly in Snowhouse with a Cortex summary and category. */
+type Use = { feature: string; credits: number };
+type Match = { account_id: string; account: string; credits: number; uses: Use[] };
+type Feature = { url: string; title: string; released: string | null; status: string; category: string; summary: string;
+  telemetry: string[]; accounts: Match[] };
+/** A feature for one account; `score` ranks how well it fits what they run. */
+type Try = { feature: Feature; score: number; via: Use[] };
+type Fit = { account_id: string; account: string; credits: number; uses: Use[]; features: Try[] };
+const STATUSES = ['GA', 'Public preview', 'Private preview'];
+const STATUS_TONE: Record<string, string> = { GA: 'ok', 'Public preview': 'info', 'Private preview': 'warn' };
+const credits = (n: number) => `${new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n)} credits`;
+const usesText = (uses: Use[]) => uses.map((u) => `${u.feature}, ${credits(u.credits)}`).join('; ');
+const RULES = `Use product usage only to choose who gets it, never in the email copy. Say plainly when a feature is in preview.`;
+
+/** Accounts first: for each account, the new features that build on what it already runs. Best fits first: usage
+ *  this account runs more of than its peers, on things few accounts in the book run (so a niche workload beats
+ *  the broad transformation credits every account has). */
+function byAccount(features: Feature[]): Fit[] {
+  const peers = new Map<string, Map<string, number>>();
+  for (const f of features) for (const m of f.accounts) for (const u of m.uses) {
+    peers.set(u.feature, (peers.get(u.feature) ?? new Map()).set(m.account_id, u.credits));
+  }
+  const accounts = new Set([...peers.values()].flatMap((m) => [...m.keys()])).size;
+  const fit = (u: Use) => {
+    const p = peers.get(u.feature)!;
+    const avg = [...p.values()].reduce((s, c) => s + c, 0) / p.size;
+    return (avg > 0 ? u.credits / avg : 1) * Math.log(1 + accounts / p.size);
+  };
+  const out = new Map<string, Fit>();
+  for (const f of features) {
+    for (const m of f.accounts) {
+      const a = out.get(m.account_id) ?? { account_id: m.account_id, account: m.account, credits: 0, uses: [], features: [] };
+      a.features.push({ feature: f, score: m.uses.reduce((s, u) => s + fit(u), 0), via: m.uses });
+      for (const u of m.uses) if (!a.uses.some((x) => x.feature === u.feature)) { a.uses.push(u); a.credits += u.credits; }
+      out.set(m.account_id, a);
+    }
+  }
+  for (const a of out.values()) {
+    a.uses.sort((x, y) => y.credits - x.credits);
+    a.features.sort((x, y) => y.score - x.score || (y.feature.released ?? '').localeCompare(x.feature.released ?? ''));
+  }
+  const best = (a: Fit) => a.features.slice(0, 3).reduce((s, x) => s + x.score, 0);
+  return [...out.values()].sort((a, b) => best(b) - best(a));
+}
+
+const featureCampaign = (f: Feature, days: number) => createPrompt(`It's a Product update on "${f.title}" (${f.status}, ${f.url}): ${f.summary}
+Send it to the accounts in my book already using what it builds on (product usage, last ${days} days): ${f.accounts.slice(0, 30).map((a) => `${a.account} (${a.account_id}; ${usesText(a.uses)})`).join(', ')}.
+Pick the people at those accounts who'd work with it. ${RULES}`);
+
+const accountCampaign = (a: Fit, days: number) => createPrompt(`It's a Product update for ${a.account} (${a.account_id}) on new Snowflake features that build on what they already run (product usage, last ${days} days: ${usesText(a.uses)}):
+${a.features.slice(0, 5).map(({ feature: f, via }) => `- ${f.title} (${f.status}, ${f.url}), builds on their ${via.map((u) => u.feature).join(' and ')}: ${f.summary}`).join('\n')}
+Lead with the 2 or 3 that matter most to them and pick the right people there for each. ${RULES}`);
+
+const featurePrompt = (fs: Feature[], days: number) => `Use the snowball-campaigns-ideas skill to turn these new Snowflake features into campaigns for my book. Don't publish anything until I pick.
+Each comes with the accounts in my book already using what it builds on (product usage, last ${days} days):
+${fs.slice(0, 40).map((f) => `- ${f.title} (${f.status}, ${f.url}): ${f.summary} Accounts: ${f.accounts.length ? f.accounts.slice(0, 10).map((a) => `${a.account} (${a.account_id})`).join(', ') : 'none matched'}`).join('\n')}
+${RULES}
+Suggest 3 to 5 Product update campaigns, each with the features, who it's for, why now and a rough audience size.
+Then ask which ones to build with the snowball-campaigns-build skill.`;
+
+/** New features from the release notes (refreshed weekly in Snowhouse), matched to the accounts in your book already
+ *  running what each builds on. By feature, or by account. */
 function Features() {
-  const q = useQuery({ queryKey: ['ideas-features'], queryFn: () => api<{ features: Feature[] }>('/api/ideas/features') });
+  const q = useQuery({ queryKey: ['ideas-features'], queryFn: () => api<{ days: number; features: Feature[] }>('/api/ideas/features') });
+  const [view, setView] = useState<'features' | 'accounts'>('features');
   const [status, setStatus] = useState('all');
   const [category, setCategory] = useState('');
   const all = q.data?.features ?? [];
+  const days = q.data?.days ?? 30;
   const counts: Record<string, number> = {};
   for (const f of all) counts[f.status] = (counts[f.status] ?? 0) + 1;
   const categories = [...new Set(all.map((f) => f.category).filter(Boolean))].sort();
   const shown = all.filter((f) => (status === 'all' || f.status === status) && (!category || f.category === category));
-  const paged = usePaged(shown, { reset: `${status}|${category}` });
   return (
     <>
       <ErrorNote error={q.error} />
-      {!q.data && !q.error && <Loader messages={['Loading new features']} />}
+      {!q.data && !q.error && <Loader messages={['Loading new features', 'Matching them to your accounts']} />}
       {q.data && !all.length && <div className="empty">No new features yet.</div>}
       {all.length > 0 && (
         <>
           <div className="row spread" style={{ margin: '4px 0 10px' }}>
             <div className="row">
+              <div className="view-toggle" role="group" aria-label="Show by">
+                <button className={view === 'features' ? 'active' : ''} aria-pressed={view === 'features'} onClick={() => setView('features')}>By feature</button>
+                <button className={view === 'accounts' ? 'active' : ''} aria-pressed={view === 'accounts'} onClick={() => setView('accounts')}>By account</button>
+              </div>
               <div className="chips" role="group" aria-label="Status">
                 <button className={status === 'all' ? 'on' : ''} aria-pressed={status === 'all'} onClick={() => setStatus('all')}>All <span className="muted small">{all.length}</span></button>
                 {STATUSES.filter((s) => counts[s]).map((s) => (
@@ -220,25 +275,101 @@ function Features() {
                 {categories.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
-            {shown.length > 0 && <CopyButton primary label="Turn this into campaigns" text={featurePrompt(shown)} />}
+            {shown.length > 0 && <CopyButton primary label="Turn this into campaigns" text={featurePrompt(shown, days)} />}
           </div>
-          {paged.anchor}
-          <table className="due-table">
-            <tbody>
-              <tr><th>Feature</th><th>Status</th><th>Category</th><th>Released</th></tr>
-              {paged.rows.map((f) => (
-                <tr key={f.url}>
-                  <td><a href={f.url} target="_blank" rel="noreferrer">{f.title}</a><div className="small muted">{f.summary}</div></td>
-                  <td className="small"><span className={`pill ${STATUS_TONE[f.status] ?? ''}`}>{f.status}</span></td>
-                  <td className="small">{f.category}</td>
-                  <td className="small nowrap">{f.released ? day(f.released) : ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {paged.pager()}
+          {view === 'features'
+            ? <ByFeature features={shown} days={days} reset={`${status}|${category}`} />
+            : <ByAccount features={shown} days={days} reset={`${status}|${category}`} />}
         </>
       )}
+    </>
+  );
+}
+
+function ByFeature({ features, days, reset }: { features: Feature[]; days: number; reset: string }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const paged = usePaged(features, { reset });
+  if (!features.length) return <div className="empty">No features match.</div>;
+  return (
+    <>
+      {paged.anchor}
+      <table className="due-table">
+        <tbody>
+          <tr><th>Feature</th><th>Status</th><th>Released</th><th>Your accounts using it</th><th></th></tr>
+          {paged.rows.map((f) => (
+            <Fragment key={f.url}>
+              <tr>
+                <td><a href={f.url} target="_blank" rel="noreferrer">{f.title}</a><div className="small muted">{f.summary}</div></td>
+                <td className="small"><span className={`pill ${STATUS_TONE[f.status] ?? ''}`}>{f.status}</span></td>
+                <td className="small nowrap">{f.released ? day(f.released) : ''}</td>
+                <td className="small">
+                  {f.accounts.length
+                    ? <button className="link" aria-expanded={open === f.url} onClick={() => setOpen(open === f.url ? null : f.url)}>{plural(f.accounts.length, 'account')}</button>
+                    : <span className="muted">None</span>}
+                  {f.telemetry.length > 0 && <div className="muted">{f.telemetry.join(', ')}</div>}
+                </td>
+                <td className="nowrap">{f.accounts.length > 0 && <CopyButton primary label="Create campaign" text={featureCampaign(f, days)} />}</td>
+              </tr>
+              {open === f.url && (
+                <tr className="contact-history"><td colSpan={5}>
+                  {f.accounts.map((a) => (
+                    <div key={a.account_id} className="row spread small" style={{ flexWrap: 'nowrap', gap: 10, padding: '2px 0' }}>
+                      <span className="ellip">{a.account}</span>
+                      <span className="muted nowrap">{usesText(a.uses)}</span>
+                    </div>
+                  ))}
+                </td></tr>
+              )}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+      {paged.pager()}
+    </>
+  );
+}
+
+function ByAccount({ features, days, reset }: { features: Feature[]; days: number; reset: string }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const fits = byAccount(features);
+  const paged = usePaged(fits, { reset });
+  if (!fits.length) return <div className="empty">None of these features match what your accounts run.</div>;
+  return (
+    <>
+      {paged.anchor}
+      <table className="due-table">
+        <tbody>
+          <tr><th>Account</th><th>Already running ({days} days)</th><th>Should try</th><th></th></tr>
+          {paged.rows.map((a) => (
+            <Fragment key={a.account_id}>
+              <tr>
+                <td><b>{a.account}</b></td>
+                <td className="small">{a.uses.slice(0, 3).map((u) => <div key={u.feature}>{u.feature} <span className="muted">{credits(u.credits)}</span></div>)}
+                  {a.uses.length > 3 && <div className="muted">+{a.uses.length - 3} more</div>}</td>
+                <td className="small">
+                  {a.features.slice(0, 3).map(({ feature: f, via }) => (
+                    <div key={f.url}><a href={f.url} target="_blank" rel="noreferrer">{f.title}</a> <span className="muted">for {via.map((u) => u.feature).join(', ')}</span></div>
+                  ))}
+                  {a.features.length > 3 && <button className="link" aria-expanded={open === a.account_id} onClick={() => setOpen(open === a.account_id ? null : a.account_id)}>
+                    {open === a.account_id ? 'Show less' : `+${a.features.length - 3} more`}</button>}
+                </td>
+                <td className="nowrap"><CopyButton primary label="Create campaign" text={accountCampaign(a, days)} /></td>
+              </tr>
+              {open === a.account_id && (
+                <tr className="contact-history"><td colSpan={4}>
+                  {a.features.slice(3).map(({ feature: f, via }) => (
+                    <div key={f.url} className="row spread small" style={{ flexWrap: 'nowrap', gap: 10, padding: '2px 0' }}>
+                      <span className="ellip"><a href={f.url} target="_blank" rel="noreferrer">{f.title}</a> <span className="muted">for {via.map((u) => u.feature).join(', ')}</span></span>
+                      <span className="nowrap"><span className={`pill ${STATUS_TONE[f.status] ?? ''}`}>{f.status}</span> <span className="muted">{f.released ? day(f.released) : ''}</span></span>
+                    </div>
+                  ))}
+                </td></tr>
+              )}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+      {paged.pager()}
     </>
   );
 }

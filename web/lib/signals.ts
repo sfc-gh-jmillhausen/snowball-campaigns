@@ -244,3 +244,26 @@ export function regulars(book: string[], days = 365): Promise<Regular[]> {
     });
   });
 }
+
+const CONSUMPTION = 'SNOW_CERTIFIED.SALESFORCE_ACCOUNT.FCT_SALESFORCE_ACCOUNT_PRODUCT_CATEGORY_CONSUMPTION';
+const BOOK_ACCOUNTS = 'SALES.RAVEN.D_SALESFORCE_ACCOUNT_CUSTOMERS';
+
+export type Usage = { account_id: string; account: string; feature: string; credits: number };
+
+/** Credits per telemetry feature for each account in the book over the last `days`. For ranking and
+ *  matching only: emails never mention usage. */
+export function usage(book: string[], days = 30): Promise<Usage[]> {
+  if (!book.length) return Promise.resolve([]);
+  return memo(`usage:${days}:${key(book)}`, SALESFORCE_TTL_MS, async () => {
+    const rows = await q(
+      `WITH a AS (
+         SELECT SALESFORCE_ACCOUNT_ID AS ID, MAX(SALESFORCE_ACCOUNT_NAME) AS NAME FROM ${BOOK_ACCOUNTS}
+          WHERE IS_REVENUE_ACCOUNT AND SALESFORCE_OWNER_NAME IN (${list(book)}) GROUP BY 1)
+       SELECT u.SALESFORCE_ACCOUNT_ID AS ID, ANY_VALUE(a.NAME) AS NAME, u.FEATURE, SUM(u.CREDITS_TOTAL) AS CREDITS
+         FROM ${CONSUMPTION} u JOIN a ON a.ID = u.SALESFORCE_ACCOUNT_ID
+        WHERE u.DATE_AT >= DATEADD(day, -?, CURRENT_DATE()) AND u.CREDITS_TOTAL > 0
+        GROUP BY u.SALESFORCE_ACCOUNT_ID, u.FEATURE`,
+      [...book, days]);
+    return rows.map((r) => ({ account_id: String(r.ID), account: String(r.NAME ?? ''), feature: String(r.FEATURE), credits: Number(r.CREDITS) }));
+  });
+}
