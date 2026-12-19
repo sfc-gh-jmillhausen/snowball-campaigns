@@ -61,10 +61,14 @@ def sender(profile, *args):
     except FileNotFoundError:
         raise KitError("safe-email-send is not installed. Run the setup skill.") from None
     if res.returncode:
+        lines = [x for x in res.stderr.strip().splitlines() if x.strip()]
         try:
-            err = json.loads(res.stderr.strip().splitlines()[-1]).get("error")
-        except (ValueError, IndexError):
-            err = "unknown error"
+            err = json.loads(lines[-1]).get("error")
+        except (ValueError, IndexError, AttributeError):
+            # Not the sender's JSON: argparse or a crash. An unknown command means an older install.
+            last = lines[-1] if lines else ""
+            err = ("this Mac's sender is out of date; it updates itself within a day, or run the setup again"
+                   if "invalid choice" in last else last[-200:] or "unknown error")
         raise KitError(f"safe-email-send {args[0]} failed: {err}")
     return json.loads(res.stdout)
 
