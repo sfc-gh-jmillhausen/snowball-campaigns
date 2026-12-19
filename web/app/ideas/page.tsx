@@ -298,10 +298,13 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 /** Event follow-ups two ways: by event (who came to or missed each recent one) or by person (who comes to the most). */
 function FollowUps() {
   const [view, setView] = useState<'events' | 'people'>('events');
+  // Same query as the Most engaged list, so the button above the toggle has who to plan for.
+  const regs = useQuery({ queryKey: ['ideas-regulars'], queryFn: () => api<{ days: number; people: Regular[] }>('/api/ideas/regulars'), enabled: view === 'people' });
+  const people = regs.data?.people ?? [];
   return (
     <>
-      <div className="row spread" style={{ margin: '4px 0 8px' }}>
-        <span />
+      <div className="followups-head">
+        {view === 'people' && people.length > 0 && <CopyButton primary label="Turn this into campaigns" text={planPrompt(people)} />}
         <div className="view-toggle" role="group" aria-label="Follow up by">
           <button className={view === 'events' ? 'active' : ''} aria-pressed={view === 'events'} onClick={() => setView('events')}>By event</button>
           <button className={view === 'people' ? 'active' : ''} aria-pressed={view === 'people'} onClick={() => setView('people')}>Most engaged</button>
@@ -330,30 +333,19 @@ Show me the groups and the campaign options with rough audience sizes, then ask 
 function Regulars() {
   const q = useQuery({ queryKey: ['ideas-regulars'], queryFn: () => api<{ days: number; people: Regular[] }>('/api/ideas/regulars') });
   const [open, setOpen] = useState<string | null>(null);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
   const all = q.data?.people ?? [];
-  const chosen = picked.size ? all.filter((r) => picked.has(r.email)) : all;
-  const toggle = (id: string) => { const n = new Set(picked); if (n.has(id)) n.delete(id); else n.add(id); setPicked(n); };
   return (
     <>
-      <div className="row spread">
-        <p className="muted small" style={{ margin: 0 }}>
-          People in your book who came to two or more Snowflake events or webinars in the last year, most first. Cortex Code groups
-          them by what they&apos;re learning and proposes campaigns for each group and their colleagues. Tick people to narrow it down.
-        </p>
-        {all.length > 0 && <CopyButton primary label={`Turn ${picked.size ? plural(chosen.length, 'person', 'people') : 'this'} into campaigns`} text={planPrompt(chosen)} />}
-      </div>
       <ErrorNote error={q.error} />
       {!q.data && !q.error && <Loader messages={['Counting who comes to events']} />}
       {q.data && !all.length && <div className="empty">Nobody in your book came to two or more events in the last year.</div>}
       {all.length > 0 && (
         <table className="due-table">
           <tbody>
-            <tr><th></th><th>Name</th><th>Account</th><th>Events</th><th>Last came</th><th>Relationship</th></tr>
+            <tr><th>Name</th><th>Account</th><th>Events</th><th>Last came</th><th>Relationship</th></tr>
             {all.map((r) => (
               <Fragment key={r.email}>
                 <tr>
-                  <td><input type="checkbox" aria-label={`Pick ${r.name}`} checked={picked.has(r.email)} onChange={() => toggle(r.email)} /></td>
                   <td><a href={`/contacts/${encodeURIComponent(r.email)}`}>{r.name}</a><div className="muted small">{r.title}</div></td>
                   <td className="small">{r.account}</td>
                   <td><button className="link" aria-expanded={open === r.email} onClick={() => setOpen(open === r.email ? null : r.email)}>{r.attended}</button></td>
@@ -361,7 +353,7 @@ function Regulars() {
                   <td className="small">{r.relationship_id !== 'none' ? r.relationship : r.emailed ? 'Emailed' : ''}</td>
                 </tr>
                 {open === r.email && (
-                  <tr className="contact-history"><td colSpan={6}>
+                  <tr className="contact-history"><td colSpan={5}>
                     {r.events.map((e) => (
                       <div key={e.campaign_id} className="row spread small" style={{ flexWrap: 'nowrap', gap: 10, padding: '2px 0' }}>
                         <span className="ellip">{cleanName(e.name)}</span>
