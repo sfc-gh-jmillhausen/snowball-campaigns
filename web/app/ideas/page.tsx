@@ -291,9 +291,12 @@ function FollowUps() {
   // Same query as the Most engaged list, so the button above the toggle has who to plan for.
   const regs = useQuery({ queryKey: ['ideas-regulars'], queryFn: () => api<{ days: number; people: Regular[] }>('/api/ideas/regulars'), enabled: view === 'people' });
   const people = regs.data?.people ?? [];
+  const evs = useQuery({ queryKey: ['ideas-followups'], queryFn: () => api<{ events: FollowUp[] }>('/api/ideas/followups'), enabled: view === 'events' });
+  const events = evs.data?.events ?? [];
   return (
     <>
       <div className="followups-head">
+        {view === 'events' && events.length > 0 && <CopyButton primary label="Turn this into campaigns" text={followupPrompt(events)} />}
         {view === 'people' && people.length > 0 && <CopyButton primary label="Turn this into campaigns" text={planPrompt(people)} />}
         <div className="view-toggle" role="group" aria-label="Follow up by">
           <button className={view === 'events' ? 'active' : ''} aria-pressed={view === 'events'} onClick={() => setView('events')}>By event</button>
@@ -318,6 +321,12 @@ ${people.map((r) => `- ${r.name}, ${r.title || 'no title'} at ${r.account} (${r.
 4. Where I have access, use their accounts' product usage only to rank the groups and pick angles. Emails never mention usage, events attended, or how we know.
 
 Show me the groups and the campaign options with rough audience sizes, then ask which ones to build with the snowball-campaigns-build skill.`;
+
+/** One Event follow-up for every recent event listed: thanks and a next step for people who came, the recording
+ *  or a catch-up for people who registered and missed it. */
+const followupPrompt = (events: FollowUp[]) => createPrompt(`It's an Event follow-up for these past events: ${events.map((e) => `"${cleanName(e.name)}" on ${e.date} (Salesforce campaign ${e.campaign_id})`).join('; ')}.
+People in my book who came (member status Attended, Attended On-demand or Visited Booth) get a thank-you and a next step; people who registered and didn't come (No Show) get the recording or a short catch-up.
+Group events on the same topic so each person gets one email. Members are in SNOW_CERTIFIED.SALESFORCE_CAMPAIGN_MEMBER.DD_SALESFORCE_CAMPAIGN_MEMBER. Skip anyone I've emailed since the event.`);
 
 /** The people in your book who come to the most events: the ones already learning, worth a personal note. */
 function Regulars() {
@@ -371,24 +380,11 @@ function Regulars() {
  *  and next step for people who came, the recording or a catch-up for people who missed it. */
 function ByEvent() {
   const q = useQuery({ queryKey: ['ideas-followups'], queryFn: () => api<{ events: FollowUp[] }>('/api/ideas/followups') });
-  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<string | null>(null);
   const all = q.data?.events ?? [];
   const paged = usePaged(all);
-  const chosen = all.filter((e) => picked.has(e.campaign_id));
-  const toggle = (id: string) => { const n = new Set(picked); if (n.has(id)) n.delete(id); else n.add(id); setPicked(n); };
-  const prompt = () => createPrompt(`It's an Event follow-up for these past events: ${chosen.map((e) => `"${cleanName(e.name)}" on ${e.date} (Salesforce campaign ${e.campaign_id})`).join('; ')}.
-People in my book who came (member status Attended, Attended On-demand or Visited Booth) get a thank-you and a next step; people who registered and didn't come (No Show) get the recording or a short catch-up.
-Members are in SNOW_CERTIFIED.SALESFORCE_CAMPAIGN_MEMBER.DD_SALESFORCE_CAMPAIGN_MEMBER. Skip anyone I've emailed since the event.`);
   return (
     <>
-      <div className="row spread">
-        <p className="muted small" style={{ margin: 0 }}>
-          Events and webinars from the last 45 days that people in your book came to or registered for and missed. Pick one or several
-          and Cortex Code writes one follow-up: thanks and a next step for people who came, the recording for people who didn&apos;t.
-        </p>
-        {chosen.length > 0 && <CopyButton primary label={`Create follow-up for ${plural(chosen.length, 'event')}`} text={prompt()} />}
-      </div>
       <ErrorNote error={q.error} />
       {!q.data && !q.error && <Loader messages={['Finding who came to recent events']} />}
       {q.data && !all.length && <div className="empty">Nobody in your book came to or missed a Snowflake event in the last 45 days.</div>}
@@ -397,13 +393,10 @@ Members are in SNOW_CERTIFIED.SALESFORCE_CAMPAIGN_MEMBER.DD_SALESFORCE_CAMPAIGN_
         {paged.anchor}
         <table className="due-table">
           <tbody>
-            <tr><th></th><th>Date</th><th>Event</th><th>Came</th><th>Missed</th><th>Accounts</th><th></th></tr>
+            <tr><th>Date</th><th>Event</th><th>Came</th><th>Missed</th><th>Accounts</th><th></th></tr>
             {paged.rows.map((e) => (
               <Fragment key={e.campaign_id}>
                 <tr className="contact-row" onClick={() => setOpen(open === e.campaign_id ? null : e.campaign_id)}>
-                  <td onClick={(x) => x.stopPropagation()}>
-                    <input type="checkbox" aria-label={`Pick ${cleanName(e.name)}`} checked={picked.has(e.campaign_id)} onChange={() => toggle(e.campaign_id)} />
-                  </td>
                   <td className="nowrap">{day(e.date)}</td>
                   <td>{e.url ? <a href={e.url} target="_blank" rel="noreferrer" onClick={(x) => x.stopPropagation()}>{cleanName(e.name)}</a> : cleanName(e.name)} <span className="muted small">{e.kind}</span></td>
                   <td>{e.came || ''}</td>
@@ -412,7 +405,7 @@ Members are in SNOW_CERTIFIED.SALESFORCE_CAMPAIGN_MEMBER.DD_SALESFORCE_CAMPAIGN_
                   <td><button className="link small" aria-expanded={open === e.campaign_id}>{open === e.campaign_id ? 'Hide people' : plural(e.people.length, 'person', 'people')}</button></td>
                 </tr>
                 {open === e.campaign_id && (
-                  <tr className="contact-history"><td colSpan={7}>
+                  <tr className="contact-history"><td colSpan={6}>
                     <table>
                       <tbody>
                         <tr><th>Name</th><th>Title</th><th>Account</th><th>Level</th><th>Status</th></tr>
