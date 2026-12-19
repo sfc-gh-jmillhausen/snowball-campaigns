@@ -233,6 +233,11 @@ button.link:hover { color: var(--navy); }
 .contact-history td { background: var(--panel); }
 .pager { margin-top: 8px; }
 .pager .row.tight { gap: 8px; align-items: center; }
+.pages { display: flex; gap: 4px; align-items: center; }
+.pages button { min-width: 30px; padding: 3px 8px; font-size: 12px; }
+.pages button.on { background: var(--fill); border-color: var(--fill); color: #fff; font-weight: 600; }
+.pager select { padding: 3px 6px; font-size: 12px; }
+.bmore { display: block; margin: 6px auto 2px; }
 .filter-table td button { white-space: nowrap; }
 .went-out { margin: 8px 0 16px; }
 .went-out .examples { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; margin-top: 8px; }

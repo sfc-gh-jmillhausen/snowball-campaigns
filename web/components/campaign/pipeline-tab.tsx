@@ -8,6 +8,8 @@ import type { Card } from '@/lib/board';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 
+const PAGE = 50;
+
 type Board = { stages: { id: string; name: string }[]; cards: Card[]; counts: Record<string, number> };
 
 export function PipelineTab({ id }: { id: string }) {
@@ -20,6 +22,7 @@ export function PipelineTab({ id }: { id: string }) {
   const [tier, setTier] = useState('');
   const [side, setSide] = useState('');
   const [term, setTerm] = useState('');
+  const [more, setMore] = useState<Record<string, number>>({});
   const move = useMutation({
     mutationFn: ({ emails, stage }: { emails: string[]; stage: string }) => api(`/api/campaigns/${id}/board`, { body: { emails, stage } }),
     // Move the cards right away; the save and the reload happen behind it.
@@ -104,7 +107,7 @@ export function PipelineTab({ id }: { id: string }) {
             }}>
             <div className="bcol-head row spread"><b>{s.name}</b><span className="muted small">{(counts[s.id] ?? 0).toLocaleString()}</span></div>
             <div className="bcol-body">
-              {shown.filter((c) => c.stage === s.id).slice(0, 150).map((c) => {
+              {shown.filter((c) => c.stage === s.id).slice(0, more[s.id] ?? PAGE).map((c) => {
                 const on = picked.has(c.email);
                 return (
                   <div key={c.email} className={`bcard ${dragging?.includes(c.email) ? 'dragging' : ''}`} role="button" tabIndex={0} aria-pressed={on}
@@ -128,6 +131,11 @@ export function PipelineTab({ id }: { id: string }) {
                 );
               })}
               {!counts[s.id] && <div className="bempty small muted">Nobody here</div>}
+              {(counts[s.id] ?? 0) > (more[s.id] ?? PAGE) && (
+                <button className="link small bmore" onClick={() => setMore({ ...more, [s.id]: (more[s.id] ?? PAGE) + PAGE })}>
+                  Show {Math.min(PAGE, (counts[s.id] ?? 0) - (more[s.id] ?? PAGE))} more of {(counts[s.id] ?? 0).toLocaleString()}
+                </button>
+              )}
             </div>
           </div>
           );

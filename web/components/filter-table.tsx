@@ -2,6 +2,7 @@
 
 import type React from 'react';
 import { useMemo, useState } from 'react';
+import { usePaged } from '@/components/pager';
 
 export type Col<T> = {
   key: string;
@@ -13,12 +14,11 @@ export type Col<T> = {
 };
 
 /** A table with a quick filter under every column header, one page at a time. */
-export function FilterTable<T>({ rows, cols, rowKey, pageSize = 50, onRow }: {
+export function FilterTable<T>({ rows, cols, rowKey, pageSize = 25, onRow }: {
   rows: T[]; cols: Col<T>[]; rowKey: (row: T) => string; pageSize?: number; onRow?: (row: T) => void;
 }) {
   const [f, setFilters] = useState<Record<string, string>>({});
-  const [page, setPage] = useState(0);
-  const setF = (next: Record<string, string>) => { setFilters(next); setPage(0); };
+  const setF = (next: Record<string, string>) => setFilters(next);
   const options = useMemo(() => Object.fromEntries(cols.filter((c) => c.filter === 'pick').map((c) => {
     const counts = new Map<string, number>();
     for (const r of rows) counts.set(c.value(r), (counts.get(c.value(r)) ?? 0) + 1);
@@ -31,11 +31,10 @@ export function FilterTable<T>({ rows, cols, rowKey, pageSize = 50, onRow }: {
     return c.filter === 'pick' ? v === want : v.toLowerCase().includes(want.toLowerCase());
   })), [rows, cols, f]);
   const active = Object.values(f).some(Boolean);
-  const pages = Math.max(1, Math.ceil(shown.length / pageSize));
-  const at = Math.min(page, pages - 1);
-  const from = at * pageSize;
+  const paged = usePaged(shown, { size: pageSize, reset: JSON.stringify(f) });
   return (
     <>
+      {paged.anchor}
       <table className="filter-table">
         <thead>
           <tr>{cols.map((c) => <th key={c.key}>{c.label}</th>)}</tr>
@@ -56,7 +55,7 @@ export function FilterTable<T>({ rows, cols, rowKey, pageSize = 50, onRow }: {
           </tr>
         </thead>
         <tbody>
-          {shown.slice(from, from + pageSize).map((r) => (
+          {paged.rows.map((r) => (
             <tr key={rowKey(r)} onClick={onRow ? () => onRow(r) : undefined} style={onRow ? { cursor: 'pointer' } : undefined}>
               {cols.map((c) => <td key={c.key}>{c.cell ? c.cell(r) : c.value(r)}</td>)}
             </tr>
@@ -64,20 +63,10 @@ export function FilterTable<T>({ rows, cols, rowKey, pageSize = 50, onRow }: {
           {!shown.length && <tr><td colSpan={cols.length} className="muted">Nobody matches these filters.</td></tr>}
         </tbody>
       </table>
-      <div className="row spread muted small pager">
-        <span>
-          {shown.length ? `${(from + 1).toLocaleString()} to ${Math.min(from + pageSize, shown.length).toLocaleString()} of ${shown.length.toLocaleString()}` : '0'}
-          {active ? ` (filtered from ${rows.length.toLocaleString()})` : ''}
-          {active && <> <button className="link" onClick={() => setF({})}>Clear filters</button></>}
-        </span>
-        {pages > 1 && (
-          <span className="row tight">
-            <button disabled={at === 0} onClick={() => setPage(at - 1)}>Previous</button>
-            <span>Page {at + 1} of {pages}</span>
-            <button disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>Next</button>
-          </span>
-        )}
-      </div>
+      {paged.pager(<>
+        {active ? ` (filtered from ${rows.length.toLocaleString()})` : ''}
+        {active && <> <button className="link" onClick={() => setF({})}>Clear filters</button></>}
+      </>)}
     </>
   );
 }

@@ -146,7 +146,7 @@ function Board({ people, onOpen, onMove }: { people: Contact[]; onOpen: (email: 
                 </div>
               ))}
               {list.length > limit && (
-                <button className="link small" onClick={() => setMore({ ...more, [s.id]: limit + PAGE })}>Show {Math.min(PAGE, list.length - limit)} more</button>
+                <button className="link small bmore" onClick={() => setMore({ ...more, [s.id]: limit + PAGE })}>Show {Math.min(PAGE, list.length - limit)} more of {list.length.toLocaleString()}</button>
               )}
               {!list.length && <div className="bempty small muted">Nobody here</div>}
             </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import { FilterTable, type Col } from '@/components/filter-table';
+import { usePaged } from '@/components/pager';
 import { Loader } from '@/components/loader';
 import { ErrorNote, Shell } from '@/components/shell';
 import { api, createPrompt, eventName, when } from '@/lib/client';
@@ -176,7 +177,7 @@ function Events() {
       <ErrorNote error={events.error} />
       {!events.data && !events.error && <Loader messages={['Finding events that fit your book']} />}
       {events.data && !events.data.events.length && <div className="empty">No upcoming events in {geo} fit your book right now.</div>}
-      {events.data && events.data.events.length > 0 && <FilterTable rows={events.data.events} cols={cols} rowKey={(e) => e.url + e.date} pageSize={20} />}
+      {events.data && events.data.events.length > 0 && <FilterTable rows={events.data.events} cols={cols} rowKey={(e) => e.url + e.date} />}
     </>
   );
 }
@@ -202,13 +203,11 @@ function Accounts() {
   const [open, setOpen] = useState<string | null>(null);
   const [term, setTerm] = useState('');
   const [renewing, setRenewing] = useState(false);
-  const [page, setPage] = useState(0);
   const all = due.data?.accounts ?? [];
   const soon = (a: Due) => !!a.renewal && Date.parse(`${a.renewal}T12:00:00Z`) - Date.now() <= 90 * 86400_000;
   const renewCount = all.filter(soon).length;
   const shown = all.filter((a) => (!term || a.account.toLowerCase().includes(term.toLowerCase())) && (!renewing || soon(a)));
-  const pages = Math.max(1, Math.ceil(shown.length / 25));
-  const at = Math.min(page, pages - 1);
+  const paged = usePaged(shown, { reset: `${term}|${renewing}` });
   const chosen = all.filter((a) => picked.has(a.account_id));
   const toggle = (id: string) => { const n = new Set(picked); if (n.has(id)) n.delete(id); else n.add(id); setPicked(n); };
   const days = due.data?.due_days ?? 60;
@@ -231,10 +230,10 @@ function Accounts() {
         <>
           <div className="row tight" style={{ margin: '8px 0' }}>
             <input aria-label="Find an account" placeholder="Find an account" value={term} style={{ width: 280 }}
-              onChange={(e) => { setTerm(e.target.value); setPage(0); }} />
+              onChange={(e) => setTerm(e.target.value)} />
             {renewCount > 0 && (
               <div className="chips">
-                <button className={renewing ? 'on' : ''} aria-pressed={renewing} onClick={() => { setRenewing(!renewing); setPage(0); }}>
+                <button className={renewing ? 'on' : ''} aria-pressed={renewing} onClick={() => setRenewing(!renewing)}>
                   Renewing in 90 days <span className="muted small">{renewCount}</span>
                 </button>
               </div>
@@ -243,7 +242,7 @@ function Accounts() {
           <table className="due-table">
             <tbody>
               <tr><th></th><th>Account</th><th>Who knows you</th><th>Leaders not emailed</th><th>Last contacted</th><th>Renewal</th><th></th></tr>
-              {shown.slice(at * 25, at * 25 + 25).map((a) => (
+              {paged.rows.map((a) => (
                 <Fragment key={a.account_id}>
                   <tr className="contact-row" onClick={() => setOpen(open === a.account_id ? null : a.account_id)}>
                     <td onClick={(e) => e.stopPropagation()}>
@@ -276,16 +275,7 @@ function Accounts() {
               ))}
             </tbody>
           </table>
-          <div className="row spread muted small pager">
-            <span>{shown.length.toLocaleString()} accounts</span>
-            {pages > 1 && (
-              <span className="row tight">
-                <button disabled={at === 0} onClick={() => setPage(at - 1)}>Previous</button>
-                <span>Page {at + 1} of {pages}</span>
-                <button disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>Next</button>
-              </span>
-            )}
-          </div>
+          {paged.pager()}
         </>
       )}
     </>
@@ -334,16 +324,19 @@ function Regulars() {
   const q = useQuery({ queryKey: ['ideas-regulars'], queryFn: () => api<{ days: number; people: Regular[] }>('/api/ideas/regulars') });
   const [open, setOpen] = useState<string | null>(null);
   const all = q.data?.people ?? [];
+  const paged = usePaged(all);
   return (
     <>
       <ErrorNote error={q.error} />
       {!q.data && !q.error && <Loader messages={['Counting who comes to events']} />}
       {q.data && !all.length && <div className="empty">Nobody in your book came to two or more events in the last year.</div>}
       {all.length > 0 && (
+        <>
+        {paged.anchor}
         <table className="due-table">
           <tbody>
             <tr><th>Name</th><th>Account</th><th>Events</th><th>Last came</th><th>Relationship</th></tr>
-            {all.map((r) => (
+            {paged.rows.map((r) => (
               <Fragment key={r.email}>
                 <tr>
                   <td><a href={`/contacts/${encodeURIComponent(r.email)}`}>{r.name}</a><div className="muted small">{r.title}</div></td>
@@ -367,6 +360,8 @@ function Regulars() {
             ))}
           </tbody>
         </table>
+        {paged.pager()}
+        </>
       )}
     </>
   );
@@ -379,6 +374,7 @@ function ByEvent() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<string | null>(null);
   const all = q.data?.events ?? [];
+  const paged = usePaged(all);
   const chosen = all.filter((e) => picked.has(e.campaign_id));
   const toggle = (id: string) => { const n = new Set(picked); if (n.has(id)) n.delete(id); else n.add(id); setPicked(n); };
   const prompt = () => createPrompt(`It's an Event follow-up for these past events: ${chosen.map((e) => `"${cleanName(e.name)}" on ${e.date} (Salesforce campaign ${e.campaign_id})`).join('; ')}.
@@ -397,10 +393,12 @@ Members are in SNOW_CERTIFIED.SALESFORCE_CAMPAIGN_MEMBER.DD_SALESFORCE_CAMPAIGN_
       {!q.data && !q.error && <Loader messages={['Finding who came to recent events']} />}
       {q.data && !all.length && <div className="empty">Nobody in your book came to or missed a Snowflake event in the last 45 days.</div>}
       {all.length > 0 && (
+        <>
+        {paged.anchor}
         <table className="due-table">
           <tbody>
             <tr><th></th><th>Date</th><th>Event</th><th>Came</th><th>Missed</th><th>Accounts</th><th></th></tr>
-            {all.map((e) => (
+            {paged.rows.map((e) => (
               <Fragment key={e.campaign_id}>
                 <tr className="contact-row" onClick={() => setOpen(open === e.campaign_id ? null : e.campaign_id)}>
                   <td onClick={(x) => x.stopPropagation()}>
@@ -435,6 +433,8 @@ Members are in SNOW_CERTIFIED.SALESFORCE_CAMPAIGN_MEMBER.DD_SALESFORCE_CAMPAIGN_
             ))}
           </tbody>
         </table>
+        {paged.pager()}
+        </>
       )}
     </>
   );
@@ -452,6 +452,7 @@ function Moves() {
   const counts = { promoted: 0, joined: 0, left: 0 };
   for (const m of all) counts[m.kind]++;
   const shown = all.filter((m) => kind === 'all' || m.kind === kind);
+  const paged = usePaged(shown, { reset: kind });
   const chosen = all.filter((m) => picked.has(m.person_id) && m.email && m.kind !== 'left');
   const toggle = (id: string) => { const n = new Set(picked); if (n.has(id)) n.delete(id); else n.add(id); setPicked(n); };
   const change = (m: Move) => m.kind === 'promoted' ? (m.from_title ? `Was ${m.from_title}` : 'New title')
@@ -480,10 +481,11 @@ Congratulate them on the new role and offer one useful thing for it. Don't menti
               </button>
             ))}
           </div>
+          {paged.anchor}
           <table className="due-table">
             <tbody>
               <tr><th></th><th>Name</th><th>Title</th><th>Account</th><th>Change</th><th>When</th><th>Relationship</th></tr>
-              {shown.map((m) => (
+              {paged.rows.map((m) => (
                 <tr key={m.person_id}>
                   <td>{m.kind !== 'left' && m.email && (
                     <input type="checkbox" aria-label={`Pick ${m.name}`} checked={picked.has(m.person_id)} onChange={() => toggle(m.person_id)} />
@@ -502,6 +504,7 @@ Congratulate them on the new role and offer one useful thing for it. Don't menti
               ))}
             </tbody>
           </table>
+          {paged.pager()}
         </>
       )}
     </>
