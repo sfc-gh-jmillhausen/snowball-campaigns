@@ -9,6 +9,7 @@
   "links": [{"label": "Register", "url": "https://..."}],
   "event": {"name": "...", "date": "2026-12-09", "url": "https://...",   events only
             "time": "10:00", "timezone": "America/Los_Angeles", "where": "Venue, city | Virtual"},
+  "send_on": "2027-01-04",             optional: when the user wants the first email to go out
   "audience": {
     "owners": ["Avery Owner"],          account owners (defaults to your book)
     "segments": ["customer", "prospect"],
@@ -16,6 +17,7 @@
     "tiers": ["ic", "leader"],
     "sides": ["technical", "business"],
     "accounts": [],                      optional Salesforce account ids to narrow to
+    "exclude_accounts": [],              optional Salesforce account ids or exact account names to leave out
     "max_per_account": 25
   },
   "variants": {                          first email, by persona key (see audience.persona)
@@ -43,6 +45,13 @@ SEGMENTS = {"customer", "prospect"}
 TIERS = {"ic", "leader"}
 SIDES = {"technical", "business"}
 VARIANT_KEYS = {f"{t}_{s}" for t in TIERS for s in SIDES} | {"leader", "ic", "technical", "business", "default"}
+# Every field the kit and the app read. Anything else is a typo or an invented field that would be
+# silently ignored (an account the user asked to leave out still getting the email), so it's an error.
+FIELDS = {"id", "name", "type", "theme", "cta", "links", "event", "send_on", "audience", "variants",
+          "followups", "created_at", "imported", "series"}
+AUDIENCE_FIELDS = {"owners", "segments", "include_leads", "tiers", "sides", "accounts", "exclude_accounts",
+                   "max_per_account"}
+EVENT_FIELDS = {"name", "date", "url", "time", "timezone", "where"}
 
 
 def campaigns_dir():
@@ -82,7 +91,7 @@ def new(name, kind, profile, month=None):
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     if kind == "event":
-        spec["event"] = {"name": "", "date": "", "url": ""}
+        spec["event"] = {"name": "", "date": "", "url": "", "time": "", "timezone": "", "where": ""}
     save(spec)
     return spec
 
@@ -106,12 +115,33 @@ def type_problems(spec):
     t = TYPE_DEFS.get(LEGACY_TYPES.get(spec.get("type"), spec.get("type")))
     if not t:
         return [f"type must be one of: {', '.join(x['label'] for x in CAMPAIGN_TYPES['types'])}"]
+    have = _have(spec)
+    return [CAMPAIGN_TYPES["checks"][k] for k in t["required"] if not have.get(k)]
+
+
+def type_warnings(spec):
+    """Recommended details still missing (an invite with no start time). Shown, never blocking."""
+    t = TYPE_DEFS.get(LEGACY_TYPES.get(spec.get("type"), spec.get("type")))
+    if not t or locked_steps(spec):
+        return []
+    have = _have(spec)
+    return [CAMPAIGN_TYPES["checks"][k] for k in t["recommended"] if k in CAMPAIGN_TYPES["checks"] and not have.get(k)]
+
+
+def _have(spec):
     ev, links = spec.get("event") or {}, [l for l in spec.get("links") or [] if _https(l.get("url"))]
-    have = {"event.name": bool(ev.get("name")), "event.date": bool(ev.get("date")),
-            "event.link": _https(ev.get("url")) or bool(links), "link": bool(links),
+    return {"event.name": bool(ev.get("name")), "event.date": bool(ev.get("date")),
+            "event.url": _https(ev.get("url")) or bool(links), "link": bool(links),
+            "event.time": bool(ev.get("time")), "event.timezone": bool(ev.get("timezone")),
+            "event.where": bool(ev.get("where")),
             "theme": bool(str(spec.get("theme") or "").strip()),
             "link_or_ask": bool(links) or bool(str(spec.get("cta") or "").strip())}
-    return [CAMPAIGN_TYPES["checks"][k] for k in t["required"] if not have.get(k)]
+
+
+def max_followups(spec, profile):
+    """Follow-ups allowed: the type's cap (campaign_types.json) or the profile limit, whichever is lower."""
+    t = TYPE_DEFS.get(LEGACY_TYPES.get(spec.get("type"), spec.get("type"))) or {}
+    return min(int(t.get("max_followups", 3)), int(profile["limits"]["max_followups"]))
 
 
 def save(spec):
@@ -138,6 +168,18 @@ def validate(spec, profile, *, need_copy=True):
     if LEGACY_TYPES.get(spec.get("type"), spec.get("type")) not in TYPES:
         p.append(f"type must be one of {sorted(TYPES)}")
     a = spec.get("audience") or {}
+    for where, fields, allowed in (("", spec, FIELDS), ("audience.", a, AUDIENCE_FIELDS),
+                                   ("event.", spec.get("event") or {}, EVENT_FIELDS)):
+        for key in sorted(set(fields) - allowed):
+            p.append(f"unknown field {where}{key} (allowed: {', '.join(sorted(allowed))})")
+    for key in ("accounts", "exclude_accounts"):
+        if not isinstance(a.get(key) or [], list) or not all(isinstance(x, str) and x.strip() for x in a.get(key) or []):
+            p.append(f"audience.{key} must be a list of Salesforce account ids" + (" or account names" if key == "exclude_accounts" else ""))
+    if spec.get("send_on"):
+        try:
+            date.fromisoformat(str(spec["send_on"]))
+        except ValueError:
+            p.append("send_on must be a date like 2027-01-04")
     if not a.get("owners"):
         p.append("audience.owners is empty (whose book?)")
     if not set(a.get("segments") or []) or set(a.get("segments") or []) - SEGMENTS:
@@ -167,9 +209,11 @@ def validate(spec, profile, *, need_copy=True):
             if not v.get("paragraphs"):
                 p.append(f"variant {key}: paragraphs missing")
     followups = spec.get("followups") or []
-    cap = profile["limits"]["max_followups"]
+    # Follow-ups that already went out (imported) never count against a lower cap.
+    cap = max(max_followups(spec, profile), sum(1 for f in followups if f.get("locked")))
     if len(followups) > cap:
-        p.append(f"{len(followups)} follow-ups; the limit is {cap} per campaign")
+        label = (TYPE_DEFS.get(LEGACY_TYPES.get(spec.get("type"), spec.get("type"))) or {}).get("label", "this campaign")
+        p.append(f"{len(followups)} follow-ups; the limit is {cap} for {label}")
     gap = profile["limits"]["followup_gap_business_days"]
     for i, f in enumerate(followups, 2):
         if f.get("locked"):

@@ -7,6 +7,7 @@ Hard blocks, no override flag anywhere in the kit:
   first email from you in the last `campaign_gap_days` (default 28).
 ZeroBounce runs after this (verify step) so credits are only spent on people still in.
 """
+import re
 from collections import Counter
 
 from .audience import PLACEHOLDER, company, first_name, looks_like_system, persona, variant_key
@@ -36,6 +37,7 @@ def evaluate(rows, spec, profile, history, now):
     included, excluded, warnings = [], [], []
     per_acct = Counter()
     seen = set()
+    left_out = {x.strip().lower() for x in a.get("exclude_accounts") or [] if x.strip()}
     # Leaders first so the per-account cap keeps the most senior people.
     rows = sorted(rows, key=lambda r: (r.get("ACCOUNT_ID") or "", persona(r)[0] != "leader", r.get("PERSON_ID") or ""))
     for r in rows:
@@ -43,6 +45,9 @@ def evaluate(rows, spec, profile, history, now):
         tier, side = persona(r)
         person = person_from_row(r)
         reason = _block(r, email, tier, side, a, history, gap, now, spec["id"], seen)
+        if left_out and ((r.get("ACCOUNT_ID") or "").lower() in left_out
+                         or (r.get("ACCOUNT_NAME") or "").strip().lower() in left_out):
+            reason = "Account you asked to leave out"
         if reason is None and not person["first"]:
             reason = "No first name for the greeting"
         if reason is None and variants:
@@ -50,7 +55,7 @@ def evaluate(rows, spec, profile, history, now):
             if person["variant"] is None:
                 reason = f"No email variant for {tier}/{side}"
         if reason is None and per_acct[r["ACCOUNT_ID"]] >= per_account:
-            reason = f"Account cap ({per_account} per account)"
+            reason = f"Over {per_account} people at this account (most senior kept)"
         if reason:
             excluded.append({**person, "reason": reason})
             continue
@@ -58,7 +63,7 @@ def evaluate(rows, spec, profile, history, now):
         per_acct[r["ACCOUNT_ID"]] += 1
         if r.get("ACCOUNT_SDR_NAME"):
             person["bdr"] = r["ACCOUNT_SDR_NAME"]
-            warnings.append(f"{person['account']}: BDR {r['ACCOUNT_SDR_NAME']} is assigned; give them a heads-up")
+            warnings.append(f"{person['account']}: {bdr_name(r['ACCOUNT_SDR_NAME'])} is the BDR there; give them a heads-up")
         included.append(person)
     return included, excluded, sorted(set(warnings))
 
@@ -109,11 +114,17 @@ def history_block(email, history, gap, now, campaign_id):
 
 
 def persona_block(tier, side, a):
+    # Plain words: these reasons are shown to the user as is.
     if tier not in (a.get("tiers") or []):
-        return f"Not in chosen tiers ({tier})"
+        return "Not a manager or above (you picked leaders)" if tier == "ic" else "Manager or above (you picked individual contributors)"
     if side not in (a.get("sides") or []):
-        return f"Not in chosen sides ({side})"
+        return "Business role (you picked technical)" if side == "business" else "Technical role (you picked business)"
     return None
+
+
+def bdr_name(name):
+    """Salesforce user names carry a role suffix ("Jane Doe-BDR", "Sam Lee-MGR"); people don't."""
+    return re.sub(r"\s*-\s*(BDR|SDR|MGR|ADR)\s*$", "", str(name or "").strip(), flags=re.I)
 
 
 def summary(included, excluded):

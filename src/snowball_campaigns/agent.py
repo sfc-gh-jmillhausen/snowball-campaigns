@@ -944,6 +944,8 @@ def publish_campaign(cid, sh=None):
     sh.push(payload)
     out = {"published": cid, "new": not remote,
            "note": "Edited follow-ups wait for your approval in the app." if remote else "Open it in the Snowball app."}
+    if specs.type_warnings(local):
+        out["worth_adding"] = specs.type_warnings(local)
     if missing:
         out["still_needed"] = missing
         out["note"] = "Published as a draft. It can't be sent until these are filled in: " + "; ".join(missing)

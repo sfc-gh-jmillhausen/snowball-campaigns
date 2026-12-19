@@ -13,7 +13,7 @@ type Owner = { name: string; email: string | null; accounts: number; people: num
 type AccountPreview = { id: string; name: string; contacts: number };
 type MeData = {
   me: { login: string; email: string; name: string };
-  profile: { first_name: string; book: string[]; onboarded_at: string | null; test_onboarding?: boolean } | null;
+  profile: { first_name: string; book: string[]; onboarded_at: string | null; test_onboarding?: boolean; timezone?: string } | null;
   detected: { role: string | null; owners: Owner[] };
   book: Owner[];
   requests: { owner_name: string; state: 'PENDING' | 'APPROVED' | 'DECLINED' }[];
@@ -101,7 +101,7 @@ export default function Welcome() {
           {step === ACCOUNTS && book && (
             <You data={data} book={book} setBook={setBook} first={first} setFirst={setFirst} />
           )}
-          {step === steps.length - 1 && <Connect data={data} onDone={async () => {
+          {step === steps.length - 1 && <Connect data={data} book={book ?? []} onDone={async () => {
             const saved = await save.mutateAsync(true) as { profile: MeData['profile'] } | null;
             finishTestOnboarding();
             // The page frame reads this same cached profile and would send a just-finished user back
@@ -251,11 +251,14 @@ function How({ i }: { i: number }) {
   );
 }
 
-function Connect({ data, onDone, busy }: { data: MeData; onDone: () => void; busy: boolean }) {
+function Connect({ data, book, onDone, busy }: { data: MeData; book: Owner[]; onDone: () => void; busy: boolean }) {
   const { data: live } = useQuery({ queryKey: ['sender'], queryFn: () => api<{ sender: Heartbeat; state_schema: string }>('/api/sender'), refetchInterval: 5_000 });
   const connected = senderConnected(live?.sender ?? data.sender);
   const [copied, setCopied] = useState(false);
-  const prompt = useMemo(() => connectPrompt(data.me.email, live?.state_schema ?? ''), [data.me.email, live?.state_schema]);
+  const prompt = useMemo(() => connectPrompt({
+    email: data.me.email, name: data.me.name, stateSchema: live?.state_schema ?? '', book: book.map((b) => b.name),
+    role: data.detected.role, timezone: data.profile?.timezone, appUrl: window.location.origin,
+  }), [data, live?.state_schema, book]);
   return (
     <>
       <p className="muted">

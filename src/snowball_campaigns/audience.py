@@ -49,6 +49,11 @@ def build_sql(spec, pad=False):
     ]
     if a.get("accounts"):
         where.append(f"ACCOUNT_ID IN ({', '.join(lit(x) for x in a['accounts'])})")
+    if a.get("exclude_accounts"):
+        # Ids or exact account names; the guardrails check the same list again when the rows load.
+        out = [x.strip() for x in a["exclude_accounts"] if x.strip()]
+        where.append(f"NOT (ACCOUNT_ID IN ({', '.join(lit(x) for x in out)}) "
+                     f"OR LOWER(ACCOUNT_NAME) IN ({', '.join(lit(x.lower()) for x in out)}))")
     body = (f"SELECT {', '.join(COLUMNS)}\nFROM {TABLE}\nWHERE " + "\n  AND ".join(where) +
             "\nQUALIFY ROW_NUMBER() OVER (PARTITION BY LOWER(EMAIL) ORDER BY IFF(TYPE = 'Contact', 0, 1), PERSON_ID) = 1")
     if not pad:

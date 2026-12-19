@@ -12,7 +12,7 @@ import { useEffect, useState } from 'react';
 
 type MeData = {
   me: { email: string; name: string };
-  profile: { first_name: string; book: string[]; limits: Limits; required_tests: string[]; role: string | null;
+  profile: { first_name: string; book: string[]; limits: Limits; required_tests: string[]; role: string | null; timezone?: string;
     signature: { html: string; text: string; imported_at: string } | null } | null;
   sender: Heartbeat;
   admin?: boolean;
@@ -46,7 +46,10 @@ export default function Settings() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['me-full'] }),
   });
   const live = useQuery({ queryKey: ['sender'], queryFn: () => api<{ sender: Heartbeat; state_schema: string }>('/api/sender') });
-  const prompt = data ? connectPrompt(data.me.email, live.data?.state_schema ?? '') : '';
+  const prompt = data ? connectPrompt({
+    email: data.me.email, name: data.me.name, stateSchema: live.data?.state_schema ?? '', book: data.profile?.book,
+    role: data.profile?.role, timezone: data.profile?.timezone, appUrl: typeof window === 'undefined' ? undefined : window.location.origin,
+  }) : '';
   const neverConnected = !(live.data?.sender ?? data?.sender);
   return (
     <Shell>

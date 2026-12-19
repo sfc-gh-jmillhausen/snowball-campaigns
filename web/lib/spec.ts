@@ -1,18 +1,19 @@
 /** Campaign spec: mirrors src/snowball_campaigns/spec.py (the sender reads the same JSON). */
 import type { Limits } from '@/lib/limits';
 import type { Series } from '@/lib/series';
-import { CAMPAIGN_TYPES, normalType, TYPE_IDS } from '@/lib/campaign-types';
+import { CAMPAIGN_TYPES, normalType, typeDef, TYPE_IDS } from '@/lib/campaign-types';
 
 export type Variant = { subject?: string; paragraphs?: string[]; why?: string; locked?: boolean };
 export type Followup = { after_business_days: number; locked?: boolean; variants: Record<string, Variant> };
 export type Spec = {
   id: string;
   name: string;
-  type: 'event' | 'update' | 'content' | 'meeting' | 'campaign';   // lib/campaign-types.json; 'campaign' is legacy
+  type: 'event' | 'event_followup' | 'update' | 'content' | 'checkin' | 'meeting' | 'campaign';   // lib/campaign-types.json; 'campaign' is legacy
   theme?: string;
   cta?: string;
   links?: { label: string; url: string }[];
   event?: { name: string; date: string; url: string; time?: string; timezone?: string; where?: string };
+  send_on?: string;             // when the user wants the first email to go out (YYYY-MM-DD)
   audience: {
     owners: string[];
     segments: string[];
@@ -20,6 +21,7 @@ export type Spec = {
     tiers: string[];
     sides: string[];
     accounts: string[];
+    exclude_accounts?: string[];   // Salesforce account ids or exact names to leave out
     max_per_account: number;
   };
   variants: Record<string, Variant>;
@@ -94,7 +96,9 @@ export function validate(spec: Spec, limits: Limits, needCopy = true): string[] 
     }
   }
   const followups = spec.followups ?? [];
-  if (followups.length > limits.max_followups) p.push(`${followups.length} follow-ups; the limit is ${limits.max_followups}`);
+  // Same rule as spec.max_followups: the type's cap or the profile limit, and sent follow-ups never count against it.
+  const cap = Math.max(Math.min(typeDef(spec.type)?.max_followups ?? 3, limits.max_followups), followups.filter((f) => f.locked).length);
+  if (followups.length > cap) p.push(`${followups.length} follow-ups; the limit is ${cap} for ${typeDef(spec.type)?.label ?? 'this campaign'}`);
   followups.forEach((f, i) => {
     if (f.locked) return;
     if (Number(f.after_business_days ?? 0) < limits.followup_gap_business_days)

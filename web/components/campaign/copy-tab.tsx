@@ -138,6 +138,8 @@ function Brief({ spec }: { spec: Spec }) {
   ];
   if (ev && (ev.name || ev.date)) rows.push(['Event', [ev.name, ev.date, [ev.time, ev.timezone].filter(Boolean).join(' '), ev.where].filter(Boolean).join(', ')]);
   if (ev?.url) rows.push(['Registration', <a key="reg" href={ev.url} target="_blank" rel="noreferrer">{ev.url}</a>]);
+  if (spec.send_on) rows.push(['First email', `From ${new Date(`${spec.send_on}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`]);
+  if (spec.audience?.exclude_accounts?.length) rows.push(['Left out', spec.audience.exclude_accounts.join(', ')]);
   if (spec.links?.length) rows.push(['Links', <ul key="links" className="tight-list">{spec.links.map((l) => <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer">{l.label}</a></li>)}</ul>]);
   return (
     <table className="brief"><tbody>{rows.map(([label, value]) => <tr key={label}><th>{label}</th><td>{value}</td></tr>)}</tbody></table>

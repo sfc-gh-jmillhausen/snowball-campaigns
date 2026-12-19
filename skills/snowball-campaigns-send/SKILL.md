@@ -10,7 +10,8 @@ description: "Test and send a snowball-campaigns campaign: deliverability tests 
 - Never send real campaign copy to real people as a "test". Tests go only to mail-tester, GlockApps seeds and the user.
 - Never edit `tests.json`, the verification cache, the do-not-email list or sender state to get past a gate.
   If a gate blocks, fix the cause (copy, audience reload, verification) or stop.
-- Limits are fixed: one campaign per person per 28 days, max 3 follow-ups, weekdays 9 to 5.
+- Limits are fixed: one campaign per person per 28 days, follow-ups up to the type's limit (Check-in and
+  Event follow-up 1, Content share and Meeting request 2, others 3), weekdays 9 to 5.
   Daily cap: 300 emails/day by default; the user can change it in the app's Settings (1 to 1,000).
 - An unsubscribe request is final: `snowball-campaigns unsubscribe <email>` the same day.
 
@@ -22,8 +23,10 @@ emails and the follow-ups. Approving it also schedules the follow-ups, which the
 users there. The CLI steps below are for people without the app.
 
 ## 1. Deliverability tests (per step, per version)
-Every version that will be sent needs: lint pass + mail-tester score >= 8/10. Each step also needs
-one GlockApps test with inbox rate >= 70%. Results are tied to the exact copy; any edit resets them.
+The copy check always runs before anything sends. mail-tester and GlockApps are optional spot checks,
+required only when the profile's `required_tests` lists them (`snowball-campaigns doctor` shows it).
+When required: every version that will be sent needs a mail-tester score >= 8/10, and each step one
+GlockApps test with inbox rate >= 70%. Results are tied to the exact copy; any edit resets them.
 
 For each version (`<key>` from `campaign.json` variants), step 1 first:
 1. `snowball-campaigns test <id> --step 1 --variant <key> --kind mail-tester` writes a one-message test batch
@@ -56,7 +59,7 @@ address verified) and queues it. A follow-up the user edits waits until they app
 CLI only: `snowball-campaigns status <id>` shows per follow-up how many are ready now and why others are held
 (replied, bounced, auto-reply, not enough business days). When ready: test the follow-up copy (section 1
 with `--step 2`), then `snowball-campaigns batch <id> --step 2` and the same prepare / preview / approve.
-Never more than 3 follow-ups.
+Never more follow-ups than the type allows.
 
 ## 4. Replies and unsubscribes
 - `safe-email-send sync` then `snowball-campaigns replies <id>`. A reply holds that person in the sender

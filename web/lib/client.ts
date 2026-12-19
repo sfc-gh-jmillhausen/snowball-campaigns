@@ -44,13 +44,21 @@ export const eventName = (n: string) => n.replace(/^\[([^\]]+)\]\s*/, '$1: ').re
 
 export const pct = (n: number, d: number) => (d ? `${((100 * n) / d).toFixed(1)}%` : '0%');
 
-/** What you paste into Cortex Code to install and connect the sender. */
-export function connectPrompt(email: string, stateSchema: string): string {
-  return `Set up my Snowball Campaigns sender on this Mac for ${email}.
-Get the kit from ${KIT_REPO} (clone it to ~/snowball-campaigns, or pull if it's already there), run \`sh ~/snowball-campaigns/scripts/install.sh\`, then use the snowball-campaigns-setup skill in sender mode.
-Use my Snowhouse connection. The app's state schema is ${stateSchema}.
-Run every command yourself. For my Gmail app password, run the command that opens a Mac window for me to paste into; don't ask me to use Terminal or to paste it in chat. Email checks use the team's key from the app, so don't ask me for one.
-When setup is complete, offer the guided practice campaign: preview one fictional email to my own inbox and ask separately before approving or sending it.`;
+export type ConnectInfo = { email: string; stateSchema: string; name?: string; book?: string[]; role?: string | null;
+  timezone?: string; appUrl?: string };
+
+/** What you paste into Cortex Code to install and connect the sender. The first line is for the person;
+ *  the rest is what the setup skill needs, so it never has to guess their book or ask for their role. */
+export function connectPrompt(c: ConnectInfo): string {
+  const book = (c.book ?? []).filter(Boolean);
+  return `Set up Snowball on this Mac and connect my Gmail, then show me around and help me make my first campaign.
+
+For Cortex Code (use the snowball-campaigns-setup skill, web app mode):
+- Me: ${c.name ? `${c.name}, ` : ''}${c.email}${c.role ? `, role ${c.role}` : ''}${c.timezone ? `, time zone ${c.timezone}` : ''}
+- My book in the app: ${book.length ? book.join('; ') : 'not set yet (ask me to pick it in the app first)'}
+- App: ${c.appUrl ?? ''}  State schema: ${c.stateSchema}  Snowhouse connection: the SFCOGSOPS-SNOWHOUSE one
+- Kit: ${KIT_REPO} (clone to ~/snowball-campaigns, or pull if it's there), then run \`sh ~/snowball-campaigns/scripts/install.sh\`
+Run every command yourself and keep the technical details out of what you tell me. For my Gmail app password, open the Mac window for me to paste into; never ask me to use Terminal or paste it in chat. Email checks use the team's key from the app.`;
 }
 
 /** Campaigns are created and changed in Cortex Code, then published to the app. */

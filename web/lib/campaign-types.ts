@@ -21,7 +21,7 @@ export function typeProblems(spec: Spec): string[] {
   const ev = spec.event ?? { name: '', date: '', url: '' };
   const links = (spec.links ?? []).filter((l) => https(l.url));
   const have: Record<string, boolean> = {
-    'event.name': !!ev.name, 'event.date': !!ev.date, 'event.link': https(ev.url) || links.length > 0,
+    'event.name': !!ev.name, 'event.date': !!ev.date, 'event.url': https(ev.url) || links.length > 0,
     link: links.length > 0, theme: !!String(spec.theme ?? '').trim(),
     link_or_ask: links.length > 0 || !!String(spec.cta ?? '').trim(),
   };

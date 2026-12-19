@@ -1,192 +1,202 @@
 ---
 name: snowball-campaigns-setup
-description: "First-time setup for snowball-campaigns, the campaign email kit: install the CLI and sender, profile (name, book, limits), Gmail app password, signature, ZeroBounce, mail-tester and GlockApps keys, then a connection check and a test email to yourself. Use when someone says set up snowball-campaigns, install the campaign kit, or doctor fails."
+description: "First-time setup and onboarding for snowball-campaigns, the campaign email kit: install, profile, Gmail app password, signature, connecting to the Snowball web app, a readiness check, an optional practice email to yourself, a short tour of the app, then the first campaign. Use when someone says set up Snowball or snowball-campaigns, connect my Gmail, install the campaign kit, show me around Snowball, or doctor fails."
 ---
 
-# snowball-campaigns setup
+# Snowball setup and onboarding
 
-One-time, per person. Nothing here sends to customers.
+One-time, per person. Nothing here sends to customers. The goal: the person ends up connected, knows
+their way around the app, and is starting their first campaign, without ever seeing the machinery.
 
-Open with: "Welcome to Snowball. I'll connect your Gmail; the only thing I'll need from you is one
-password from Google. Then we can practice with one email to your own inbox. Nothing goes to customers
-during setup." Keep each update to one short sentence with the next action; don't repeat the full
-checklist at every step.
-
-**Two modes:**
-- **Sender mode**: the user came from the Snowball web app's "Connect your Gmail" prompt. It names their
-  email and the app's state schema. Follow "Sender mode" below. The app already knows their book and
-  limits, so skip the profile questions.
-- **Local mode** (no web app): follow "Steps".
+Open with: "Welcome to Snowball. I'll set everything up and connect your Gmail. The only thing I need
+from you is a one-time app code from Google (not your Google password). Then I'll show you around and
+we can make your first campaign. Nothing goes to customers during setup."
 
 ## Rules
-- Keep the machinery out of sight. The user is a salesperson: don't name tools, commands, files,
-  folders, schemas, keys, ZeroBounce, Keychain internals or "sender mode", and don't explain what
-  you're about to run. Say what's happening in their terms ("Connecting your Gmail..."). Explain how
-  it works only if they ask. If a step fails, fix it yourself; ask them only for what only they can do.
+- **Keep the machinery out of sight.** The user is a salesperson. In what you say, never name tools,
+  commands, files, folders, schemas, connections, keys, JSON, Keychain, ZeroBounce, "doctor", "sender
+  mode" or "web app mode", and don't explain what you're about to run. Say what's happening in their
+  terms ("Connecting your Gmail..."), one short sentence per step, without repeating the checklist.
+  Explain how it works only if they ask. If a step fails, fix it yourself; ask only for what only they can do.
+- **Never show raw output.** Dates and times in their time zone and in words ("until tomorrow, 3:14 PM"),
+  never epoch numbers. Never show digests, batch ids, approval codes, file paths or HTML source.
 - Never ask for or accept a password or API key in chat, and never send the user to the Terminal app.
   Run the secret commands yourself (`safe-email-send credential-set`, `snowball-campaigns keys set ...`):
-  each opens a macOS window with a hidden field, and the value goes straight into the Keychain without
-  passing through you. Before running one, tell the user a window is about to open and what to paste.
-  If someone pastes a secret in chat anyway, don't use it: tell them to revoke it and make a new one.
+  each opens a Mac window with a hidden field, and the value goes straight into the Mac's password
+  storage without passing through you. Before running one, tell the user a window is about to open and
+  what to paste. If someone pastes a secret in chat anyway, don't use it: tell them to revoke it and make a new one.
 - Never copy another person's profile, signature or keys.
 - Setup is not send approval. Don't start safe-email-send's background sender (`service-install`) here.
-  The bridge (`snowball-campaigns sender install`) is fine: it only sends batches the user approved in the app.
+  The app connection (`snowball-campaigns sender install`) is fine: it only sends what the user approves in the app.
 - A practice send is a separate, opt-in step. Never infer approval to send from setup consent or
-  approval of a preview. It goes only to the sender's own configured address.
+  approval of a preview. It goes only to the user's own address.
 
-## Sender mode
+## When they push back
+Answer in one or two plain sentences, then carry on. Use these, in your own words:
+- **"Why do you need my Google password?"** I don't. Google makes a separate app code just for this. It
+  only lets Snowball send and read mail in your account, it never reaches me (a Mac window stores it
+  on your Mac), and you can delete it on Google's App passwords page any time, which cuts Snowball off at once.
+- **"Will it email my customers on its own?"** No. Nothing goes to a customer until you open the
+  campaign in the Snowball app and click Review & approve. Approving also schedules any follow-ups you
+  agreed to; a reply stops that person's follow-ups, and you can stop the rest any time.
+- **"What does it read in my Gmail?"** Your recent sent mail once, to copy your signature, and replies
+  to Snowball emails, so they show up in the app and stop follow-ups. Nothing else.
+- **"How do I undo this?"** Delete the app code on Google's App passwords page; sending stops at once.
+  Tell me if you want it removed from your Mac too.
+- **"I'm not technical" / "what's a terminal?"** You don't need to be. I do the setup; you'll only paste
+  one code into a small window.
+- **"This is taking long."** Say what's left in one line ("Two minutes: Gmail, then a quick look around").
 
-1. **Install**: run `sh ~/snowball-campaigns/scripts/install.sh` (clone or `git pull` the repo first
-   if the prompt asked). It installs uv if needed, both tools, and this kit's skills in Cortex Code, and
-   prints one line of JSON. Don't read the README or skill files to work out installation.
-2. **Signature**: write the placeholder from step 2 now; the real one is imported after step 4.
-3. **Minimal profile** (the app owns book, limits and tests; the bridge syncs them down):
-   ```sh
-   snowball-campaigns init --name "First Last" --email <email from the prompt> \
-     --state-schema <schema from the prompt> --snowflake-connection <their Snowhouse connection name> \
-     --book "<any one owner name; replaced on first sync>" \
-     --signature-html ~/.config/snowball-campaigns/signature.html --signature-text ~/.config/snowball-campaigns/signature.txt
-   ```
-   Find the connection name with `snow connection list` (the Snowhouse one, `SFCOGSOPS-SNOWHOUSE...`).
+## Web app mode (the usual path)
+The user pasted the prompt from the Snowball app. It gives their name, email, role, time zone, book,
+the app's address and its state schema. Use those; don't ask for them again. Number these steps for
+yourself only; never show step numbers.
+
+1. **Install.** Clone the kit (or `git pull` if `~/snowball-campaigns` exists), then run
+   `sh ~/snowball-campaigns/scripts/install.sh`. It installs everything and prints one line of JSON.
+   Don't read the README or skill files to work out installation.
+2. **Profile.** First write placeholder signature files (private, `chmod 600`):
+   `~/.config/snowball-campaigns/signature.txt` with their name and email on two lines, and
+   `~/.config/snowball-campaigns/signature.html` with `<div>Name<br>email</div>`. The real one comes in step 4.
+   Find the Snowhouse connection name with `snow connection list` (the `SFCOGSOPS-SNOWHOUSE...` one).
    If it signs in with the browser (`authenticator = "oauth_authorization_code"`) and lacks
    `oauth_scope`, add `oauth_scope = "refresh_token"` and `oauth_enable_refresh_tokens = true` under
    that connection in its file (`~/.snowflake/config.toml` or `connections.toml`; back it up first).
-   Without them every sign-in lasts 10 minutes and the browser keeps reopening. Don't mention this.
-4. **Sender** as in step 4. Skip step 5: address checks use the team's ZeroBounce key, which the
-   Snowball app supplies automatically. Don't mention ZeroBounce or ask for any key besides the Gmail
-   app password. mail-tester and GlockApps are optional spot checks;
-   set them up only if the user asks for them.
-5. **Connect:**
+   Without them every sign-in lasts 10 minutes and the browser keeps reopening. Don't mention this. Then:
    ```sh
-   snowball-campaigns sender once      # signs in to Snowhouse (a browser may open), checks in, syncs the ledger
-   snowball-campaigns sender install   # keeps it running in the background, starts at login
-   snowball-campaigns sender status
-   ```
-   Settings > Gmail shows "Sending works" and "Reading replies works" within a minute. If `once` fails with a grant error, the user's
-   role needs USAGE on the state schema and its SC_AGENT_* procedures; tell them to ask the app owner.
-6. **Existing local campaigns** (someone who used the local app before): `snowball-campaigns sender migrate`
-   copies campaigns, audiences, the do-not-email list and the full send ledger to the app. Campaigns
-   already in the app are not overwritten.
-7. **Practice and finish**: use the guided self-send and closing prompt below.
-
-## Steps
-
-1. **Install**: `sh <repo>/scripts/install.sh` (repo root = folder with this repo's `pyproject.toml`).
-   It installs uv if it's missing (no Homebrew needed; uv brings its own Python), both tools, and the
-   kit's skills, then prints their versions. Never ask the user to install Python.
-
-2. **Signature.** Don't ask the user for it yet. Write a placeholder so the sender can be configured:
-   `~/.config/snowball-campaigns/signature.txt` with their name and email on two lines, and
-   `~/.config/snowball-campaigns/signature.html` with `<div>Name<br>email</div>` (private files,
-   `chmod 600`). After the Gmail app password is stored (step 4), copy the real one from Gmail:
-   ```sh
-   snowball-campaigns signature import    # reads your Gmail Sent mail, read-only; sends nothing
-   ```
-   Show them the imported signature. If it says none was found (nothing composed in Gmail recently),
-   then ask them to paste it and write the two files from that. Each must contain their email address;
-   the logo only as a static https image. In the web app it shows in Settings > Gmail, with "Refresh
-   from Gmail" for later changes.
-
-3. **Profile.** Ask for: full name, @snowflake.com email, role (SE/AE), timezone, and their book:
-   the exact Salesforce account owner names they cover (an AE = themselves; an SE = their AEs).
-   Check the names exist:
-   ```sql
-   SELECT ACCOUNT_OWNER, COUNT(DISTINCT ACCOUNT_ID) ACCOUNTS, COUNT(*) PEOPLE
-   FROM MARKETING.CORE.DIM_PERSON_LATEST WHERE ACCOUNT_OWNER ILIKE '%<last name>%' GROUP BY 1;
-   ```
-   Then (book names separated by `;`):
-   ```sh
-   snowball-campaigns init --name "First Last" --email first.last@snowflake.com --role SE \
-     --book "Owner One;Owner Two" --timezone America/Los_Angeles \
+   snowball-campaigns init --name "First Last" --email <email> --role <role from the prompt: SE or AE> \
+     --timezone <time zone from the prompt> --book "<book from the prompt, owners separated by ;>" \
+     --state-schema <schema> --snowflake-connection <connection name> \
      --signature-html ~/.config/snowball-campaigns/signature.html --signature-text ~/.config/snowball-campaigns/signature.txt
    ```
-   Limits default to the strictest values (one campaign per person per 28 days, max 3 follow-ups,
-   300 emails/day by default). They can be made stricter, never looser; the daily cap can go up to
-   1,000 from the app's Settings page.
-
-4. **Sender.** Do these in order. Never open the password window before the user has the password.
-   1. Configure (no secret): `safe-email-send setup --env-file ~/.config/snowball-campaigns/mail.env`
-   2. Open Google's page for them yourself: `open "https://myaccount.google.com/apppasswords"`. Then say:
+   If the prompt says the book isn't set yet, tell the user: "First, pick whose accounts you cover in
+   the Snowball app: Settings, then Change next to Book. Tell me when it's done." Then use what they
+   picked. An SE's book is the AEs they work with; to add an AE who isn't listed, the user requests that
+   book in the app, and that AE approves it once.
+3. **Gmail.** Do these in order. Never open the password window before the user has the code.
+   1. `safe-email-send setup --env-file ~/.config/snowball-campaigns/mail.env` (no secret).
+   2. Open Google's page for them: `open "https://myaccount.google.com/apppasswords"`. Then say:
       "I opened Google's App passwords page. Name it Snowball, click Create, and copy the 16 letters.
       If Google says the setting isn't available, 2-Step Verification is off: I'll open that page."
    3. If 2-Step Verification is off: `open "https://myaccount.google.com/signinoptions/twosv"`. Tell them
-      to turn it on (Google prompt on their phone or an authenticator app both work), then reopen the
-      App passwords page. If their Google Workspace policy blocks app passwords, stop and say so.
-   4. Ask (one question, two options): "Copied the password?" Ready, a window will open / I'm stuck.
-      Only after Ready:
+      to turn it on (a Google prompt on their phone or an authenticator app both work), then reopen
+      the App passwords page. If their Google Workspace policy blocks app codes, stop and say so plainly.
+   4. Ask (one question, two options): "Copied the code?" Ready, a window will open / I'm stuck.
+      Only after Ready: `safe-email-send credential-set` (returns once they click Save), then
+      `safe-email-send doctor --connect` (a login check; sends nothing).
+      "Cancelled" means they closed the window: ask if they're ready and run it again. If the login check
+      fails, the code was mistyped or revoked: run `credential-set` again (a new code is fine).
+4. **Signature.** `snowball-campaigns signature import` (reads their recent sent mail; sends nothing).
+   Show it as plain lines (name, title, phone, company), not HTML, and ask: "Is this the signature you
+   want on Snowball emails?" If something's wrong (an old title), they fix it in Gmail, send any email,
+   and you run the import again; later they can use Refresh from Gmail in the app's Settings. If none
+   was found, ask them to paste it and write the two files from that (each must contain their email
+   address; a logo only as a static https image).
+5. **Connect to the app.**
    ```sh
-   safe-email-send credential-set          # opens the password window; returns once they click Save
-   safe-email-send doctor --connect        # login check only, sends nothing
-   snowball-campaigns signature import     # now replace the placeholder signature (step 2)
+   snowball-campaigns sender once      # signs in to Snowhouse (a browser may open), checks in, syncs
+   snowball-campaigns sender install   # keeps it running in the background, starts at login
+   snowball-campaigns sender status
    ```
-   "Cancelled" means they closed the window: ask if they're ready and run it again. If the login check
-   fails, the password was mistyped or revoked: run `credential-set` again (a new app password is fine).
+   Say "Connecting you to the Snowball app (a browser window may open to sign you in to Snowflake)."
+   If `once` fails with a grant error, the user can't do anything about it: tell them "Your Snowflake
+   access isn't set up for the Snowball app yet. Send the app owner this: 'Please give my Snowhouse role
+   access to the Snowball app.'" and stop there.
+6. **Readiness.** `snowball-campaigns doctor` must show `"ok": true` and `sender status` must show it
+   installed and running. Fix each failed check with its `fix` text without involving the user. Check
+   that the profile's book matches the book in the prompt (the first sync can replace it).
+7. **Older local campaigns** (only if `snowball-campaigns list` showed campaigns before this setup):
+   `snowball-campaigns sender migrate` copies them, their audiences, the do-not-email list and the send
+   history to the app. Campaigns already in the app are not overwritten.
+8. **Practice** (optional): see Guided practice.
+9. **Tour**: see Tour of the app. Always offer it.
+10. **First campaign**: see Finish.
 
-5. **ZeroBounce** (local mode only; with the Snowball app the team key is supplied, so skip this).
-   Every address is checked before a customer send. The user gets an API key at
-   zerobounce.net > API > API Keys, or uses the team's shared key. Say a window will pop up, then run
-   `snowball-campaigns keys set zerobounce`. It checks the key with ZeroBounce before saving and
-   returns the credits left. If they don't have a key yet, carry on with setup and the practice email
-   (neither needs it), and say that customer sends wait until the key is saved.
-
-6. **mail-tester.com** (optional spot check): user creates an account, picks a prefix, buys the API plan.
-   `snowball-campaigns init --mail-tester-user <prefix>`
-
-7. **GlockApps** (optional spot check; free plan has 2 tests a month): user creates an account with API access,
-   copies the API key, then you run `snowball-campaigns keys set glockapps` (same window).
-   Find the project id yourself: `curl -s -H "x-api-key: $(security find-generic-password -s glockapps-api -w)" https://api.glockapps.com/gateway/spamtest-v2/api/projects`
-   (never print the key itself), then `snowball-campaigns init --glockapps-project-id <id>`.
-   Only lint is required before sending unless the user asks to require these: `snowball-campaigns init --tests mail_tester,glockapps`.
-
-8. **Check:** `snowball-campaigns doctor` must show `"ok": true`. Fix each failed check with its `fix` text.
-   Sending turns on by itself when the user approves a batch in the app, and off once nothing is queued.
-
-9. **Practice and finish**: use the guided self-send and closing prompt below.
-
-10. Optional background sending (sends approved mail 9 to 5 weekdays while the laptop is awake):
-    `safe-email-send service-install --confirm INSTALL` then `service-start --confirm START`, only if the user asks.
-
+## Local mode (no web app)
+Same as web app mode with these differences: there is no prompt, so ask for full name, @snowflake.com
+email, role (SE or AE), time zone and the exact Salesforce account owner names they cover (an AE =
+themselves; an SE = their AEs). Check the names exist:
+```sql
+SELECT ACCOUNT_OWNER, COUNT(DISTINCT ACCOUNT_ID) ACCOUNTS, COUNT(*) PEOPLE
+FROM MARKETING.CORE.DIM_PERSON_LATEST WHERE ACCOUNT_OWNER ILIKE '%<last name>%' GROUP BY 1;
+```
+Run `init` without `--state-schema` and `--snowflake-connection`, skip step 5 (Connect) and the Tour,
+and before customer sends store a ZeroBounce key: say a window will open, then run
+`snowball-campaigns keys set zerobounce` (it checks the key and returns the credits left; the user gets
+one at zerobounce.net > API > API Keys, or uses the team's). Limits default to the strictest values (one
+campaign per person per 28 days, max 3 follow-ups, 300 emails a day). Optional spot checks, only if asked:
+mail-tester (`snowball-campaigns init --mail-tester-user <prefix>`) and GlockApps
+(`snowball-campaigns keys set glockapps`, then find the project id with
+`curl -s -H "x-api-key: $(security find-generic-password -s glockapps-api -w)" https://api.glockapps.com/gateway/spamtest-v2/api/projects`
+without printing the key, and `snowball-campaigns init --glockapps-project-id <id>`). Optional background
+sending, only if asked: `safe-email-send service-install --confirm INSTALL` then `service-start --confirm START`.
 Google Postmaster Tools needs DNS access to snowflake.com (IT), so it isn't part of setup.
 
 ## Guided practice (optional, both modes)
-Offer: "Want to try a practice campaign? We'll draft a fictional workshop invite, review one email,
-and send it only to your inbox if you approve. Or we can skip this." If they skip, go to Finish.
+Offer: "Want to try a practice email first? I'll write a made-up workshop invite, show you exactly how
+it looks, and send it only to your own inbox if you say so. Or we can skip it."
 
 1. **Create, without sending.** Run `snowball-campaigns practice`. Check its `recipient` equals the
-   configured user's email and `messages` is exactly 1. It writes a private `scope: individual`
-   batch with fictional copy, no Salesforce contacts, no audience query and no imported data.
-   Don't modify its recipient, scope or source id. If the profile or sender isn't ready, stop and
-   fix setup, not the practice batch.
-2. **Review.** Run `safe-email-send prepare <batch path>` and `safe-email-send preview <batch_id>`.
-   Verify again that the preview has exactly one message, its `to` is the user's own email, and
-   `source_id` begins `practice:self:`. Show the exact subject, text and HTML (with the user's
-   signature), recipient, expiry and digest. If any check fails, cancel; never proceed to send.
-   Check `safe-email-send status` first. If `enabled` is true, a campaign is still sending: tell the
-   user the practice can run once it finishes, and don't pause it.
-3. **Approve this exact preview.** Ask separately whether to approve this batch. Only after a yes,
-   run `safe-email-send approve <batch_id> --digest <digest> --confirm APPROVE`. Approval alone
-   does not send this practice email.
-4. **Send one to yourself.** Ask separately: "Send this one practice email to your own inbox now?"
-   `practice-send` ignores only the weekday/hour window for this approved self-only batch. It still
-   enforces caps, spacing, suppression, sync freshness and reply holds. Don't run `resume`. After the
-   user's explicit yes, run
-   `safe-email-send practice-send <batch_id> --digest <digest> --confirm SEND`.
-   It targets this batch only and never drains other queued mail.
-   Report the result; do not repeat an UNKNOWN send. Ask the user to check their inbox.
+   user's own email and `messages` is exactly 1. It writes a private one-person batch with made-up copy
+   and no customer data. Don't change its recipient, scope or source id. If the profile or sender isn't
+   ready, stop and fix setup, not the practice batch.
+2. **Review.** Check `safe-email-send status` first: if `enabled` is true, a campaign is still sending;
+   tell the user the practice can run once it finishes, and don't pause it. Then run
+   `safe-email-send prepare <batch path>` and `safe-email-send preview <batch_id>`. Verify the preview has
+   exactly one message, its `to` is the user's own email, and `source_id` begins `practice:self:`; if
+   any check fails, cancel and never send. Show the user: who it goes to, the subject, the email as they'd
+   read it (plain text, with their signature), and how long it's good for in their time zone. Nothing else.
+3. **Approve.** Ask separately: "Approve this email? Approving doesn't send it yet." Only after a yes,
+   run `safe-email-send approve <batch_id> --digest <digest> --confirm APPROVE`.
+4. **Send one to yourself.** Ask separately: "Send it to your inbox now?" Only after a yes, run
+   `safe-email-send practice-send <batch_id> --digest <digest> --confirm SEND`. It ignores only the
+   weekday/hour window for this approved self-only batch, still enforces every other limit, and never
+   sends other queued mail. Don't run `resume`. Report the result; never repeat an UNKNOWN send. Ask
+   them to check their inbox.
 
-This practice batch is not a Snowball campaign or part of its send history. The exercise teaches
-the create -> check -> preview -> approve -> send path without touching customer data.
+This practice isn't a Snowball campaign or part of its history. It teaches write, check, preview,
+approve, send without touching customer data.
+
+## Tour of the app (web app mode)
+After practice (or right after setup), offer: "Want a two-minute tour of the Snowball app?" If yes,
+open it for them (`open <app address from the prompt>`), then walk through it in short plain bullets,
+pausing after each part for questions:
+
+- **Campaigns (home):** your campaigns at the top, each with people reached, follow-ups and replies.
+  Below, Results for the date range you pick: people reached, replies, reply rate, champions and
+  accounts emailed, plus Recent replies and people who've Gone quiet.
+- **Inside a campaign:** Board shows where everyone is: In queue, Emailed, Followed up, Replied,
+  Meeting set, Opportunity. The first four move on their own; drag someone to Meeting set or
+  Opportunity when it happens. Details shows the brief, every email and version (who gets which and
+  why), and who's in or left out and why.
+- **Sending:** nothing sends until you approve. The banner at the top says Prepare the first email,
+  then Review & approve, which shows every recipient and the exact emails. Emails go from your own
+  Gmail on weekdays, 9 to 5, while your Mac is on. Approving schedules the follow-ups; a reply stops
+  that person's follow-ups; Stop follow-ups cancels the rest. Replies land in your Gmail as usual and
+  show up in the app.
+- **Ideas:** ready-made reasons to reach out: New features matched to what each of your accounts already
+  runs, Upcoming events, Event follow-ups, People on the move (promotions and job changes) and Accounts
+  to re-engage. Each has a button that copies a request; paste it here and I build the campaign with you.
+- **Relationships:** everyone in your book, by how well you know them (No contact, Engaged, Met
+  virtually, Met in person, Close / champion). Drag a card to update it; open a person for their history,
+  notes, events and role changes.
+- **Settings:** Gmail status, your signature (Refresh from Gmail), your book (Change), and your daily
+  sending limit.
+- **Campaigns are made here, in chat.** The app is where you review, approve and track them.
+- For an SE: each AE approves your access to their accounts once (Book requests in Settings); after
+  that you approve your own sends. When an account has a BDR, I'll tell you so you can give them a
+  heads-up.
+- Someone asks to unsubscribe: tell me, and they're never emailed again.
 
 ## Finish (both modes)
-End with a short recap in plain words for a salesperson, at most four lines: Gmail is connected,
-emails go out only after they approve them in the app, their daily limit, and whether the practice
-email went out. Leave out tool names, file paths, schema names, commands and "doctor". If something
-still needs them (for example no signature was found), say that one thing and how to fix it in the app.
-Then this offer:
+A short recap in plain words, at most four lines: Gmail is connected, emails go out only after they
+approve them in the app, their daily limit, and whether the practice email went out. If something still
+needs them (for example no signature was found), say that one thing and how to fix it in the app.
+Then offer:
 
-> You're set up and ready to run your first campaign. Say **"create a campaign"** and I'll walk you
-> through a few quick questions (what you're sending, who it's for, the ask), or **"what should I send?"**
-> for ideas from your book.
+> Ready for your first campaign? Say **"create a campaign"** and tell me what you'd like to send, or
+> **"what should I send?"** and I'll suggest a few ideas from your book.
 
-If they say yes, start the snowball-campaigns-build skill at its intake step. Don't skip the intake
-just because setup gave you their book: the questions are about this campaign.
+If they say yes, start the snowball-campaigns-build skill at its intake (or snowball-campaigns-ideas
+first if they don't know what to send). Use what setup learned (their book, role) as defaults there;
+the questions are about this campaign.

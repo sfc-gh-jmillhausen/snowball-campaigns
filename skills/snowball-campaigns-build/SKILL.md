@@ -1,81 +1,91 @@
 ---
 name: snowball-campaigns-build
-description: "Build a snowball-campaigns email campaign in chat: a short intake (which of the six types: event invite, event follow-up, product update, content share, check-in, meeting request; what, why now, the ask, who, follow-ups, voice, timing), then the campaign file, audience from Snowhouse with guardrails and exclusion reasons, ZeroBounce check, persona email versions in the sender's voice, follow-ups (max 3), copy lint, and an HTML readout of who gets what and why. Use when someone says create a campaign, create a snowball campaign, new campaign, or wants to draft or change an email campaign, event invite or product update email."
+description: "Build a snowball-campaigns email campaign in chat: a short intake (which of the six types: event invite, event follow-up, product update, content share, check-in, meeting request; what, why now, the ask, who, follow-ups, timing), then the campaign file, audience from Snowhouse with guardrails and plain-language exclusion reasons, address checks, email versions per persona in the sender's voice, follow-ups, copy check, and publishing to the Snowball app for review. Use when someone says create a campaign, create a snowball campaign, new campaign, or wants to draft or change an email campaign, event invite or product update email."
 ---
 
 # Build a campaign
 
-Ends with a readout the user approves. Sending is the snowball-campaigns-send skill.
+Ends with a campaign the user reviews in the app (or a readout without the app). Sending is the
+user's click in the app, or the snowball-campaigns-send skill without it.
+
+## Talking to the user
+The user is a salesperson. Same rule as setup: never show commands, file names, field names, JSON,
+persona keys ("leader_technical"), "variants", "lint", "publish", "spec", ZeroBounce or tool output.
+Say "the copy check", "versions of the email", "putting it in the app". Translate everything the kit
+prints into plain words and numbers before showing it.
 
 ## 0. Intake (every new campaign)
-Run this whenever someone asks to create a campaign, before writing anything. Ask with the question tool,
-a few questions per round, and skip anything they already told you. Ask the type first, on its own
-or with the name, so the next round can ask only what that type needs (no generic "Name / Link /
-Date (events only)" templates). If they don't know what to send, use the snowball-campaigns-ideas skill
-first.
+Run this before writing anything. Ask with the question tool, a few questions per round. Skip anything
+they already told you or that a picked idea or button prompt already says, and propose a default instead
+of asking whenever you can: they can correct it in the brief. If they don't know what to send, use the
+snowball-campaigns-ideas skill first. If they answer "I don't know" or "you pick", pick a sensible
+default, say what you picked in the brief, and move on.
 
-1. **What:** which of the six campaign types it is, plus a short name. These are the only types;
-   never invent another (`snowball-campaigns types` prints them):
+1. **Type and name.** Ask the type first (with a short name you propose), so the next round asks only
+   what that type needs. These six are the only types; never invent another (`snowball-campaigns types`
+   prints them, with each type's follow-up limit):
 
-   | Type (`type`) | What it is | Must have | Default ask |
-   |---|---|---|---|
-   | Event invite (`event`) | In-person, virtual or webinar event on a date | event name, date, registration link; ask for start time, time zone and where (venue or Virtual) | Register |
-   | Event follow-up (`event_followup`) | After an event: thanks for coming, or sorry we missed you | event name (and date), plus the recording, slides or next-step link, or a clear ask | Reply, or grab 15 minutes to go deeper |
-   | Product update (`update`) | Public news: a release, GA feature or docs page | the public link (docs.snowflake.com, snowflake.com, blog) | Reply or grab a 15-minute walkthrough |
-   | Content share (`content`) | A public customer story, blog, guide or benchmark | the link, and one line on why it matters to them | Reply |
-   | Check-in (`checkin`) | A short personal note to reconnect with someone you haven't been in touch with | one line on why you're reaching out now | Reply |
-   | Meeting request (`meeting`) | A direct ask for time: QBR, roadmap session, architecture review | what the meeting is, and a booking link or proposed times | Book 15 to 30 minutes |
+   | Type (`type`) | What it is | Must have | Default ask | Follow-ups |
+   |---|---|---|---|---|
+   | Event invite (`event`) | In-person, virtual or webinar event on a date | event name, date, registration link; also start time, time zone and where (venue or Virtual) | Register | up to 3, none on or after the event day |
+   | Event follow-up (`event_followup`) | After an event: thanks for coming, or sorry we missed you | event name (and date), plus the recording, slides or next-step link, or a clear ask | Reply, or grab 15 minutes to go deeper | up to 1 |
+   | Product update (`update`) | Public news: a release, GA feature or docs page | the public link (docs.snowflake.com, snowflake.com, blog) | Reply or grab a 15-minute walkthrough | up to 3 |
+   | Content share (`content`) | A public customer story, blog, guide or benchmark | the link, and one line on why it matters to them | Reply | up to 2 |
+   | Check-in (`checkin`) | A short personal note to reconnect with someone you haven't been in touch with | one line on why you're reaching out now | Reply | up to 1 |
+   | Meeting request (`meeting`) | A direct ask for time: QBR, roadmap session, architecture review | what the meeting is, and a booking link or proposed times | Book 15 to 30 minutes | up to 2 |
 
    If it doesn't fit one of these, say which is closest and ask. Older campaigns may say `campaign`;
-   that is Content share. Re-engaging quiet accounts (the app's Accounts to re-engage) is usually a
-   Check-in; an event that already happened is an Event follow-up, never an Event invite.
-2. **The details:** everything the type's "Must have" column lists.
-3. **Why now:** one line on what's in it for them. This becomes the theme.
-4. **The ask:** register, reply, or grab 15 minutes. One ask only.
-5. **Who:** always ask this as its own question, even if they named the accounts. Which books (default:
-   all of theirs); customers, prospects or both; include Salesforce leads?; any accounts to add or
-   leave out; people per account (default 25, leaders first). Then the personas, as one multi-select
-   question so they see the options: technical leaders (VP, Director, Head of Data or Engineering),
-   business leaders (CxO, VP or Director outside tech), technical ICs (engineers, architects,
-   analysts), business ICs. Each persona they pick gets its own email version (section 4).
-6. **Follow-ups:** none, or up to 3. Timing (at least 3 business days apart) and what each one adds
-   (a reminder, a new link). For events, nothing after the event date.
-7. **Voice:** a past email of theirs, or "like my last campaign" (reuse that campaign's copy as the
-   style guide). Ask once; remember it for next time in their profile intro.
-8. **Timing:** when the first email should go out, and any deadline.
+   that is Content share. Re-engaging quiet accounts is a Check-in; an event that already happened is an
+   Event follow-up, never an Event invite.
+2. **The details:** everything the type's "Must have" column lists. For a Product update or Content
+   share, find the public link yourself and confirm it. For "quiet accounts" with no names, run the
+   `quiet_sql` query from `snowball-campaigns ideas-sql` (Salesforce last contact, 60+ days) and offer
+   the top few; if it fails for access, point them at the app's Ideas, Accounts to re-engage.
+3. **Why now and the ask:** propose both (the ask is the type's default; why now comes from the idea,
+   the release date or the event) and let them change it in the brief. One ask only.
+4. **Who:** ask as its own round, in plain words:
+   - Customers, prospects (churned, inactive or new accounts), or both. Default: customers.
+   - Which roles, as one multi-select: technical leaders (VP, Director, Head of Data or Engineering),
+     business leaders (CxO, VP or Director outside tech), hands-on technical people (engineers,
+     architects, analysts), hands-on business people. Each pick gets its own version of the email.
+   - Any accounts to focus on or leave out (by name is fine).
+   - Only if their book has more than one owner: everyone's accounts, or only some owners'.
+   Don't ask about Salesforce leads (default: contacts only; add leads only if they ask for people
+   who aren't contacts yet) or people per account (default 25, most senior first; change only if asked).
+5. **Follow-ups and timing:** none, or up to the type's limit, at least 3 business days apart, each
+   adding something (a reminder, a new link). For events, nothing on or after the event day. Say plainly:
+   "Follow-ups send on their own once you approve the first email, unless someone replies or you stop
+   them." Ask when the first email should go out.
+6. **Voice:** ask once, only if their profile has no `intro` and they have no earlier campaign: "Do
+   you have a past email I should match, or should I keep it short and friendly?" Reuse an earlier
+   campaign's copy as the style guide when they have one. Save what you learn:
+   `snowball-campaigns init --intro "<one line on how they write>"`.
 
-Then show the whole brief as a short table in your reply, not a one-line summary: type and name,
-what (with date, time and link for events), why now, the ask, who (books, customers or prospects,
-each persona picked, rough count), follow-ups with timing, voice, start date, and anything still
-missing. For the rough count, don't write SQL: leave it as "counted in the next step" and give the real
-numbers after the audience step. Only after that, ask "Does this brief look right?" and get a yes before creating
-anything. Fix whatever they correct. Once published, the app's Emails tab shows the same brief
-(type, what and why now, the ask, event and links) from the campaign file.
+Then show the brief as a short table: type and name, what (date, time and link for events), why now,
+the ask, who (customers or prospects, each role picked, accounts focused on or left out), follow-ups
+with timing, first send date, and anything still missing. For the count, write "counted next"; give
+real numbers after the audience step. Then ask "Does this look right?" and get a yes before creating
+anything. Fix whatever they correct.
 
 **Missing details:** if they don't have the date, link or real event name yet, leave those fields
 empty. Never put placeholder text in a field or in the copy ("Test", "TBD", a made-up name) and never
-use a stand-in link such as a generic events page: it could be approved and sent. `publish` accepts a
-draft with gaps and lists what's `still_needed`; the app won't prepare or send it until they're filled.
-Tell the user exactly what's missing and that they can send it to you later.
+use a stand-in link such as a generic events page: it could be approved and sent. The app won't let a
+draft with gaps be prepared or sent. Tell the user exactly what's missing, in words, and that they can
+send it to you later.
 
-**The web app** (profile has `state_schema`): campaigns are created and changed only here, in Cortex
-Code; the app shows them and is where the user approves sends. Say this plainly before publishing:
-"Publishing puts the campaign in the app for you to review. Nothing sends until you approve it
-there." After creating or changing a campaign,
-run `snowball-campaigns publish <id>` so the app has it (the audience you built goes up with it),
-then point the user at the app's Emails and
-Recipients tabs. Before changing a campaign that's already in the app, run
-`snowball-campaigns pull <id>` so you edit the app's current copy. `publish` refuses changes to a step
-that already went out; add a new follow-up instead. A follow-up the user already approved goes back
-to "needs approval" in the app when you change it; tell them. Never approve anything for them.
-(`sender migrate` is only the one-time move from the old local app.) Every campaign's board has the
-same six fixed stages (In queue, Emailed, Followed up, Replied, Meeting set, Opportunity); never
-create, rename or remove stages.
+**The web app** (profile has `state_schema`): campaigns are created and changed only here, in chat;
+the app shows them and is where the user approves sends. Before changing a campaign that's already in
+the app, run `snowball-campaigns pull <id>` so you edit the app's current copy. Copy for a step that
+already went out can't change; add a new follow-up instead. A follow-up the user already approved goes
+back to "needs approval" in the app when you change it; tell them. Never approve anything for them.
+Every campaign's board has the same six fixed stages (In queue, Emailed, Followed up, Replied, Meeting
+set, Opportunity); never create, rename or remove stages.
 
 ## 1. Campaign file
-`snowball-campaigns new "<name>" --type event|update|content|meeting` prints the id and the path of
-`campaign.json`. Edit that file from the intake answers. Its shape is below; don't read the kit's
-source code to work it out:
+`snowball-campaigns new "<name>" --type <one of the six type ids>` prints the id and the path of
+`campaign.json`. Edit that file from the intake. Its shape is below; don't read the kit's source code to
+work it out. Only these fields exist: anything else is rejected by the copy check, so a typo can't be
+silently ignored.
 
 ```json
 {"id": "set by new", "name": "...", "type": "event",
@@ -83,31 +93,43 @@ source code to work it out:
  "links": [{"label": "Register", "url": "https://..."}],
  "event": {"name": "...", "date": "2027-01-23", "url": "https://...", "time": "10:00",
            "timezone": "America/Los_Angeles", "where": "Venue, city | Virtual"},
+ "send_on": "2027-01-04",
  "audience": {"owners": ["<book names>"], "segments": ["customer"], "include_leads": false,
-              "tiers": ["leader", "ic"], "sides": ["technical"], "accounts": [], "max_per_account": 25},
+              "tiers": ["leader", "ic"], "sides": ["technical"], "accounts": [], "exclude_accounts": [],
+              "max_per_account": 25},
  "variants": {"leader_technical": {"subject": "...", "paragraphs": ["..."], "why": "who it's for"},
               "default": {"subject": "...", "paragraphs": ["..."], "why": "everyone else"}},
  "followups": [{"after_business_days": 3, "variants": {"default": {"paragraphs": ["..."]}}}]}
 ```
 
-Fields: theme, cta (the type's default ask unless they want another), links (https, max 3 in an
-email), `event` for invites, and `audience`:
-- `owners`: defaults to the user's book; narrow if asked.
+- `theme`, `cta` (the type's default ask unless they want another), `links` (https, max 3 in an email).
+- `event` for invites: `url` is the registration link. Fill `time`, `timezone` and `where` when known;
+  the copy check warns when they're missing.
+- `send_on`: the first send date they gave (YYYY-MM-DD). The app shows it in the brief.
+- `audience.owners`: the user's book (all of it unless they narrowed it).
 - `segments`: `customer` (Capacity, On Demand, Technical Services) and/or `prospect` (Churned, Inactive, Suspect).
-- `include_leads`: true to add Salesforce leads at those accounts.
-- `tiers`: `ic`, `leader` (Manager and up). `sides`: `technical` (builders, eng, data, IT, security, product), `business`.
-- `accounts`: optional Salesforce account ids. `max_per_account`: default 25, leaders kept first.
+- `include_leads`: true only if they asked for leads.
+- `tiers`: `leader` (Manager and up) and/or `ic`. `sides`: `technical` (builders, eng, data, IT,
+  security, product) and/or `business`. The roles they picked map to these.
+- `accounts`: Salesforce account ids to focus on (empty = all). `exclude_accounts`: accounts to leave
+  out, by Salesforce id or exact account name (from the book or the audience results).
+- `max_per_account`: default 25, most senior kept first.
 - Each version in `variants` gets a `why`: one line on who it's for (e.g. "Manager and up in engineering
   and data"). The app shows it next to the email.
 
 ## 2. Audience
-1. `snowball-campaigns audience-sql <id> --pad` prints SQL. Run it with the Snowflake SQL tool on the
-   Snowhouse connection. The `_PAD` column makes the tool save the full result to a file; pass that
-   file's path on. (If `snow sql` signs in without a browser for this user, `snowball-campaigns audience <id>` runs it directly.)
-2. `snowball-campaigns audience-load <id> <result file>` applies the guardrails and prints included,
-   excluded by reason, and BDR heads-ups. Show the user these numbers.
-3. `snowball-campaigns verify <id>` runs ZeroBounce on the people still in (spends credits once per
-   address per 90 days). Show kept/dropped.
+1. `snowball-campaigns audience <id>` runs the audience query on Snowhouse and applies the guardrails.
+   If it can't sign in (it needs a Snowhouse sign-in that doesn't open a browser), use the SQL tool
+   instead: `snowball-campaigns audience-sql <id> --pad` prints SQL; run it with the Snowflake SQL tool
+   on the Snowhouse connection (the `_PAD` column makes the tool save the full result to a file), then
+   `snowball-campaigns audience-load <id> <result file>`.
+2. Tell the user, in words: how many people at how many accounts are in, and the main reasons others
+   were left out, with counts (the reasons are already in plain words; group small ones as "other").
+   Mention each BDR heads-up as "Jane Doe is the BDR at Acme; worth a quick note to them." Check that
+   accounts they asked to leave out appear as "Account you asked to leave out".
+3. Address checks: in web app mode, skip this; the app checks every address when the user prepares
+   the first email. Without the app, run `snowball-campaigns verify <id>` (spends credits once per
+   address per 90 days) and say how many were kept and dropped.
 
 Guardrails are hard blocks with no override: Salesforce opt-outs and deleted records, Snowflake
 employees, personal/disposable addresses, active or bounced Outreach sequences, the user's
@@ -117,53 +139,56 @@ this user in the last 28 days. If the user asks to include a blocked person, say
 ## 3. Copy
 Write `variants` keyed by persona: `leader_technical`, `leader_business`, `ic_technical`,
 `ic_business`, or broader `leader`, `ic`, `technical`, `business`, and `default` as the fallback.
-Each: `subject`, `paragraphs` (list of strings), `why` (who it's for, shown in the readout).
-Ask the user how they normally write, or for a past email, and match that voice.
+Each: `subject`, `paragraphs` (list of strings), `why`. Match the voice from intake (`intro` in their profile).
 
-The kit adds "Hi <First>!", the campaign links, the user's first name, and a footer with the
-unsubscribe line and postal address. Don't write those. `{account}` in copy becomes the company name.
+The kit adds "Hi <First>!", the campaign links, the user's first name, their signature and a footer
+with the unsubscribe line and postal address. Don't write those. `{account}` becomes the company name.
 
-Writing rules (the lint enforces most; fix copy instead of arguing with it):
+Writing rules (the copy check enforces most; fix the copy instead of arguing with it):
 - Under ~120 words. One reason to care, one ask. First line about them, not us.
 - Intro line on first contact: "I'm <role> on the Snowflake account team that works with {account}."
-- No em or en dashes. No "we noticed / we see your", no usage, credits, contract, renewal, churn, telemetry.
-- No hype, exclamation marks after the greeting, ALL CAPS, or spam words (free, guarantee, act now, click here).
+  Use their role in plain words ("the Solutions Engineer", "your Account Executive") from the profile.
+- No em or en dashes. No "we noticed / we see your". Never mention usage, credits, spend, queries,
+  consumption, contract, renewal, churn, telemetry or health score.
+- No internal words: roadmap, PrPr, PuPr, internal links (Slack, Jira, Seismic, Compass). Say
+  "preview" in plain words for preview features.
+- No negative framing (hard, difficult, pain, struggle), no hype, no exclamation marks after the
+  greeting, no ALL CAPS, no spam words (free, guarantee, act now, click here, limited time, urgent).
 - Max 3 links, full https URLs to public pages (docs.snowflake.com, snowflake.com, event pages). No shorteners.
-- Leaders: outcome and a short question. ICs: what it does and how to try it.
+- Leaders: outcome and a short question. Hands-on people: what it does and how to try it.
 - Don't promise features, dates or pricing.
 
-Follow-ups (`followups`, max 3, `after_business_days` at least 3) go in the same thread as
-"Re: <subject>", only to people with no reply, bounce, auto-reply or unsubscribe. Keep each
-one or two sentences and add something new (a link, a date reminder). A `default` follow-up
-variant covers everyone. In the web app, approving the first email schedules them, so tell the
-user during intake that the follow-ups they agree to will send on their own unless they stop them.
+Follow-ups (`followups`, up to the type's limit, `after_business_days` at least 3) go in the same
+thread as "Re: <subject>", only to people with no reply, bounce, auto-reply or unsubscribe. Keep each one
+or two sentences and add something new. A `default` follow-up version covers everyone.
 
-## 4. Check and show
-1. `snowball-campaigns lint <id>`: fix every error; mention warnings.
-2. `snowball-campaigns publish <id>`, then point the user at the Snowball web app: the campaign's
-   Emails tab shows each step, each version, who it's for and why, and the exact email; Recipients
-   shows who's in and who was left out. Changes come back to you in chat: `pull`, edit, `publish`.
-   (Without the web app: `snowball-campaigns app` runs the old local app, and
-   `snowball-campaigns readout <id>` writes a shareable `readout.html`.)
-   Iterate on copy and audience until they're happy.
-3. Next: in the web app the user prepares and approves the first email themselves (approving it
-   schedules the follow-ups). Without the web app, use snowball-campaigns-send.
+## 4. Check, publish and hand off
+1. `snowball-campaigns lint <id>`: fix every problem in `spec_problems` and each failed check; mention
+   anything under `warnings` to the user in words (for example "the invite has no start time yet").
+2. **Web app:** say "I'll put it in the Snowball app for you to review. Nothing sends until you approve
+   it there." Then `snowball-campaigns publish <id>`. If it reports `still_needed` or `worth_adding`,
+   say those in words. Point the user at the campaign in the app: Details shows the brief, every email
+   and version, and who's in or left out and why; Board will track replies and meetings. Changes come
+   back to you in chat. To send, they click Prepare the first email, then Review & approve (approving
+   schedules the follow-ups).
+   **Without the app:** `snowball-campaigns readout <id>` writes a shareable page of who gets what and
+   why; then use snowball-campaigns-send.
+3. Iterate on copy and audience until they're happy.
 
 ## Continue a campaign sent before the kit
 For emails already sent through safe-email-send (older Snowball campaigns, one-off sends):
 1. Find the source_id prefixes: `safe-email-send messages`, group `source_id` by its leading part
    (e.g. `snowball:<campaign uuid>:`). Follow-ups may carry a suffix (`...#followup`) or their own
    prefix (e.g. `holidata-followup:<email>`, which is step 2).
-2. Dry run: `snowball-campaigns import "<name>" --type event|update|content|meeting --source <prefix>
+2. Dry run: `snowball-campaigns import "<name>" --type <type id> --source <prefix>
    [--source <prefix>@2] [--followup-suffix "#followup"] --dry-run`. Confirm the counts per step
    with the user, then run it without `--dry-run`.
 3. It prints padded lookup SQL. Run it with the Snowflake SQL tool, then
    `snowball-campaigns import-load <id> <result file>`. This re-checks Salesforce opt-outs, Outreach
    bounces and sequences for everyone who got the original emails.
-4. Steps already sent are locked: never re-sent, edited or re-tested. Add the next follow-up
-   (counts toward the max of 3) in `campaign.json`, then `publish`; it replies in each person's
-   real thread under the subject they actually got. Then verify (older sends may predate ZeroBounce),
-   lint, test and send as usual.
+4. Steps already sent are locked: never re-sent, edited or re-tested, and they don't count against the
+   type's follow-up limit. Add the next follow-up in `campaign.json`, then `publish`; it replies in each
+   person's real thread under the subject they actually got. Then lint, test and send as usual.
 
 The readout and campaign files contain customer names and emails. Keep them local
 (`~/.local/share/snowball-campaigns`). Don't paste them into Slack or docs, and never commit them.

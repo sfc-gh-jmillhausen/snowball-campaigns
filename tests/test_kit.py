@@ -136,13 +136,13 @@ def test_persona_variant_and_account_cap(profile, camp):
     inc, exc, _ = guardrails.evaluate(rows, camp, profile, hist(), NOW)
     assert {p["email"] for p in inc} == {"p1@example.com", "p4@example.com"}  # leaders kept first
     assert {p["variant"] for p in inc} == {"leader_technical"}
-    assert all(x["reason"].startswith("Account cap") for x in exc)
+    assert all(x["reason"].startswith("Over 2 people at this account") for x in exc)
 
 
 def test_business_side_excluded_unless_chosen(profile, camp):
     r = row(1, IS_BUILDER=False, DEPARTMENT="Finance")
     _, exc, _ = guardrails.evaluate([r], camp, profile, hist(), NOW)
-    assert exc[0]["reason"] == "Not in chosen sides (business)"
+    assert exc[0]["reason"] == "Business role (you picked technical)"
     camp["audience"]["sides"] = ["technical", "business"]
     inc, _, _ = guardrails.evaluate([r], camp, profile, hist(), NOW)
     assert inc[0]["variant"] == "default"

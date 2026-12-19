@@ -195,9 +195,12 @@ def ideas_sql(days=60, geo="NoAM"):
   SALESFORCE_CAMPAIGN_REGISTRATION_PAGE_URL AS REGISTRATION_URL
 FROM SNOW_CERTIFIED.SALESFORCE_CAMPAIGN.DD_SALESFORCE_CAMPAIGN
 WHERE IS_SALESFORCE_CAMPAIGN_EVENT_OR_WEBINAR AND NOT COALESCE(IS_SALESFORCE_CAMPAIGN_OPERATIONAL, FALSE)
+  -- Same filters as the app's Ideas page: no single-customer (Enablement), partner or user-group sessions.
+  AND COALESCE(SALESFORCE_CAMPAIGN_SUBTYPE, '') NOT ILIKE '%enablement%'
+  AND NOT SALESFORCE_CAMPAIGN_NAME ILIKE ANY ('%SPN %', '%user group%', '%partner%')
   AND SALESFORCE_CAMPAIGN_GEO = {audience.lit(geo)}
   AND SALESFORCE_CAMPAIGN_START_DATE_AT BETWEEN DATEADD(day, 7, CURRENT_DATE()) AND DATEADD(day, {int(days)}, CURRENT_DATE())
-  AND SALESFORCE_CAMPAIGN_REGISTRATION_PAGE_URL IS NOT NULL
+  AND SALESFORCE_CAMPAIGN_REGISTRATION_PAGE_URL ILIKE 'https://%'
 ORDER BY START_DATE LIMIT 40""",
             "book_sql": f"""SELECT ACCOUNT_OWNER, ACCOUNT_NAME, ACCOUNT_CLEAN_TYPE, COUNT(*) AS PEOPLE,
   COUNT_IF(TYPE = 'Lead') AS LEADS, COUNT_IF(IS_BUILDER) AS BUILDERS,
@@ -205,7 +208,18 @@ ORDER BY START_DATE LIMIT 40""",
   COUNT_IF(NOT COALESCE(HAS_OPTED_OUT_OF_EMAIL, FALSE) AND NOT COALESCE(SALES_EMAIL_OPT_OUT, FALSE)) AS EMAILABLE
 FROM {audience.TABLE}
 WHERE ACCOUNT_OWNER IN ({owners}) AND EMAIL IS NOT NULL AND NOT COALESCE(IS_DELETED, FALSE)
-GROUP BY ALL ORDER BY PEOPLE DESC LIMIT 60"""}
+GROUP BY ALL ORDER BY PEOPLE DESC LIMIT 60""",
+            # Customer accounts nobody has contacted (Salesforce Last Contacted) in 60+ days, quietest first:
+            # the same signal as the app's Accounts to re-engage.
+            "quiet_sql": f"""SELECT p.ACCOUNT_ID, ANY_VALUE(p.ACCOUNT_NAME) AS ACCOUNT_NAME, COUNT(DISTINCT p.PERSON_ID) AS PEOPLE,
+  TO_CHAR(MAX(c.LAST_CONTACTED_DATE_C)::DATE, 'YYYY-MM-DD') AS LAST_CONTACTED
+FROM {audience.TABLE} p
+LEFT JOIN FIVETRAN.SALESFORCE.CONTACT c ON c.ID = p.PERSON_ID AND NOT COALESCE(c.IS_DELETED, FALSE)
+WHERE p.ACCOUNT_OWNER IN ({owners}) AND p.EMAIL IS NOT NULL
+  AND p.ACCOUNT_CLEAN_TYPE IN ({", ".join(audience.lit(x) for x in audience.SEGMENT_TYPES["customer"])})
+GROUP BY 1
+HAVING MAX(c.LAST_CONTACTED_DATE_C) IS NULL OR MAX(c.LAST_CONTACTED_DATE_C) < DATEADD(day, -60, CURRENT_DATE())
+ORDER BY MAX(c.LAST_CONTACTED_DATE_C) NULLS FIRST LIMIT 40"""}
 
 
 # audience --------------------------------------------------------------------
@@ -278,7 +292,7 @@ def lint(cid):
         for key in s.get("variants") or {}:
             ok, items = deliverability.run_lint(s, step, key, p)
             results[f"{step}:{key}"] = {"passed": ok, "items": items}
-    return {"spec_problems": problems, "lint": results,
+    return {"spec_problems": problems, "warnings": specs.type_warnings(s), "lint": results,
             "passed": not problems and all(r["passed"] for r in results.values())}
 
 
