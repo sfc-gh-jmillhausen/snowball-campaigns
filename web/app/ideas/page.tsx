@@ -168,8 +168,7 @@ function Events() {
   ];
   return (
     <>
-      <div className="row spread">
-        <p className="muted small" style={{ margin: 0 }}>Events and webinars 7 to 60 days out. In-person events show only in cities where people in your book work; industry events only if you have accounts in that industry.</p>
+      <div className="followups-head">
         <select aria-label="Region" value={geo} onChange={(e) => { setGeo(e.target.value); localStorage.setItem('sc-geo', e.target.value); }}>
           {GEOS.map((g) => <option key={g} value={g}>{g}</option>)}
         </select>
