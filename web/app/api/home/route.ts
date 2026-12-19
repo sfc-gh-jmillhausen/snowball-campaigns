@@ -9,14 +9,16 @@ export const dynamic = 'force-dynamic';
 
 /** Date ranges the home screen can show, in days; 0 is all time. */
 export const RANGES = [7, 30, 60, 90, 0];
+const QUIET_DAYS = 60;
 
-/** The home screen for a date range (?days=7|30|60|90|0, default 30): every campaign with its
- *  numbers, and what's waiting on you. Everything but champions and the campaign list follows the range. */
+/** The home screen for a date range (?days=7|30|60|90|0, default 0 = all time): every campaign with its
+ *  numbers, and what's waiting on you. The range drives the campaign cards and the tiles; Recent replies
+ *  (newest first) and Gone quiet (60+ days) don't change with it. */
 export const GET = route(async ({ me, profile, req }) => {
   if (!profile?.onboarded_at) return { onboarded: false };
   const book = profile.book ?? [];
-  const asked = Number(new URL(req.url).searchParams.get('days') ?? 30);
-  const days = RANGES.includes(asked) ? asked : 30;
+  const asked = Number(new URL(req.url).searchParams.get('days') ?? 0);
+  const days = RANGES.includes(asked) ? asked : 0;
   const now = Date.now() / 1000;
   const since = days ? now - days * 86400 : 0;
   const [campaigns, h, previews, recent, rel, coverage] = await Promise.all([
@@ -35,7 +37,7 @@ export const GET = route(async ({ me, profile, req }) => {
     for (const [email, recs] of h.campaignSteps(spec.id))
       if ([...recs.values()].some((r) => r.sent && r.at >= since)) { reached.add(email); active.add(spec.id); }
   const replied = [...reached].filter((e) => h.outcome(e).replied).length;
-  const recentReplies = repliesSince(h, since).slice(0, 20);
+  const recentReplies = repliesSince(h, 0).slice(0, 20);
   // Champions and people you've met. Salesforce often has the same person twice (two emails at one
   // account), so they're grouped and their activity combined.
   const marked = rel.marked(['champion', 'in_person']);
@@ -61,8 +63,8 @@ export const GET = route(async ({ me, profile, req }) => {
     const email = g.emails.reduce((a, e) => (touched(e) > touched(a) ? e : a));
     return { email, relationship: g.relationship, last: Math.max(...g.emails.map(touched)) || null, ...who.get(email) };
   });
-  // Not in touch in the range (all time: never): no Snowball email, recorded call or date you set.
-  const quiet = known.filter((x) => !x.last || x.last < since).sort((a, b) => (a.last ?? 0) - (b.last ?? 0)).slice(0, 20);
+  // Not in touch for 60+ days: no Snowball email, recorded call or date you set.
+  const quiet = known.filter((x) => !x.last || x.last < now - QUIET_DAYS * 86400).sort((a, b) => (a.last ?? 0) - (b.last ?? 0)).slice(0, 20);
   const names = Object.fromEntries(campaigns.map(({ spec }) => [spec.id, spec.name]));
   return {
     onboarded: true,

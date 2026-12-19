@@ -33,12 +33,12 @@ const KIND: Record<string, string> = { audience: 'Building the audience', batch:
 
 /** The date range for the whole page, in days (0: all time). Kept in this browser. */
 const RANGES = [{ days: 7, label: '7 days' }, { days: 30, label: '30 days' }, { days: 60, label: '60 days' }, { days: 90, label: '90 days' }, { days: 0, label: 'All time' }];
-const DAYS_KEY = 'sc-home-days';
-const rangeText = (days: number) => (days ? `the last ${days} days` : 'all time');
+// A new key so everyone starts on All time, whatever they picked before.
+const DAYS_KEY = 'sc-home-range';
 
 export default function HomePage() {
   const router = useRouter();
-  const [days, setDays] = useState(30);
+  const [days, setDays] = useState(0);
   useEffect(() => {
     const saved = Number(localStorage.getItem(DAYS_KEY));
     if (RANGES.some((r) => r.days === saved) && localStorage.getItem(DAYS_KEY) !== null) setDays(saved);
@@ -222,7 +222,7 @@ function RecentReplies({ h }: { h: Home }) {
             <span className="muted small nowrap">{when(r.at)}</span>
           </li>
         ))}</ul>
-      ) : <p className="muted small" style={{ margin: '8px 0 0' }}>No replies in {rangeText(h.days)}.</p>}
+      ) : <p className="muted small" style={{ margin: '8px 0 0' }}>No replies yet.</p>}
     </section>
   );
 }
@@ -231,7 +231,7 @@ function GoneQuiet({ h }: { h: Home }) {
   return (
     <section className="hs-card">
       <div className="hs-card-title">Gone quiet{h.quiet.length ? <span className="muted"> ({h.quiet.length})</span> : null}</div>
-      <div className="muted small">Champions and people you&apos;ve met, {h.days ? `not in touch for ${h.days}+ days` : 'never in touch'}.</div>
+      <div className="muted small">Champions and people you&apos;ve met, not in touch for 60+ days.</div>
       {h.quiet.length ? (
         <ul className="people-list home-list">{h.quiet.map((x) => (
           <li key={x.email}>
@@ -242,7 +242,7 @@ function GoneQuiet({ h }: { h: Home }) {
             <span className="muted small nowrap">{x.last ? when(x.last) : 'No contact yet'}</span>
           </li>
         ))}</ul>
-      ) : <p className="muted small" style={{ margin: '8px 0 0' }}>{h.days ? `Everyone you know well has heard from you in ${rangeText(h.days)}.` : 'Everyone you know well has heard from you at least once.'}</p>}
+      ) : <p className="muted small" style={{ margin: '8px 0 0' }}>Everyone you know well has heard from you recently.</p>}
     </section>
   );
 }
