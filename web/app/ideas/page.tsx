@@ -114,9 +114,15 @@ type Tab = (typeof TABS)[number]['id'];
 const cleanName = eventName;
 const where = (e: Event) => (e.online ? 'Online' : e.city);
 
-const FEATURES = `Use the snowball-campaigns-ideas skill to run a campaign idea update on new Snowflake features for my book.
-Check Snowflake release notes from the last 30 days for generally available or public preview features, and match them to my accounts' product usage where I have access.
-Use usage only to decide who gets an idea, never in the email copy. Suggest 3 to 5 Product update campaigns, each with the feature, its public link, who it's for, why now and a rough audience size, then ask which one to build.`;
+type Feature = { url: string; title: string; released: string | null; status: string; category: string; summary: string };
+const STATUSES = ['GA', 'Public preview', 'Private preview', 'Update'];
+const STATUS_TONE: Record<string, string> = { GA: 'ok', 'Public preview': 'info', 'Private preview': 'warn' };
+
+const featurePrompt = (fs: Feature[]) => `Use the snowball-campaigns-ideas skill to turn these new Snowflake features into campaigns for my book. Don't publish anything until I pick.
+${fs.slice(0, 40).map((f) => `- ${f.title} (${f.status}${f.released ? `, ${f.released}` : ''}): ${f.summary} ${f.url}`).join('\n')}
+Match them to my accounts' product usage where I have access, and use usage only to decide who gets an idea, never in the email copy. Say plainly when a feature is in preview.
+Suggest 3 to 5 Product update campaigns, each with the feature, its public link, who it's for, why now and a rough audience size.
+Then ask which ones to build with the snowball-campaigns-build skill.`;
 
 export default function IdeasPage() {
   return <Shell><Suspense><Ideas /></Suspense></Shell>;
@@ -181,12 +187,59 @@ function Events() {
   );
 }
 
+/** Release notes from the last 90 days, refreshed weekly in Snowhouse with a Cortex summary and category. */
 function Features() {
+  const q = useQuery({ queryKey: ['ideas-features'], queryFn: () => api<{ features: Feature[] }>('/api/ideas/features') });
+  const [status, setStatus] = useState('all');
+  const [category, setCategory] = useState('');
+  const all = q.data?.features ?? [];
+  const counts: Record<string, number> = {};
+  for (const f of all) counts[f.status] = (counts[f.status] ?? 0) + 1;
+  const categories = [...new Set(all.map((f) => f.category).filter(Boolean))].sort();
+  const shown = all.filter((f) => (status === 'all' || f.status === status) && (!category || f.category === category));
+  const paged = usePaged(shown, { reset: `${status}|${category}` });
   return (
-    <div className="row spread" style={{ margin: '4px 0 10px' }}>
-      <span>New Snowflake features for your book, matched to your accounts by Cortex Code.</span>
-      <CopyButton primary label="Turn this into campaigns" text={FEATURES} />
-    </div>
+    <>
+      <ErrorNote error={q.error} />
+      {!q.data && !q.error && <Loader messages={['Loading new features']} />}
+      {q.data && !all.length && <div className="empty">No new features yet.</div>}
+      {all.length > 0 && (
+        <>
+          <div className="row spread" style={{ margin: '4px 0 10px' }}>
+            <div className="row">
+              <div className="chips" role="group" aria-label="Status">
+                <button className={status === 'all' ? 'on' : ''} aria-pressed={status === 'all'} onClick={() => setStatus('all')}>All <span className="muted small">{all.length}</span></button>
+                {STATUSES.filter((s) => counts[s]).map((s) => (
+                  <button key={s} className={status === s ? 'on' : ''} aria-pressed={status === s} onClick={() => setStatus(s)}>
+                    {s} <span className="muted small">{counts[s]}</span>
+                  </button>
+                ))}
+              </div>
+              <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}>
+                <option value="">All categories</option>
+                {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+            {shown.length > 0 && <CopyButton primary label="Turn this into campaigns" text={featurePrompt(shown)} />}
+          </div>
+          {paged.anchor}
+          <table className="due-table">
+            <tbody>
+              <tr><th>Feature</th><th>Status</th><th>Category</th><th>Released</th></tr>
+              {paged.rows.map((f) => (
+                <tr key={f.url}>
+                  <td><a href={f.url} target="_blank" rel="noreferrer">{f.title}</a><div className="small muted">{f.summary}</div></td>
+                  <td className="small"><span className={`pill ${STATUS_TONE[f.status] ?? ''}`}>{f.status}</span></td>
+                  <td className="small">{f.category}</td>
+                  <td className="small nowrap">{f.released ? day(f.released) : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {paged.pager()}
+        </>
+      )}
+    </>
   );
 }
 
