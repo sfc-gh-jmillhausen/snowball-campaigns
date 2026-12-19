@@ -116,17 +116,6 @@ export default function Settings() {
           </div>
 
           <div className="panel">
-            <h3>Always on</h3>
-            <p className="muted small">These checks cannot be turned off in Settings.</p>
-            <ul className="safety-list">
-              <li>Only accounts in your selected book. Salesforce opt-outs, deleted records, employees, shared or personal addresses, and active or bounced Outreach sequences are left out.</li>
-              <li>Unsubscribes, bounces, recent replies and people emailed too recently are left out. Follow-ups stop after a reply or bounce.</li>
-              <li>Recipient addresses are verified and copy is checked before a campaign can send. You review the exact recipients and email before approving a batch.</li>
-              <li>Your Gmail signature and unsubscribe line are added. Sends are paced on weekdays from 9 to 5, subject to your daily cap.</li>
-            </ul>
-          </div>
-
-          <div className="panel">
             <div className="row spread panel-head">
               <h3>Practice campaign</h3>
               <button onClick={async () => setPracticeCopied(await copyText(PRACTICE_PROMPT))}>{practiceCopied ? 'Copied' : 'Copy prompt for Cortex Code'}</button>
