@@ -10,16 +10,13 @@ import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-quer
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { CHART_COLORS, CHART_THEME, ChartTooltip } from '@/components/chart-utils';
 
 type Stats = { emailed: number; followed_up: number; queued: number; replied: number; bounced: number; last_sent: number | null };
 type Home = {
   onboarded: boolean;
   profile: Profile;
-  totals: { people: number; replied: number; meetings: number; champions: number };
+  totals: { people: number; replied: number; champions: number; met: number; awaiting: number };
   coverage: { accounts: number; emailed: number };
-  weekly: { week: string; sent: number; replies: number }[];
   replies: { email: string; at: number; name?: string; title?: string; account?: string; campaign: string | null }[];
   quiet: { email: string; last: number | null; relationship: string; name?: string; title?: string; account?: string }[];
   previews: { batch_id: string; campaign_id: string; step: number; messages: number }[];
@@ -59,14 +56,7 @@ function HomeView({ h }: { h: Home }) {
         </div>
         <NewCampaign />
       </div>
-      <div className="stats home-stats">
-        <Stat value={people.toLocaleString()} label="people reached" />
-        <Stat value={replies.toLocaleString()} label="replies" />
-        <Stat value={pct(replies, people)} label="reply rate" />
-        <Stat value={h.totals.meetings.toLocaleString()} label="meetings logged" />
-        <Stat value={h.totals.champions.toLocaleString()} label="champions" />
-        <Stat value={<>{h.coverage.emailed}<small className="muted"> / {h.coverage.accounts}</small></>} label="accounts emailed (90d)" />
-      </div>
+      <Tiles h={h} />
       {h.previews.map((p) => (
         <div key={p.batch_id} className="next">
           <b>Ready to review: </b>{p.messages} email(s) for {names[p.campaign_id] ?? p.campaign_id}{p.step > 1 ? `, follow-up ${p.step - 1}` : ''}.{' '}
@@ -80,11 +70,6 @@ function HomeView({ h }: { h: Home }) {
         </div>
       ))}
       <div className="home-grid">
-        <section className="hs-card">
-          <div className="row spread"><div className="hs-card-title">Activity</div><span className="muted small">Last 12 weeks</span></div>
-          <Activity data={h.weekly} />
-        </section>
-        <div className="home-side">
           <section className="hs-card">
             <div className="hs-card-title">Recent replies</div>
             {h.replies.length ? (
@@ -114,7 +99,6 @@ function HomeView({ h }: { h: Home }) {
               ))}</ul>
             ) : <p className="muted small" style={{ margin: '8px 0 0' }}>Everyone you know well has heard from you recently.</p>}
           </section>
-        </div>
       </div>
       <h2 className="home-h2">Campaigns</h2>
       {h.campaigns.length ? (
@@ -162,25 +146,45 @@ function NewCampaign() {
 }
 
 const contactLink = (email: string) => `/contacts/${encodeURIComponent(email)}`;
-const weekLabel = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+/** The number tiles. Pick which ones show; the choice is kept in this browser. */
+const TILES: { id: string; label: string; value: (h: Home) => React.ReactNode }[] = [
+  { id: 'people', label: 'people reached', value: (h) => h.totals.people.toLocaleString() },
+  { id: 'replies', label: 'replies', value: (h) => h.totals.replied.toLocaleString() },
+  { id: 'rate', label: 'reply rate', value: (h) => pct(h.totals.replied, h.totals.people) },
+  { id: 'champions', label: 'champions', value: (h) => h.totals.champions.toLocaleString() },
+  { id: 'met', label: 'champions and people met', value: (h) => h.totals.met.toLocaleString() },
+  { id: 'coverage', label: 'accounts emailed (90d)', value: (h) => <>{h.coverage.emailed}<small className="muted"> / {h.coverage.accounts}</small></> },
+  { id: 'campaigns', label: 'campaigns', value: (h) => h.campaigns.length.toLocaleString() },
+  { id: 'awaiting', label: 'emails to approve', value: (h) => h.totals.awaiting.toLocaleString() },
+];
+const DEFAULT_TILES = ['people', 'replies', 'rate', 'champions', 'coverage'];
 
-/** Emails sent (bars) and replies (line) per week. */
-function Activity({ data }: { data: Home['weekly'] }) {
-  if (!data.some((w) => w.sent || w.replies)) return <p className="muted small">Nothing sent in the last 12 weeks.</p>;
+function Tiles({ h }: { h: Home }) {
+  const [shown, setShown] = useState<string[]>(DEFAULT_TILES);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    try { const v = JSON.parse(localStorage.getItem('sc-home-tiles') ?? 'null'); if (Array.isArray(v)) setShown(v); } catch { /* keep the default */ }
+  }, []);
+  const toggle = (id: string) => {
+    const next = shown.includes(id) ? shown.filter((x) => x !== id) : TILES.map((t) => t.id).filter((x) => x === id || shown.includes(x));
+    setShown(next);
+    localStorage.setItem('sc-home-tiles', JSON.stringify(next));
+  };
   return (
-    <div style={{ height: 240, marginTop: 8 }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-          <CartesianGrid stroke={CHART_THEME.grid} vertical={false} />
-          <XAxis dataKey="week" tickFormatter={weekLabel} tick={CHART_THEME.tick} stroke={CHART_THEME.axis} />
-          <YAxis yAxisId="sent" tick={CHART_THEME.tick} stroke={CHART_THEME.axis} width={44} allowDecimals={false} />
-          <YAxis yAxisId="replies" orientation="right" tick={CHART_THEME.tick} stroke={CHART_THEME.axis} width={32} allowDecimals={false} />
-          <Tooltip content={<ChartTooltip />} labelFormatter={(l) => `Week of ${weekLabel(String(l))}`} />
-          <Legend wrapperStyle={{ fontSize: 12 }} />
-          <Bar yAxisId="sent" dataKey="sent" name="Emails sent" fill={CHART_COLORS[0]} radius={[4, 4, 0, 0]} />
-          <Line yAxisId="replies" dataKey="replies" name="Replies" stroke={CHART_COLORS[3]} strokeWidth={2} dot={{ r: 3 }} />
-        </ComposedChart>
-      </ResponsiveContainer>
+    <div className="home-tiles">
+      <div className="stats home-stats">
+        {TILES.filter((t) => shown.includes(t.id)).map((t) => <Stat key={t.id} value={t.value(h)} label={t.label} />)}
+      </div>
+      <div className="home-tiles-edit">
+        <button className="link small" aria-expanded={editing} onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Customize'}</button>
+        {editing && (
+          <div className="tile-picker" role="group" aria-label="Tiles to show">
+            {TILES.map((t) => (
+              <label key={t.id} className="check small"><input type="checkbox" checked={shown.includes(t.id)} onChange={() => toggle(t.id)} /> {t.label}</label>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

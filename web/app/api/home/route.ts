@@ -25,25 +25,40 @@ export const GET = route(async ({ me, profile }) => {
     for (const [email, recs] of h.campaignSteps(spec.id)) if ([...recs.values()].some((r) => r.sent)) reached.add(email);
   const replied = [...reached].filter((e) => h.outcome(e).replied).length;
   const now = Date.now() / 1000;
-  const champions = rel.marked(['champion']);
   const recentReplies = repliesSince(h, now - 30 * 86400).slice(0, 6);
-  // Champions and people you've met, not in touch for 60+ days (a Snowball email, a recorded call or a date you set).
-  const met = rel.marked(['champion', 'in_person']);
-  const calls = await lastCalls(me.email, met);
-  const quiet = met
-    .map((email) => ({ email, last: Math.max(lastSent(h, email) ?? 0, rel.contacted(email) ?? 0, calls.get(email) ?? 0) || null }))
-    .filter((x) => !x.last || x.last < now - 60 * 86400)
-    .sort((a, b) => (a.last ?? 0) - (b.last ?? 0)).slice(0, 6);
-  const who = await people([...recentReplies.map((r) => r.email), ...quiet.map((x) => x.email)]);
+  // Champions and people you've met. Salesforce often has the same person twice (two emails at one
+  // account), so they're grouped and their activity combined.
+  const marked = rel.marked(['champion', 'in_person']);
+  const [who, calls] = await Promise.all([people([...recentReplies.map((r) => r.email), ...marked]), lastCalls(me.email, marked)]);
+  const groups = new Map<string, { emails: string[]; relationship: string }>();
+  for (const email of marked) {
+    const p = who.get(email);
+    // First initial, last name and account, so "Chris Smith" and "Christopher Smith" at CREXi are one person.
+    const parts = (p?.name ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+    const key = parts.length > 1 ? `${parts[0][0]}|${parts[parts.length - 1]}|${p!.account.toLowerCase()}` : email;
+    const g = groups.get(key) ?? { emails: [], relationship: 'in_person' };
+    g.emails.push(email);
+    if (rel.of(email, false) === 'champion') g.relationship = 'champion';
+    groups.set(key, g);
+  }
+  const touched = (e: string) => Math.max(lastSent(h, e) ?? 0, rel.contacted(e) ?? 0, calls.get(e) ?? 0);
+  const known = [...groups.values()].map((g) => {
+    const email = g.emails.reduce((a, e) => (touched(e) > touched(a) ? e : a));
+    return { email, relationship: g.relationship, last: Math.max(...g.emails.map(touched)) || null, ...who.get(email) };
+  });
+  // Not in touch for 60+ days: no Snowball email, recorded call or date you set.
+  const quiet = known.filter((x) => !x.last || x.last < now - 60 * 86400).sort((a, b) => (a.last ?? 0) - (b.last ?? 0)).slice(0, 6);
   const names = Object.fromEntries(campaigns.map(({ spec }) => [spec.id, spec.name]));
   return {
     onboarded: true,
     profile,
-    totals: { people: reached.size, replied, meetings: rel.withOutcomes().length, champions: champions.length },
+    totals: {
+      people: reached.size, replied, champions: known.filter((x) => x.relationship === 'champion').length,
+      met: known.length, awaiting: previews.reduce((n, p) => n + Number(p.N ?? 0), 0),
+    },
     coverage,
-    weekly: weekly(h, now),
     replies: recentReplies.map((r) => ({ ...r, ...who.get(r.email), campaign: names[r.campaign ?? ''] ?? null })),
-    quiet: quiet.map((x) => ({ ...x, relationship: champions.includes(x.email) ? 'champion' : 'in_person', ...who.get(x.email) })),
+    quiet,
     previews: previews.map((p) => ({ batch_id: p.BATCH_ID, campaign_id: p.CAMPAIGN_ID, step: Number(p.STEP), messages: Number(p.N) })),
     working: recent.filter((j) => j.state === 'PENDING' || j.state === 'CLAIMED' || j.state === 'WAITING'),
     campaigns: campaigns.map(({ spec, updated_at }) => ({
@@ -101,23 +116,6 @@ function repliesSince(h: History, since: number) {
     if (best) out.push({ email, ...best });
   }
   return out.sort((a, b) => b.at - a.at);
-}
-
-/** Emails sent and replies, per week (Monday start), for the last 12 weeks. */
-function weekly(h: History, now: number) {
-  const monday = (t: number) => { const d = new Date(t * 1000); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.getTime() / 1000; };
-  const start = monday(now) - 11 * 7 * 86400;
-  const weeks = Array.from({ length: 12 }, (_, i) => ({ week: new Date((start + i * 7 * 86400) * 1000).toISOString().slice(0, 10), sent: 0, replies: 0 }));
-  const slot = (t: number) => Math.floor((monday(t) - start) / (7 * 86400));
-  for (const sends of h.byEmail.values()) {
-    let replied = 0;
-    for (const s of sends) {
-      if (s.sent && s.at >= start) weeks[slot(s.at)] && weeks[slot(s.at)].sent++;
-      replied = Math.max(replied, replyAt(s));
-    }
-    if (replied >= start && weeks[slot(replied)]) weeks[slot(replied)].replies++;
-  }
-  return weeks;
 }
 
 /** The latest recorded call you were on with each of these people (Gong). Empty if Gong can't be read. */
