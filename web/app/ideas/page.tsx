@@ -168,7 +168,7 @@ function Events() {
   ];
   return (
     <>
-      <div className="followups-head">
+      <div className="row" style={{ margin: '4px 0 10px' }}>
         <select aria-label="Region" value={geo} onChange={(e) => { setGeo(e.target.value); localStorage.setItem('sc-geo', e.target.value); }}>
           {GEOS.map((g) => <option key={g} value={g}>{g}</option>)}
         </select>
@@ -183,51 +183,37 @@ function Events() {
 
 function Features() {
   return (
-    <div className="panel">
-      <div className="row spread panel-head">
-        <h3>New Snowflake features for your book</h3>
-        <CopyButton primary label="Run campaign idea update" text={FEATURES} />
-      </div>
-      <p className="muted small" style={{ margin: 0 }}>
-        Cortex Code reads the latest Snowflake release notes, matches new features to your accounts using product usage where you have
-        access, and suggests Product update campaigns in chat. Usage only decides who gets an idea; emails never mention it.
-      </p>
+    <div className="row spread" style={{ margin: '4px 0 10px' }}>
+      <span>New Snowflake features for your book, matched to your accounts by Cortex Code.</span>
+      <CopyButton primary label="Turn this into campaigns" text={FEATURES} />
     </div>
   );
 }
 
 function Accounts() {
   const due = useQuery({ queryKey: ['ideas-accounts'], queryFn: () => api<{ due_days: number; accounts: Due[] }>('/api/ideas/accounts') });
-  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<string | null>(null);
   const [term, setTerm] = useState('');
   const [renewing, setRenewing] = useState(false);
   const all = due.data?.accounts ?? [];
   const soon = (a: Due) => !!a.renewal && Date.parse(`${a.renewal}T12:00:00Z`) - Date.now() <= 90 * 86400_000;
   const renewCount = all.filter(soon).length;
+  // The Renewal column only when some account has one.
+  const anyRenewal = all.some((a) => a.renewal);
   const shown = all.filter((a) => (!term || a.account.toLowerCase().includes(term.toLowerCase())) && (!renewing || soon(a)));
   const paged = usePaged(shown, { reset: `${term}|${renewing}` });
-  const chosen = all.filter((a) => picked.has(a.account_id));
-  const toggle = (id: string) => { const n = new Set(picked); if (n.has(id)) n.delete(id); else n.add(id); setPicked(n); };
   const days = due.data?.due_days ?? 60;
+  const prompt = () => createPrompt(`It's probably a Check-in for these accounts in my book that nobody has contacted in ${days}+ days: ${shown.map((a) => `${a.account} (${a.account_id}${a.renewal ? `, renewal ${a.renewal}` : ''})`).join(', ')}.
+Start with the people who already know me there, then leaders I've never emailed. Suggest one campaign or a few by theme, and confirm the type with me first.`);
   return (
     <>
-      <div className="row spread">
-        <p className="muted small" style={{ margin: 0 }}>
-          Accounts nobody has contacted in {days}+ days (Salesforce Last Contacted Date, or your last Snowball email). Ones where someone
-          already knows you come first, then the most leaders you&apos;ve never emailed. Open one to see its people.
-        </p>
-        {chosen.length > 0 && (
-          <CopyButton primary label={`Create campaign for ${chosen.length} ${chosen.length === 1 ? 'account' : 'accounts'}`}
-            text={createPrompt(`It's probably a Check-in for these accounts in my book: ${chosen.map((a) => `${a.account} (${a.account_id})`).join(', ')}. Confirm the type with me first.`)} />
-        )}
-      </div>
       <ErrorNote error={due.error} />
       {!due.data && !due.error && <Loader messages={['Checking your book', 'Finding who you know at each account']} />}
       {due.data && !all.length && <div className="empty">Every account in your book has had a recent touch.</div>}
       {all.length > 0 && (
         <>
-          <div className="row tight" style={{ margin: '8px 0' }}>
+          <div className="row spread" style={{ margin: '4px 0 10px' }}>
+          <div className="row tight">
             <input aria-label="Find an account" placeholder="Find an account" value={term} style={{ width: 280 }}
               onChange={(e) => setTerm(e.target.value)} />
             {renewCount > 0 && (
@@ -238,15 +224,14 @@ function Accounts() {
               </div>
             )}
           </div>
+          {shown.length > 0 && <CopyButton primary label="Turn this into campaigns" text={prompt()} />}
+          </div>
           <table className="due-table">
             <tbody>
-              <tr><th></th><th>Account</th><th>Who knows you</th><th>Leaders not emailed</th><th>Last contacted</th><th>Renewal</th><th></th></tr>
+              <tr><th>Account</th><th>Who knows you</th><th>Leaders not emailed</th><th>Last contacted</th>{anyRenewal && <th>Renewal</th>}<th></th></tr>
               {paged.rows.map((a) => (
                 <Fragment key={a.account_id}>
                   <tr className="contact-row" onClick={() => setOpen(open === a.account_id ? null : a.account_id)}>
-                    <td onClick={(e) => e.stopPropagation()}>
-                      <input type="checkbox" aria-label={`Pick ${a.account}`} checked={picked.has(a.account_id)} onChange={() => toggle(a.account_id)} />
-                    </td>
                     <td><b>{a.account}</b><div className="muted small">{a.owner}</div></td>
                     <td>
                       {a.champions > 0 && <span className="pill ok">{a.champions} {a.champions === 1 ? 'champion' : 'champions'}</span>}{' '}
@@ -256,11 +241,11 @@ function Accounts() {
                     </td>
                     <td>{a.leaders_not_emailed} of {a.leaders}</td>
                     <td>{a.last_contacted ? when(a.last_contacted) : <span className="muted">Never</span>}</td>
-                    <td>{a.renewal ? <span className={soon(a) ? 'pill warn' : 'muted small'}>{when(Date.parse(`${a.renewal}T12:00:00Z`) / 1000)}</span> : ''}</td>
+                    {anyRenewal && <td>{a.renewal ? <span className={soon(a) ? 'pill warn' : 'muted small'}>{when(Date.parse(`${a.renewal}T12:00:00Z`) / 1000)}</span> : ''}</td>}
                     <td><button className="link small" aria-expanded={open === a.account_id}>{open === a.account_id ? 'Hide people' : `${a.total} people`}</button></td>
                   </tr>
                   {open === a.account_id && (
-                    <tr className="contact-history"><td colSpan={7}>
+                    <tr className="contact-history"><td colSpan={anyRenewal ? 6 : 5}>
                       <table>
                         <tbody>
                           <tr><th>Name</th><th>Title</th><th>Level</th><th>Relationship</th><th>LinkedIn</th><th>Last contacted</th></tr>
@@ -468,21 +453,21 @@ function Moves() {
     : m.kind === 'joined' ? (m.from_account ? `From ${m.from_account}` : 'New here') : `Now at ${m.account}`;
   return (
     <>
-      <div className="followups-head">
-        {shown.length > 0 && <CopyButton primary label="Turn this into campaigns" text={movePrompt(shown)} />}
-      </div>
       <ErrorNote error={q.error} />
       {!q.data && !q.error && <Loader messages={['Checking Salesforce for job changes']} />}
       {q.data && !all.length && <div className="empty">No job changes at your accounts in the last {q.data.days} days.</div>}
       {all.length > 0 && (
         <>
-          <div className="chips" role="group" aria-label="Kind of change" style={{ margin: '8px 0' }}>
+          <div className="row spread" style={{ margin: '4px 0 10px' }}>
+          <div className="chips" role="group" aria-label="Kind of change">
             <button className={kind === 'all' ? 'on' : ''} aria-pressed={kind === 'all'} onClick={() => setKind('all')}>All <span className="muted small">{all.length}</span></button>
             {(['promoted', 'joined', 'left'] as const).filter((k) => counts[k]).map((k) => (
               <button key={k} className={kind === k ? 'on' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}>
                 {k === 'promoted' ? 'Promoted' : k === 'joined' ? 'Joined your accounts' : 'Left (people you know)'} <span className="muted small">{counts[k]}</span>
               </button>
             ))}
+          </div>
+          {shown.length > 0 && <CopyButton primary label="Turn this into campaigns" text={movePrompt(shown)} />}
           </div>
           {paged.anchor}
           <table className="due-table">

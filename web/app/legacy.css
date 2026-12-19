@@ -250,7 +250,6 @@ button.link:hover { color: var(--navy); }
 .why-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 12px; }
 .why-grid .panel { margin: 0; }
 @media (max-width: 860px) { .why-grid { grid-template-columns: 1fr; } }
-.followups-head { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin: 4px 0 10px; }
 .filters-bar { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
 .ms { position: relative; }
 .ms-btn { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 220px; max-width: 340px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
