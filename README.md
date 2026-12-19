@@ -49,8 +49,9 @@ sh ~/snowball-campaigns/scripts/install.sh   # uv if missing, both tools, and th
 Then ask Cortex Code: **"set up snowball-campaigns"**. (Most people never do this by hand: the
 Snowball app's "Connect your Gmail" prompt has Cortex Code run it.)
 
-Update later with `git -C ~/snowball-campaigns pull` (editable installs pick it up; rerun
-`scripts/install.sh` if a dependency changed).
+Updates are automatic: once a day the background sender pulls `main`, reinstalls if a dependency
+changed, and restarts on the new code (going back if it won't start). A copy with local edits, local
+commits or another branch checked out is left alone; Admin in the app shows it as "Not updating".
 
 ## Open the app
 

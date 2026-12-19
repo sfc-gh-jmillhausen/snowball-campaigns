@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import __version__, audience, deliverability, guardrails, launch, service, verify
+from . import __version__, audience, deliverability, guardrails, launch, service, update, verify
 from . import spec as specs
 from .config import KitError, data_dir, limits, load_profile, save_profile, write_private
 from .history import History, add_dne, load_dne, sender
@@ -583,7 +583,17 @@ def maybe_import_signature(p, st, force=False, now=None):
     return res
 
 
-def heartbeat(p, gmail=None):
+_COMMIT = []
+
+
+def kit_version():
+    """The git commit this sender runs (the app shows it in Admin), else the package version."""
+    if not _COMMIT:
+        _COMMIT.append(update.commit() or __version__)
+    return _COMMIT[0]
+
+
+def heartbeat(p, gmail=None, updated=None):
     try:
         status = sender(p, "status")
         queued = (status.get("messages") or {}).get("QUEUED", 0)
@@ -591,11 +601,13 @@ def heartbeat(p, gmail=None):
         if g:
             g["reading_ok"] = bool(g.get("login_ok")) and not status.get("reader_error")
             g["last_read"] = status.get("last_sync")
-        return {"host": socket.gethostname().split(".")[0], "version": __version__,
+        return {"host": socket.gethostname().split(".")[0], "version": kit_version(),
                 "status": {"sending": bool(status.get("enabled")), "attention": stop_reason(status),
-                           "queued": queued, "last_sync": status.get("last_sync"), "gmail": g or None}}
+                           "queued": queued, "last_sync": status.get("last_sync"), "gmail": g or None,
+                           "update": updated}}
     except KitError as e:
-        return {"host": socket.gethostname().split(".")[0], "version": __version__, "status": {"error": str(e)}}
+        return {"host": socket.gethostname().split(".")[0], "version": kit_version(),
+                "status": {"error": str(e), "update": updated}}
 
 
 def merge_dne(remote):
@@ -748,7 +760,7 @@ def once(sh, st, last):
     if sig and sig.get("applied"):
         out["signature"] = {k: sig[k] for k in ("html", "text", "imported_at")}
     # after jobs and batches, so the app sees the current state
-    out["heartbeat"] = heartbeat(p, check_gmail(p, st))
+    out["heartbeat"] = heartbeat(p, check_gmail(p, st), st.get("update"))
     sh.push(out)
     save_state(st)
     return out
@@ -767,6 +779,14 @@ def run(forever=True):
     last = {}
     sh = None
     while True:
+        # Once a day, even while waiting to sign in: pull the latest kit, then exit so launchd starts us on it.
+        done = update.maybe_update(st, time.time(), enabled=forever)
+        if done:
+            print("sender: update", json.dumps(done), flush=True)
+            st["update"] = {k: v for k, v in done.items() if k != "restart"}
+            save_state(st)
+            if done.get("restart"):
+                os._exit(0)
         if sign_in_waiting():
             if not forever:
                 return

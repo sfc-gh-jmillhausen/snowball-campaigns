@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const q = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/db', () => ({ q, STATE: 'DB.SCHEMA' }));
+vi.mock('@/lib/db', () => ({
+  q, STATE: 'DB.SCHEMA',
+  json: (v: unknown, fallback: unknown) => (v == null ? fallback : typeof v === 'string' ? JSON.parse(v) : v),
+}));
 vi.mock('@/lib/api', () => ({
   route: (handler: Function) => handler,
   body: async (req: Request) => req.json(),
@@ -12,6 +15,18 @@ vi.mock('@/lib/api', () => ({
 
 describe('admin', () => {
   beforeEach(() => { vi.resetModules(); q.mockReset(); q.mockResolvedValue([]); });
+
+  it('says why a Mac is not updating itself, and stays quiet when it is fine', async () => {
+    const { notUpdating } = await import('@/lib/admin');
+    expect(notUpdating({})).toBeNull();
+    expect(notUpdating({ current: 'abc1234' })).toBeNull();
+    expect(notUpdating({ updated: 'aaa..bbb' })).toBeNull();
+    expect(notUpdating({ skipped: "couldn't reach GitHub" })).toBeNull();
+    expect(notUpdating({ skipped: 'local changes' })).toMatch(/local edits/);
+    expect(notUpdating({ skipped: 'local commits' })).toMatch(/local commits/);
+    expect(notUpdating({ skipped: 'not on main' })).toMatch(/Not on the main branch/);
+    expect(notUpdating({ rolled_back: "bbb didn't start; staying on aaa" })).toMatch(/kept the old version/);
+  });
 
   it('only lets the emails in SC_ADMINS in', async () => {
     vi.stubEnv('SC_ADMINS', ' Admin@Example.com, other@example.com ');

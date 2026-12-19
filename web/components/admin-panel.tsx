@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 type AppUser = {
   email: string; name: string; role: string | null; books: number; onboarded_at: string | null; updated_at: string | null;
   test_onboarding: boolean; sender_seen_at: string | null; campaigns: number; last_seen_at: string | null; has_profile: boolean;
+  sender_version: string | null; sender_not_updating: string | null;
 };
 
 const ago = (s: string | null) => (s ? when(Date.parse(s) / 1000) : '');
@@ -40,7 +41,9 @@ export function AdminPanel() {
                   <td>{!u.has_profile ? <span className="pill warn" title="Used Snowball through Cortex Code but never finished onboarding in the app">Never in the app</span>
                     : u.onboarded_at ? <>Done {ago(u.onboarded_at)}</> : <span className="pill">Not finished</span>}
                     {u.test_onboarding && <div className="muted small">Test mode on</div>}</td>
-                  <td>{u.sender_seen_at ? <>Seen {ago(u.sender_seen_at)}</> : <span className="muted">Not connected</span>}</td>
+                  <td>{u.sender_seen_at ? <>Seen {ago(u.sender_seen_at)}</> : <span className="muted">Not connected</span>}
+                    {u.sender_seen_at && u.sender_version && <div className="muted small" title="Kit version on their Mac. It updates itself daily.">{u.sender_version}</div>}
+                    {u.sender_not_updating && <div><span className="pill warn" title={u.sender_not_updating}>Not updating</span></div>}</td>
                   <td>{u.campaigns}</td>
                   <td className="nowrap">
                     <button className="small" disabled={reset.isPending || !u.onboarded_at || !u.has_profile}
