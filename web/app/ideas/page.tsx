@@ -312,47 +312,53 @@ function FollowUps() {
   );
 }
 
-/** The prompt for one person who keeps coming to events: what they've been learning, where it shows up in their
- *  account, and the story to tell them. Usage only shapes the angle; the email never mentions it. */
-const storyPrompt = (r: Regular) => `Use the snowball-campaigns-ideas skill to help me write to one person in my book. Don't publish anything until I say so.
+/** One planning prompt for the people who keep coming to events: group them by what they're learning and turn
+ *  that into a few campaigns, including their colleagues. Usage only ranks and shapes; emails never mention it. */
+const planPrompt = (people: Regular[]) => `Use the snowball-campaigns-ideas skill to turn event attendance in my book into campaigns. Don't publish anything until I pick.
 
-Who: ${r.name}, ${r.title || 'no title in Salesforce'} at ${r.account} (${r.email}; Salesforce person ${r.person_id}, account ${r.account_id}).
-They came to ${r.attended} Snowflake events and webinars in the last year, most recently on ${r.last}:
-${r.events.slice(0, 12).map((e) => `- ${e.date}: ${cleanName(e.name)} (${e.status}; Salesforce campaign ${e.campaign_id})`).join('\n')}
+These ${people.length} people came to the most Snowflake events and webinars in the last year (name, title, account, events attended, then their latest events):
+${people.map((r) => `- ${r.name}, ${r.title || 'no title'} at ${r.account} (${r.email}; account ${r.account_id}): ${r.attended} events. ${r.events.slice(0, 6).map((e) => `${e.date} ${cleanName(e.name)}`).join('; ')}`).join('\n')}
 
-1. Review those events: what each one covered (find the event or webinar page and agenda) and what that says about what they're working on and trying to learn.
-2. Research their account's Snowflake usage where I have access, to see where those interests already show up and where they don't yet.
-3. Bring me the story: the thread through what they've been learning, why it matters to them now, and one specific next step I can offer. Then draft a short email in my voice.
+1. Group them by what they're learning, from the events they came to (for example AI and agents, data engineering, apps). Find what each event covered if a title isn't clear.
+2. For each group, propose 2 or 3 campaigns: an invite to upcoming Snowflake events on the same topic, a Product update on what's new in that area, and for the most engaged people a Meeting request.
+3. Reach further at their accounts: for each group, suggest similar roles at the same accounts who haven't come to events, as a second audience.
+4. Where I have access, use their accounts' product usage only to rank the groups and pick angles. Emails never mention usage, events attended, or how we know.
 
-Use usage only to shape the angle. The email never mentions usage, how many events they came to, or how we know. If I want to send it, make it a campaign with the snowball-campaigns-build skill.`;
+Show me the groups and the campaign options with rough audience sizes, then ask which ones to build with the snowball-campaigns-build skill.`;
 
 /** The people in your book who come to the most events: the ones already learning, worth a personal note. */
 function Regulars() {
   const q = useQuery({ queryKey: ['ideas-regulars'], queryFn: () => api<{ days: number; people: Regular[] }>('/api/ideas/regulars') });
   const [open, setOpen] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const all = q.data?.people ?? [];
+  const chosen = picked.size ? all.filter((r) => picked.has(r.email)) : all;
+  const toggle = (id: string) => { const n = new Set(picked); if (n.has(id)) n.delete(id); else n.add(id); setPicked(n); };
   return (
     <>
-      <p className="muted small" style={{ margin: 0 }}>
-        People in your book who came to two or more Snowflake events or webinars in the last year, most first. Copy the prompt and
-        Cortex Code reviews what they came to, looks at their account&apos;s usage, and brings you a story to tell them.
-      </p>
+      <div className="row spread">
+        <p className="muted small" style={{ margin: 0 }}>
+          People in your book who came to two or more Snowflake events or webinars in the last year, most first. Cortex Code groups
+          them by what they&apos;re learning and proposes campaigns for each group and their colleagues. Tick people to narrow it down.
+        </p>
+        {all.length > 0 && <CopyButton primary label={`Turn ${picked.size ? plural(chosen.length, 'person', 'people') : 'this'} into campaigns`} text={planPrompt(chosen)} />}
+      </div>
       <ErrorNote error={q.error} />
       {!q.data && !q.error && <Loader messages={['Counting who comes to events']} />}
       {q.data && !all.length && <div className="empty">Nobody in your book came to two or more events in the last year.</div>}
       {all.length > 0 && (
         <table className="due-table">
           <tbody>
-            <tr><th>Name</th><th>Account</th><th>Events</th><th>Last came</th><th>Relationship</th><th></th></tr>
+            <tr><th></th><th>Name</th><th>Account</th><th>Events</th><th>Last came</th><th>Relationship</th></tr>
             {all.map((r) => (
               <Fragment key={r.email}>
                 <tr>
+                  <td><input type="checkbox" aria-label={`Pick ${r.name}`} checked={picked.has(r.email)} onChange={() => toggle(r.email)} /></td>
                   <td><a href={`/contacts/${encodeURIComponent(r.email)}`}>{r.name}</a><div className="muted small">{r.title}</div></td>
                   <td className="small">{r.account}</td>
                   <td><button className="link" aria-expanded={open === r.email} onClick={() => setOpen(open === r.email ? null : r.email)}>{r.attended}</button></td>
                   <td className="small nowrap">{day(r.last)}</td>
                   <td className="small">{r.relationship_id !== 'none' ? r.relationship : r.emailed ? 'Emailed' : ''}</td>
-                  <td><CopyButton label="Copy prompt for Cortex Code" text={storyPrompt(r)} /></td>
                 </tr>
                 {open === r.email && (
                   <tr className="contact-history"><td colSpan={6}>
