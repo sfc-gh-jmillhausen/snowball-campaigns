@@ -11,7 +11,9 @@ export async function withSalesforceContacts<T>(query: (readable: boolean) => Pr
   try {
     return await query(true);
   } catch (e) {
-    const text = `${(e as Error).message ?? ''} ${String((e as { cause?: unknown }).cause ?? '')}`;
+    // The SDK wraps the Snowflake error a few levels deep (SarError > SarError > Error).
+    let text = '';
+    for (let x: unknown = e, i = 0; x && i < 6; x = (x as { cause?: unknown }).cause, i++) text += ` ${(x as Error).message ?? String(x)}`;
     if (!text.includes(SF_CONTACTS)) throw e;
     console.warn('[sc] Salesforce contact table unavailable; using Snowball dates only');
     unreadableUntil = Date.now() + 15 * 60_000;

@@ -28,7 +28,7 @@ describe('withSalesforceContacts', () => {
     const calls: boolean[] = [];
     const query = async (sf: boolean) => {
       calls.push(sf);
-      if (sf) throw new Error("Object 'FIVETRAN.SALESFORCE.CONTACT' does not exist or not authorized.");
+      if (sf) throw new Error('Snowflake query did not succeed (error 002003)', { cause: new Error('Snowflake query did not succeed', { cause: new Error("SQL compilation error: Object 'FIVETRAN.SALESFORCE.CONTACT' does not exist or not authorized.") }) });
       return 'ok';
     };
     expect(await withSalesforceContacts(query)).toBe('ok');
