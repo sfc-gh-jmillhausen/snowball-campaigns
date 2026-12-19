@@ -29,6 +29,10 @@ export type Relationships = {
   notes: (email: string) => Note[];
   /** Why the import set the current relationship, when it did (cleared once you pick one yourself). */
   relAi: (email: string) => string | null;
+  /** Everyone you (or the import) put in one of these relationships, by email. */
+  marked: (ids: string[]) => string[];
+  /** Everyone with a meeting or opportunity logged on a campaign board. */
+  withOutcomes: () => string[];
 };
 
 export async function relationships(owner: string): Promise<Relationships> {
@@ -53,5 +57,7 @@ export async function relationships(owner: string): Promise<Relationships> {
     stage: (email) => data.stage?.[email] ?? null,
     notes: (email) => noteList(data.notes?.[email]),
     relAi: (email) => data.rel_ai?.[email]?.why ?? null,
+    marked: (ids) => Object.entries(overrides).filter(([, v]) => ids.includes(v)).map(([e]) => e),
+    withOutcomes: () => [...outcomes.keys()],
   };
 }
