@@ -194,7 +194,7 @@ function BookRow({ book, onRemove, canRemove }: { book: Owner; onRemove: () => v
 const WHY = [
   { title: 'Built around Cortex Code',
     body: 'Describe the campaign in plain words. Cortex Code writes the emails, picks the audience and publishes it here.' },
-  { title: 'Uses what you know',
+  { title: 'Snowball can use what you know',
     body: 'Cortex Code can use the notes you keep on your computer and the context only you have, not just what\u2019s in Snowhouse.' },
   { title: 'Safe by design',
     body: 'Emails go out from your own Gmail. Every address is checked, and nothing sends until you approve it.' },
