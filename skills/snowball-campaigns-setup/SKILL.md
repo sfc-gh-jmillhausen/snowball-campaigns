@@ -117,6 +117,10 @@ yourself only; never show step numbers.
 7. **Older local campaigns** (only if `snowball-campaigns list` showed campaigns before this setup):
    `snowball-campaigns sender migrate` copies them, their audiences, the do-not-email list and the send
    history to the app. Campaigns already in the app are not overwritten.
+   A new Mac (or a reinstall) needs nothing extra: when it connects, the sender loads everything already
+   sent from this address from the app (who got which email, replies, bounces, follow-up threads), so
+   the 28-day gap and follow-ups carry over. If the user asks: "Your history lives in the app, so you can
+   set this up on any Mac."
 8. **Practice** (optional): see Guided practice.
 9. **Tour**: see Tour of the app. Always offer it.
 10. **First campaign**: see Finish.

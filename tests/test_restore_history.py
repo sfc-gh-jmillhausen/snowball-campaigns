@@ -20,9 +20,13 @@ class App:
         after = payload["after"]
         page = [e for e in self.events if e["seq"] > after][:agent.HISTORY_PAGE]
         return {"max_seq": 9000, "events": page, "messages": [] if after else [
-            {"message_id": A, "recipient": "Person.One@Example.org", "source_id": "snowball:c:003A:1", "subject": "Hi", "at": 10.0},
-            {"message_id": B, "recipient": "two@example.org", "source_id": "snowball:c:003B:1", "subject": "Hi", "at": 20.0},
-            {"message_id": "not-an-id", "recipient": "x@example.org", "source_id": "s", "at": 1.0}]}
+            {"message_id": A, "recipient": "Person.One@Example.org", "source_id": "snowball:c:003A:1", "subject": "Hi",
+             "at": 10.0, "state": "ACCEPTED"},
+            {"message_id": B, "recipient": "two@example.org", "source_id": "snowball:c:003B:1", "subject": "Hi",
+             "at": 20.0, "state": "ACCEPTED"},
+            {"message_id": "<3.c@snowflake.com>", "recipient": "q@example.org", "source_id": "snowball:c:003C:1",
+             "subject": "Hi", "at": None, "state": "QUEUED"},  # queued elsewhere: not a sent record here
+            {"message_id": "not-an-id", "recipient": "x@example.org", "source_id": "s", "at": 1.0, "state": "ACCEPTED"}]}
 
 
 def fake_sender(monkeypatch, local_messages, local_events):

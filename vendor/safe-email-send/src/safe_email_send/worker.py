@@ -3,6 +3,7 @@
 import json
 import os
 import plistlib
+import random
 import subprocess
 import sys
 import time
@@ -83,7 +84,7 @@ def tick(store, config, now=None, *, ignore_hours=False, budget=50, lock_wait=0,
                 if outcome.state != "ACCEPTED" or supplied or practice_batch_id:
                     result = {"state": outcome.state, "message_id": item["message_id"], "reason": outcome.reason}
                     break
-            wait = config.min_interval_seconds + 0.05
+            wait = gap(config) + 0.05
             if budget is not None and time.monotonic() - started + wait > budget:
                 result = {"state": "BUDGET_REACHED"}
                 break
@@ -92,6 +93,11 @@ def tick(store, config, now=None, *, ignore_hours=False, budget=50, lock_wait=0,
         if session is not None:
             session.close()
     return {**result, "sent_this_run": sent}
+
+
+def gap(config):
+    """Seconds to wait before the next send: random between the configured min and max."""
+    return random.uniform(config.min_interval_seconds, max(config.min_interval_seconds, config.max_interval_seconds))
 
 
 def service_path():

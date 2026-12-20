@@ -311,9 +311,10 @@ BEGIN
 END;
 $$;
 
--- The caller's own send history, so a sender on a new Mac knows what already went out (the 28-day gap,
--- replies, bounces, follow-up threads) before it prepares anything. P:after pages events by SEQ;
--- max_seq is where a new Mac's event numbers must start so they never overwrite these.
+-- Everything the sender's checks read, from the app (the record), never from the Mac: the caller's send
+-- history (the 28-day gap, replies, bounces, follow-up threads, today's sends), do-not-email list, which
+-- older sends belong to which campaign, and address-check results. P:after pages events by SEQ (the rest
+-- comes on the first page); max_seq is where a new Mac's event numbers must start so they never overwrite these.
 CREATE OR REPLACE PROCEDURE SC_AGENT_HISTORY(P VARIANT)
 RETURNS VARIANT LANGUAGE SQL EXECUTE AS OWNER
 AS
@@ -329,7 +330,14 @@ BEGIN
     'max_seq', (SELECT COALESCE(MAX(SEQ), 0) FROM SC_EVENT WHERE OWNER_EMAIL = :em),
     'messages', IFF(:after = 0, (SELECT COALESCE(ARRAY_AGG(OBJECT_CONSTRUCT('message_id', MESSAGE_ID, 'source_id', SOURCE_ID,
                       'recipient', RECIPIENT, 'subject', SUBJECT, 'state', STATE, 'at', LAST_ATTEMPT_AT)), ARRAY_CONSTRUCT())
-                    FROM SC_MESSAGE WHERE OWNER_EMAIL = :em AND STATE IN ('ACCEPTED', 'UNKNOWN', 'IN_FLIGHT')), ARRAY_CONSTRUCT()),
+                    FROM SC_MESSAGE WHERE OWNER_EMAIL = :em AND STATE IN ('ACCEPTED', 'UNKNOWN', 'IN_FLIGHT', 'QUEUED')), ARRAY_CONSTRUCT()),
+    'dne', IFF(:after = 0, (SELECT COALESCE(ARRAY_AGG(OBJECT_CONSTRUCT('email', EMAIL, 'reason', REASON)), ARRAY_CONSTRUCT())
+                FROM SC_DNE WHERE OWNER_EMAIL = :em), ARRAY_CONSTRUCT()),
+    'import_rules', IFF(:after = 0, (SELECT COALESCE(ANY_VALUE(IMPORT_RULES::VARIANT), ARRAY_CONSTRUCT()) FROM SC_PROFILE
+                                     WHERE OWNER_EMAIL = :em), ARRAY_CONSTRUCT()),
+    'verify', IFF(:after = 0, (SELECT COALESCE(ARRAY_AGG(OBJECT_CONSTRUCT('email', EMAIL, 'status', STATUS, 'sub_status', SUB_STATUS,
+                    'checked_at', CHECKED_AT)), ARRAY_CONSTRUCT())
+                  FROM SC_VERIFY WHERE OWNER_EMAIL = :em AND CHECKED_AT >= DATEADD(day, -90, CURRENT_TIMESTAMP())), ARRAY_CONSTRUCT()),
     'events', (SELECT COALESCE(ARRAY_AGG(OBJECT_CONSTRUCT('seq', SEQ, 'type', TYPE, 'message_id', MESSAGE_ID, 'at', AT, 'data', DATA))
                  WITHIN GROUP (ORDER BY SEQ), ARRAY_CONSTRUCT())
                FROM (SELECT * FROM SC_EVENT WHERE OWNER_EMAIL = :em AND SEQ > :after

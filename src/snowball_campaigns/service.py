@@ -69,7 +69,9 @@ def init(book=None, first_name=None, tests=None, verification_cache=None, signat
             f"SAFE_EMAIL_TIMEZONE={p['timezone']}",
             f"SAFE_EMAIL_SIGNATURE_TEXT_PATH={Path(signature_text).expanduser().resolve()}",
             f"SAFE_EMAIL_SIGNATURE_HTML_PATH={Path(signature_html).expanduser().resolve()}",
-            "SAFE_EMAIL_CREDENTIAL_BACKEND=keychain", "SAFE_EMAIL_MIN_INTERVAL_SECONDS=20",
+            "SAFE_EMAIL_CREDENTIAL_BACKEND=keychain",
+            # A random 2 to 5 seconds between emails, the same for everyone.
+            "SAFE_EMAIL_MIN_INTERVAL_SECONDS=2", "SAFE_EMAIL_MAX_INTERVAL_SECONDS=5",
             f"SAFE_EMAIL_MAX_MESSAGES_24H={p['limits']['daily_cap']}",
             f"SAFE_EMAIL_MAX_RECIPIENTS_24H={p['limits']['daily_cap']}",
             "SAFE_EMAIL_SEND_START_HOUR=9", "SAFE_EMAIL_SEND_END_HOUR=17", "SAFE_EMAIL_WEEKDAYS_ONLY=true",
@@ -416,7 +418,9 @@ def build_batch(cid, step=1, max_=None):
     aud = _audience(cid)
     h = History.load(p)
     now = time.time()
-    cap = min(max_ or p["limits"]["daily_cap"], p["limits"]["daily_cap"])
+    # The daily limit counts every send in the last 24 hours (from the app, so other Macs count too).
+    sent_today = sum(1 for recs in h.by_email.values() for r in recs if r["sent"] and now - r["at"] < 86400)
+    cap = max(0, min(max_ or p["limits"]["daily_cap"], p["limits"]["daily_cap"]) - sent_today)
     cache = verify.load_cache(p)
     if step == 1:
         loaded = datetime.fromisoformat(aud["loaded_at"]).timestamp()
@@ -548,6 +552,12 @@ def unsubscribe(email, reason="Replied unsubscribe"):
     email = email.strip().lower()
     add_dne(email, reason)
     sender(p, "suppress", email, "--reason", reason)
+    if p.get("state_schema"):
+        # The app's do-not-email list is the record every Mac checks.
+        from . import agent
+        from .history import forget_app
+        agent.Snowhouse(p).push({"dne": [{"email": email, "reason": reason}]})
+        forget_app()
     return {"do_not_email": email, "sender_suppressed": True}
 
 

@@ -1,10 +1,12 @@
 """Send history: what this mailbox already sent and what came back.
 
-Source of truth is the sender's own ledger (`safe-email-send messages` / `events`), so
-history covers every email the mailbox sent through it, not only kit campaigns.
-Kit messages carry source_id `camp:<campaign>:<step>:<person_id>`. Older campaigns become
-kit campaigns through import rules (imports.json, written by `snowball-campaigns import`);
-anything else counts as a first email for frequency limits.
+With the Snowball app (profile has state_schema) the source of truth is the app: every check (the
+28-day gap, replies, bounces, already in this campaign, follow-up eligibility, today's sends, the
+do-not-email list, which older sends belong to which campaign) reads it from SC_AGENT_HISTORY, so any
+Mac, or two at once, decide from the same record. The sender pushes what it saw in Gmail before it
+decides anything. Only the local kit (no app) reads the sender's own ledger (`safe-email-send messages`
+/ `events`). Kit messages carry source_id `camp:<campaign>:<step>:<person_id>`; older campaigns become
+kit campaigns through import rules, and anything else counts as a first email for frequency limits.
 """
 import json
 import re
@@ -88,6 +90,55 @@ def add_dne(email, reason):
     write_private(dne_path(), json.dumps(dne, indent=1, sort_keys=True))
 
 
+APP_TTL_SECONDS = 30  # one cycle shares one read; anything the sender pushes clears it
+_app_fetch = None
+_app_cache = {"at": 0.0, "value": None}
+
+
+def use_app(fetch):
+    """The sender bridge passes its Snowhouse session here (fetch(after) -> one SC_AGENT_HISTORY page)."""
+    global _app_fetch
+    _app_fetch = fetch
+    forget_app()
+
+
+def forget_app():
+    _app_cache.update(at=0.0, value=None)
+
+
+def from_app(profile, now=None):
+    """Everything the checks need, from the app. Raises when the app can't be read: nothing is decided
+    from a stale or partial picture."""
+    now = now or datetime.now(timezone.utc).timestamp()
+    if _app_cache["value"] is not None and now - _app_cache["at"] < APP_TTL_SECONDS:
+        return _app_cache["value"]
+    fetch = _app_fetch
+    if fetch is None:  # a CLI run in chat, outside the bridge: open a session once
+        from . import agent
+        sh = agent.Snowhouse(profile)
+        fetch = lambda after: sh.call("SC_AGENT_HISTORY", {"after": after})  # noqa: E731
+        use_app(fetch)
+    try:
+        page = fetch(0)
+        if page.get("error"):
+            raise KitError(page["error"])
+        value = {k: page.get(k) or [] for k in ("messages", "events", "dne", "import_rules", "verify")}
+        value["max_seq"] = int(page.get("max_seq") or 0)
+        while len(page.get("events") or []) >= HISTORY_PAGE:
+            page = fetch(page["events"][-1]["seq"])
+            value["events"] += page.get("events") or []
+    except KitError:
+        raise
+    except Exception as e:
+        raise KitError("Couldn't read your send history from the Snowball app, so nothing was prepared. "
+                       f"It retries on its own ({(str(e).splitlines() or ['no answer'])[0][:160]}).") from None
+    _app_cache.update(at=now, value=value)
+    return value
+
+
+HISTORY_PAGE = 2000  # SC_AGENT_HISTORY's events page size
+
+
 class History:
     def __init__(self, messages, events, dne, now=None, rules=()):
         self.now = now or datetime.now(timezone.utc).timestamp()
@@ -118,6 +169,11 @@ class History:
 
     @classmethod
     def load(cls, profile):
+        if profile.get("state_schema"):
+            app = from_app(profile)
+            dne = {d["email"].lower(): {"reason": d.get("reason") or "Do not email"} for d in app["dne"] if d.get("email")}
+            messages = [{**m, "last_attempt_at": m.get("at")} for m in app["messages"]]
+            return cls(messages, app["events"], dne, rules=app["import_rules"])
         messages = sender(profile, "messages").get("messages", [])
         events, after = [], 0
         while True:

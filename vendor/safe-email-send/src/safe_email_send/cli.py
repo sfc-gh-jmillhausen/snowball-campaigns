@@ -233,7 +233,7 @@ def run(args):
                 return {"batch_id": args.batch_id, "digest": row["digest"], "scope": payload["scope"],
                         "expires_at": payload["expires_at"], "eligibility": payload["eligibility"],
                         "config_matches": payload["config_hash"] == config.fingerprint(),
-                        "policy": {"interval_seconds": config.min_interval_seconds, "max_24h": min(config.max_messages_24h, config.max_recipients_24h),
+                        "policy": {"interval_seconds": [config.min_interval_seconds, max(config.min_interval_seconds, config.max_interval_seconds)], "max_24h": min(config.max_messages_24h, config.max_recipients_24h),
                                    "timezone": config.timezone,
                                    "hours": f"{'Mon-Fri' if config.weekdays_only else 'Every day'} "
                                             f"{config.send_start_hour:02d}:00-{config.send_end_hour:02d}:00"},

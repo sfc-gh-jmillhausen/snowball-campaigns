@@ -74,6 +74,9 @@ class Config:
     provider: str = "gmail"
     credential_backend: str = "keychain"
     min_interval_seconds: int = 2
+    # Each gap between sends is picked at random from min to max, so mail doesn't go out on a fixed beat.
+    # 0 means the same as min (a fixed gap).
+    max_interval_seconds: int = 0
     max_messages_24h: int = 1000
     max_recipients_24h: int = 1000
     send_start_hour: int = 8
@@ -96,12 +99,15 @@ class Config:
         if self.provider != "gmail" or self.credential_backend not in {"keychain", "env"}:
             raise SafetyError("Supported provider: gmail; credential backend: keychain or env")
         # Ceilings stay under Google Workspace's ~2,000/day so one tool cannot exhaust the mailbox.
-        for field, low, high in [("min_interval_seconds", 1, 86400), ("max_messages_24h", 1, 1000),
+        for field, low, high in [("min_interval_seconds", 1, 86400), ("max_interval_seconds", 0, 86400),
+                                 ("max_messages_24h", 1, 1000),
                                  ("max_recipients_24h", 1, 1000), ("send_start_hour", 0, 23), ("send_end_hour", 1, 24),
                                  ("verification_max_age_days", 1, 365)]:
             value = getattr(self, field)
             if type(value) is not int or not low <= value <= high:
                 raise SafetyError(f"{field} must be an integer from {low} to {high}")
+        if self.max_interval_seconds and self.max_interval_seconds < self.min_interval_seconds:
+            raise SafetyError("max_interval_seconds must be at least min_interval_seconds")
         if self.send_start_hour >= self.send_end_hour:
             raise SafetyError("send_start_hour must be before send_end_hour")
         if type(self.weekdays_only) is not bool or type(self.list_unsubscribe_mailto) is not bool:
@@ -175,7 +181,8 @@ def resolve(values=None, *, environ=None, saved=True):
         if field == "verification_cache_path" and data.get(field) and not value:
             # A saved verification gate can only be removed by editing saved config, not by a shell override.
             raise SafetyError("The saved verification gate cannot be disabled by an override")
-        if field in {"min_interval_seconds", "max_messages_24h", "max_recipients_24h", "send_start_hour", "send_end_hour",
+        if field in {"min_interval_seconds", "max_interval_seconds", "max_messages_24h", "max_recipients_24h",
+                     "send_start_hour", "send_end_hour",
                      "verification_max_age_days"}:
             try:
                 value = int(value)

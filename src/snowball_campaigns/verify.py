@@ -6,6 +6,7 @@ Everything else (invalid, spamtrap, abuse, do_not_mail) is blocked.
 Results are cached 90 days so re-checks don't spend credits.
 """
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -72,9 +73,58 @@ def _cache(profile):
     return Path(profile["verification_cache"])
 
 
-def load_cache(profile):
+_app_push = None  # set by the sender bridge: saves new results to the Snowball app
+
+
+def use_app(push):
+    global _app_push
+    _app_push = push
+
+
+def load_local(profile):
     p = _cache(profile)
     return json.loads(p.read_text()) if p.exists() else {}
+
+
+def load_cache(profile):
+    """With the app, its results are the record (any Mac's checks count). The Mac keeps a copy only because
+    the sender re-checks each address against it right before sending."""
+    if not profile.get("state_schema"):
+        return load_local(profile)
+    from .history import from_app
+    cache = {}
+    for r in from_app(profile)["verify"]:
+        if r.get("email") and r.get("checked_at"):
+            at = _when(r["checked_at"])
+            cache[r["email"].lower()] = {"provider": "zerobounce", "status": r.get("status") or "unknown",
+                                         "sub_status": r.get("sub_status") or "",
+                                         "checked_at": at.astimezone(timezone.utc).isoformat(timespec="seconds")}
+    write_private(_cache(profile), json.dumps({**load_local(profile), **cache}, indent=1, sort_keys=True))
+    return cache
+
+
+def _when(value):
+    """A time from the app: ISO, or Snowflake's '2026-12-01 10:00:00.000 +0000'."""
+    m = re.match(r"(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d:\d\d(?:\.\d+)?)\s*(Z|[+-]\d\d:?\d\d)?$", str(value).strip())
+    if not m:
+        raise KitError(f"Unreadable time from the app: {value!r}")
+    zone = (m.group(3) or "+00:00").replace("Z", "+00:00")
+    zone = zone if ":" in zone else zone[:3] + ":" + zone[3:]
+    return datetime.fromisoformat(f"{m.group(1)}T{m.group(2)}{zone}")
+
+
+def _save(profile, cache, new):
+    write_private(_cache(profile), json.dumps({**load_local(profile), **cache}, indent=1, sort_keys=True))
+    if not new or not profile.get("state_schema"):
+        return
+    push = _app_push
+    if push is None:  # a CLI run in chat, outside the bridge
+        from . import agent
+        sh = agent.Snowhouse(profile)
+        push = lambda rows: sh.push({"verify": rows})  # noqa: E731
+    push([{"email": e, **{k: v for k, v in new[e].items() if k != "provider"}} for e in new])
+    from .history import forget_app
+    forget_app()
 
 
 def fresh(entry, now=None):
@@ -106,13 +156,14 @@ def verify(emails, profile, call=None):
             res = call("validatebatch", body={"api_key": key, "email_batch": [{"email_address": e} for e in chunk]})
             now = datetime.now(timezone.utc).isoformat(timespec="seconds")
             got = {(r.get("address") or "").lower(): r for r in res.get("email_batch") or []}
+            new = {}
             for e in chunk:
                 r = got.get(e)
                 if r is not None:
-                    cache[e] = {"provider": "zerobounce", "status": r.get("status", "unknown"),
-                                "sub_status": r.get("sub_status") or "", "checked_at": now}
-            # Save after every chunk so a later failure doesn't waste spent credits.
-            write_private(_cache(profile), json.dumps(cache, indent=1, sort_keys=True))
+                    new[e] = cache[e] = {"provider": "zerobounce", "status": r.get("status", "unknown"),
+                                         "sub_status": r.get("sub_status") or "", "checked_at": now}
+            # Save after every chunk (to the app, and the Mac's copy) so a later failure doesn't waste spent credits.
+            _save(profile, cache, new)
     return {e: cache.get(e, {"status": "unchecked"}) for e in emails}
 
 

@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo
 from . import __version__, audience, deliverability, guardrails, launch, service, update, verify
 from . import spec as specs
 from .config import KitError, data_dir, limits, load_profile, save_profile, write_private
+from . import history
 from .history import History, add_dne, imports_path, load_dne, load_rules, sender
 
 WAREHOUSE = "SNOWHOUSE"  # IT data platform: DML and DDL go here, not SNOWADHOC
@@ -508,7 +509,7 @@ def restore_history(sh, p, st):
     while len(page.get("events") or []) >= HISTORY_PAGE:
         page = sh.call("SC_AGENT_HISTORY", {"after": page["events"][-1]["seq"]})
         events += page.get("events") or []
-    missing = [m for m in messages if m.get("message_id") not in local
+    missing = [m for m in messages if m.get("message_id") not in local and m.get("state") in history.SENT_STATES
                and MESSAGE_ID.fullmatch(str(m.get("message_id") or "")) and ADDRESS.fullmatch(str(m.get("recipient") or ""))
                and 0 < len(str(m.get("source_id") or "")) <= 500]
     added = {"messages": 0, "events": 0}
@@ -535,6 +536,34 @@ def restore_history(sh, p, st):
 
 
 # ledger -------------------------------------------------------------------------
+
+def report(sh, p, st, last):
+    """Read Gmail (if due), then push this Mac's new sends and events to the app, which every check reads."""
+    if time.time() - last.get("sync", 0) >= SYNC_SECONDS:
+        try:
+            status = sender(p, "status")
+            if not status.get("enabled") and time.time() - (status.get("last_sync") or 0) >= SYNC_SECONDS:
+                sender(p, "sync")  # read-only; the worker syncs on its own while sending is on
+        except KitError:
+            pass
+        last["sync"] = time.time()
+    msgs, events = ledger_delta(p, st)
+    if msgs or events:
+        sh.push({"messages": msgs, "events": events})
+    history.forget_app()
+    last["ledger"] = time.time()
+
+
+def share_address_checks(sh, p, st):
+    """Once: address checks made on this Mac before they lived in the app go up, so no Mac pays for them again."""
+    if st.get("address_checks_shared"):
+        return
+    rows = [{"email": e, "status": v.get("status"), "sub_status": v.get("sub_status") or "", "checked_at": v.get("checked_at")}
+            for e, v in verify.load_local(p).items() if v.get("checked_at") and v.get("provider") == "zerobounce"]
+    for i in range(0, len(rows), CHUNK):
+        sh.push({"verify": rows[i:i + CHUNK]})
+    st["address_checks_shared"] = now_iso()
+
 
 def ledger_delta(p, st, server_seq=None):
     msgs = sender(p, "messages").get("messages", [])
@@ -756,11 +785,20 @@ def once(sh, st, last):
     restored = restore_history(sh, p, st)
     if restored and any(restored.values()):
         print("sender: history restored", json.dumps(restored), flush=True)
+    history.use_app(lambda after: sh.call("SC_AGENT_HISTORY", {"after": after}))
+    verify.use_app(lambda rows: sh.push({"verify": rows}))
+    share_address_checks(sh, p, st)
     for e in merge_dne(pulled.get("dne")):
         try:
             sender(p, "suppress", e, "--reason", "Do not email (Snowball app)")
         except KitError:
             pass
+    # Gmail first, then the app: what this Mac just saw (replies, bounces, sends) is in the app before
+    # any audience, batch or follow-up is decided from it.
+    work = pulled.get("jobs") or pulled.get("batches") or (
+        pulled.get("series") and time.time() - last.get("series", 0) >= SERIES_SECONDS)
+    if work:
+        report(sh, p, st, last)
     out = {"jobs": [], "batches": []}
 
     def merge(extra):
@@ -806,6 +844,7 @@ def once(sh, st, last):
                 raise KitError("Only campaign batches are sent from the app")
             res = send_approved(sh, b, p)
             st.setdefault("sent_batches", {})[b["batch_id"]] = res["sender_batch_id"]
+            report(sh, p, st, last)  # the next decision sees these as queued
             out["batches"].append({"batch_id": b["batch_id"], "state": "QUEUED", "detail": res})
         except Exception as e:
             out["batches"].append({"batch_id": b["batch_id"], "state": "FAILED", "detail": {"error": _plain(e)}})
@@ -813,20 +852,11 @@ def once(sh, st, last):
     if pulled.get("series") and time.time() - last.get("series", 0) >= SERIES_SECONDS:
         out["auto_batches"] = send_followups(sh, p, st, pulled["series"])
         last["series"] = time.time()
+        report(sh, p, st, last)
 
     merge(check_waiting(p, st))
-    if time.time() - last.get("ledger", 0) >= LEDGER_SECONDS or pulled.get("batches"):
-        if time.time() - last.get("sync", 0) >= SYNC_SECONDS:
-            try:
-                status = sender(p, "status")
-                if not status.get("enabled") and time.time() - (status.get("last_sync") or 0) >= SYNC_SECONDS:
-                    sender(p, "sync")  # read-only; the worker syncs on its own while sending is on
-            except KitError:
-                pass
-            last["sync"] = time.time()
-        msgs, events = ledger_delta(p, st)
-        out["messages"], out["events"] = msgs, events
-        last["ledger"] = time.time()
+    if time.time() - last.get("ledger", 0) >= LEDGER_SECONDS:
+        report(sh, p, st, last)
     settle(p)
     sig = maybe_import_signature(p, st)
     if sig and sig.get("applied"):
@@ -1008,6 +1038,11 @@ def publish_campaign(cid, sh=None):
                                f"Run `snowball-campaigns pull {cid}` and add a new follow-up instead.")
     clean = {k: v for k, v in local.items() if k not in ("series", "imported")}
     payload = {"campaign_updates": [clean]}
+    if local.get("imported"):
+        # Which older sends belong to this campaign: the app keeps the rules so every Mac's checks know.
+        have = {r.get("prefix") for r in history.from_app(p)["import_rules"]}
+        rules = history.from_app(p)["import_rules"] + [r for r in load_rules() if r.get("prefix") not in have]
+        payload["profile_seed"] = {"import_rules": rules}
     # The audience built here goes up too, so the app's Recipients tab is ready without a second run.
     aud = specs.read_json(cid, "audience.json")
     if aud:

@@ -720,3 +720,20 @@ def test_verification_gate_cannot_be_disabled_by_override(config, tmp_path):
         resolve(environ={"SAFE_EMAIL_VERIFICATION_CACHE_PATH": ""})
     with pytest.raises(SafetyError):
         replace(config, verification_cache_path="relative/path.json").validate()
+
+
+
+def test_send_gap_is_random_within_the_range(config):
+    from safe_email_send.config import SafetyError
+    with pytest.raises(SafetyError, match="max_interval_seconds"):
+        replace(config, min_interval_seconds=5, max_interval_seconds=2).validate()
+    assert replace(config, min_interval_seconds=2, max_interval_seconds=5).validate().max_interval_seconds == 5
+    assert replace(config, max_interval_seconds=0).validate()  # 0 keeps a fixed gap
+
+
+
+def test_worker_gap_is_random_between_min_and_max(config):
+    ranged = replace(config, min_interval_seconds=2, max_interval_seconds=5)
+    gaps = [worker.gap(ranged) for _ in range(200)]
+    assert all(2 <= g <= 5 for g in gaps) and len({round(g, 3) for g in gaps}) > 100
+    assert worker.gap(replace(config, min_interval_seconds=7, max_interval_seconds=0)) == 7
