@@ -1,5 +1,6 @@
 """Daily self-update: fast-forward a clean copy, skip anything with local work, roll back if it won't start."""
 import subprocess
+from pathlib import Path
 
 from snowball_campaigns import update
 
@@ -107,3 +108,21 @@ def test_checks_at_most_once_a_day(monkeypatch):
     assert update.maybe_update(st, 1_000_000 + update.UPDATE_SECONDS) == {"current": "abc"}
     assert update.maybe_update({}, 1_000_000, enabled=False) is None
     assert len(calls) == 2
+
+
+def test_kit_only_leaves_out_the_app_code_and_stays_clean(tmp_path):
+    repo = tmp_path / "kit"
+    for f in ("src/a.py", "skills/s/SKILL.md", "web/app.ts", "sql/schema.sql", "README.md"):
+        (repo / f).parent.mkdir(parents=True, exist_ok=True)
+        (repo / f).write_text("x\n")
+    run = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True, text=True)
+    run("init", "-q", "-b", "main")
+    run("-c", "user.email=a@example.com", "-c", "user.name=A", "add", "-A")
+    run("-c", "user.email=a@example.com", "-c", "user.name=A", "commit", "-q", "-m", "init")
+    script = Path(__file__).resolve().parents[1] / "scripts" / "kit-only.sh"
+    subprocess.run(["sh", str(script), str(repo)], check=True)
+    assert not (repo / "web").exists() and not (repo / "sql").exists()
+    assert (repo / "src/a.py").exists() and (repo / "skills/s/SKILL.md").exists() and (repo / "README.md").exists()
+    # A trimmed copy reads as clean, so the daily update still runs on it.
+    assert run("status", "--porcelain", "--untracked-files=no").stdout == ""
+    subprocess.run(["sh", str(script), str(repo)], check=True)  # safe to run again

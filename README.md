@@ -42,9 +42,15 @@ Needs macOS, [uv](https://docs.astral.sh/uv/), Cortex Code connected to Snowhous
 password (if your Workspace allows it), and ZeroBounce, mail-tester.com and GlockApps accounts.
 
 ```sh
-git clone https://github.com/sfc-gh-jmillhausen/snowball-campaigns.git ~/snowball-campaigns
+git clone --filter=blob:none --no-checkout https://github.com/sfc-gh-jmillhausen/snowball-campaigns.git ~/snowball-campaigns
+git -C ~/snowball-campaigns sparse-checkout set --no-cone '/*' '!/web/' '!/sql/'   # the kit only
+git -C ~/snowball-campaigns checkout main
 sh ~/snowball-campaigns/scripts/install.sh   # uv if missing, both tools, and the skills in Cortex Code
 ```
+
+A Mac that sends gets only the kit: `web/` and `sql/` (the app's code, which runs in Snowflake) are
+left out, and `install.sh` trims a full clone the same way. To work on the app, use a separate full
+clone and don't run `install.sh` in it.
 
 Then ask Cortex Code: **"set up snowball-campaigns"**. (Most people never do this by hand: the
 Snowball app's "Connect your Gmail" prompt has Cortex Code run it.)

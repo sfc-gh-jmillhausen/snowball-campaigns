@@ -3,6 +3,8 @@
 # Safe to run again: it reinstalls the tools (so new dependencies arrive) and adds skills only once.
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+# Only the kit on this Mac: the app's code runs in Snowflake.
+sh "$REPO/scripts/kit-only.sh" "$REPO"
 
 if ! command -v uv >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/uv" ]; then
   curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null

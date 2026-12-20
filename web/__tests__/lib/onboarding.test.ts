@@ -50,6 +50,11 @@ describe('connect prompt', () => {
     expect(p).toContain('App: https://snowball.example');
     expect(p).not.toMatch(/sender mode/i);
   });
+  it('downloads the kit without the app\'s code', () => {
+    const p = connectPrompt({ ...base, book: ['Contoso Owner'] });
+    expect(p).toContain('--filter=blob:none --no-checkout');
+    expect(p).toContain("sparse-checkout set --no-cone '/*' '!/web/' '!/sql/'");
+  });
   it('says when the book isn\'t picked yet instead of leaving a placeholder', () => {
     expect(connectPrompt({ ...base, book: [] })).toContain('not set yet (ask me to pick it in the app first)');
   });
