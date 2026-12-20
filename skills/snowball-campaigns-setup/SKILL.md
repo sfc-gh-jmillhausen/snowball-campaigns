@@ -153,8 +153,7 @@ it looks, and send it only to your own inbox if you say so. Or we can skip it."
    user's own email and `messages` is exactly 1. It writes a private one-person batch with made-up copy
    and no customer data. Don't change its recipient, scope or source id. If the profile or sender isn't
    ready, stop and fix setup, not the practice batch.
-2. **Review.** Check `safe-email-send status` first: if `enabled` is true, a campaign is still sending;
-   tell the user the practice can run once it finishes, and don't pause it. Then run
+2. **Review.** Run
    `safe-email-send prepare <batch path>` and `safe-email-send preview <batch_id>`. Verify the preview has
    exactly one message, its `to` is the user's own email, and `source_id` begins `practice:self:`; if
    any check fails, cancel and never send. Show the user: who it goes to, the subject, the email as they'd
@@ -164,7 +163,7 @@ it looks, and send it only to your own inbox if you say so. Or we can skip it."
    `safe-email-send approve <batch_id> --digest <digest> --confirm APPROVE`, then
    `safe-email-send practice-send <batch_id> --digest <digest> --confirm SEND`. It ignores only the
    weekday/hour window for this approved self-only batch, still enforces every other limit, and never
-   sends other queued mail. Don't run `resume`. A no means cancel; nothing is approved. Report the
+   sends other queued mail. A no means cancel; nothing is approved. Report the
    result; never repeat an UNKNOWN send. Ask them to check their inbox.
 
 This practice isn't a Snowball campaign or part of its history. It teaches write, check, preview,

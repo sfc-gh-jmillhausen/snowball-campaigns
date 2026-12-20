@@ -52,7 +52,7 @@ LA Holidata invite, exactly as it went out with only the first name changed. Res
 4. **Review and approve.** The app shows every recipient and the exact email each person gets.
    Nothing sends until you approve that exact batch.
 5. **Send.** From your own Gmail, weekdays 9 to 5, paced. Replies are watched (read-only), and anyone
-   who replies is paused automatically.
+   who replies gets no more follow-ups.
 6. **Follow up and report.** Follow-ups go in the same thread, only to people who haven't replied.
    The pipeline board and results page show emailed, followed up, replied, meetings and opportunities.
 

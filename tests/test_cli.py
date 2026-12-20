@@ -24,7 +24,7 @@ elif cmd == "events":
 elif cmd == "suppress":
     state["suppressed"].append(sys.argv[2]); json.dump(state, open(path, "w")); print("{}")
 else:
-    print(json.dumps({"enabled": False}))
+    print(json.dumps({"stopped": None}))
 '''
 
 

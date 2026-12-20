@@ -41,13 +41,7 @@ def _fake_sender(monkeypatch, status, *, installed=True, loaded=True):
 
     def fake(_p, *args):
         calls.append(args)
-        if args[0] == "status":
-            return dict(status)
-        if args[0] == "resume":
-            status.update(enabled=True, pause_reason=None)
-        if args[0] == "pause":
-            status.update(enabled=False, pause_reason="User paused sending")
-        return {}
+        return dict(status) if args[0] == "status" else {}
 
     monkeypatch.setattr(agent, "sender", fake)
     monkeypatch.setattr(agent.launch, "worker_path", lambda: type("P", (), {"exists": lambda self: installed})())
@@ -55,31 +49,25 @@ def _fake_sender(monkeypatch, status, *, installed=True, loaded=True):
     return calls
 
 
-def test_approval_turns_sending_on_and_starts_the_worker(monkeypatch):
-    calls = _fake_sender(monkeypatch, {"enabled": False, "pause_reason": "Setup complete; disabled until explicit resume"},
-                         installed=False, loaded=False)
-    agent.start_sending({})
-    names = [c[0] for c in calls]
-    assert names == ["status", "service-install", "service-start", "resume"]
+def test_before_approving_the_worker_is_started(monkeypatch):
+    calls = _fake_sender(monkeypatch, {"stopped": None}, installed=False, loaded=False)
+    agent.ensure_worker({})
+    assert [c[0] for c in calls] == ["status", "service-install", "service-start"]
 
 
 def test_safety_stops_are_never_cleared(monkeypatch):
     import pytest
     from snowball_campaigns.config import KitError
-    calls = _fake_sender(monkeypatch, {"enabled": False, "pause_reason": "Interrupted submission requires reconciliation"})
+    calls = _fake_sender(monkeypatch, {"stopped": "Interrupted submission requires reconciliation"})
     with pytest.raises(KitError, match="stopped for safety"):
-        agent.start_sending({})
+        agent.ensure_worker({})
     assert [c[0] for c in calls] == ["status"]
-    assert agent.stop_reason({"enabled": False, "pause_reason": "User paused sending"}) is None
 
 
-def test_sending_turns_off_when_nothing_is_queued(monkeypatch):
-    calls = _fake_sender(monkeypatch, {"enabled": True, "messages": {"ACCEPTED": 4}})
-    agent.settle({})
-    assert ("pause",) in calls
-    calls = _fake_sender(monkeypatch, {"enabled": True, "messages": {"QUEUED": 2}})
-    agent.settle({})
-    assert ("pause",) not in calls
+def test_there_is_no_on_off_switch():
+    import inspect
+    src = inspect.getsource(agent)
+    assert '"pause"' not in src and '"resume"' not in src
 
 
 # scheduled follow-ups ---------------------------------------------------------
@@ -126,7 +114,7 @@ def test_due_followups_are_queued_through_the_normal_checks(tmp_path, monkeypatc
     built = []
     monkeypatch.setattr(agent.service, "build_batch", lambda cid, step: built.append(step) or {"batch": str(batch)})
     sent = []
-    monkeypatch.setattr(agent, "send_approved", lambda sh, b, p: sent.append(b["step"]) or {"sender_batch_id": "local1", "sending_enabled": True})
+    monkeypatch.setattr(agent, "send_approved", lambda sh, b, p: sent.append(b["step"]) or {"sender_batch_id": "local1"})
     st = {}
     out = agent.send_followups(None, p, st, [s], now=1796940000)
     assert built == sent == [2, 3]

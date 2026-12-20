@@ -71,8 +71,8 @@ After explicit approval of that exact preview, use
 If the digest/config/signature changed, preview again and obtain fresh approval.
 The confirmation flag records the user's consent, not a substitute for it.
 
-`safe-email-send resume --confirm RESUME` enables delivery of already-approved
-messages only. A terminal invocation of `safe-email-send tick` runs one bounded
+Approving is the go-ahead: approved messages send within the send window. There
+is no on/off switch. A terminal invocation of `safe-email-send tick` runs one bounded
 worker cycle inside the send window. When the user asks to send now / ad hoc,
 run `safe-email-send send-now --confirm SEND` (skips only the hours window).
 Background service install/start are separate explicit operations;
@@ -80,7 +80,7 @@ follow `docs/operations.md`. Do not activate a service just because a build fini
 
 ### Observation and control
 
-Use `status`, `pause`, `cancel BATCH_ID`, `suppress ADDRESS --reason REASON`,
+Use `status`, `cancel BATCH_ID`, `suppress ADDRESS --reason REASON`,
 `sync`, and `events --after EVENT_SEQUENCE`. IMAP observes replies, not opens.
 Ambiguous/automatic responses are distinct from candidate human replies.
 Natural-language unsubscribe interpretation is not guaranteed; explicit
@@ -92,9 +92,10 @@ never re-queue the held message.
 ## Stopping points and output
 
 - Stop for missing/locked credentials, invalid signatures or configuration.
-- Stop before approving a batch without exact-preview approval. Enabling delivery
-  must also respect shared-queue and pause checks; network diagnostics and service
-  activation need authorization.
+- Stop before approving a batch without exact-preview approval. Network diagnostics
+  and service activation need authorization.
+- `status` showing `stopped` is a safety stop: fix its cause, then
+  `clear-stop --confirm CLEAR` only when the user asks.
 - UNKNOWN means possible submission: no automatic retry. Follow documented
   reconciliation; never reset the queue/database to clear limits or ambiguity.
 - Report real statuses: queued, held, failed, unknown or provider-accepted.

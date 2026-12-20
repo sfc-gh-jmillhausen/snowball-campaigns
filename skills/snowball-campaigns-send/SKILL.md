@@ -46,8 +46,8 @@ test covers them all.
 2. `safe-email-send prepare <batch>` then `safe-email-send preview <BATCH_ID>`.
    Show: recipient count, a sample of recipients, each subject and one full email per version.
 3. On explicit approval: `safe-email-send approve <BATCH_ID> --digest <DIGEST> --confirm APPROVE`.
-4. Send: `safe-email-send resume --confirm RESUME` (background worker sends 9 to 5 weekdays) or, if the
-   user wants it now and it's a weekday in business hours, `safe-email-send send-now --confirm SEND`.
+   Approving sends it: the background worker sends weekdays 9 to 5. There's no on/off switch.
+4. If the user wants it now and it's a weekday in business hours, `safe-email-send send-now --confirm SEND`.
 5. `snowball-campaigns status <id>` to confirm. ACCEPTED means Gmail took it, not that it landed in the inbox.
 
 ## 3. Follow-ups
@@ -73,6 +73,7 @@ Never more follow-ups than the type allows.
 - Meetings / registrations from a reply: `snowball-campaigns outcome <id> <email> meeting|registered|opportunity`.
 
 ## Stop and tell the user when
-- The sender is paused for an error, or a message is UNKNOWN (follow safe-email-send's docs; never resend).
-- Bounces from one campaign go above 2% or anyone complains about spam: pause (`safe-email-send pause`) and review.
+- `safe-email-send status` shows `stopped`, or a message is UNKNOWN (follow safe-email-send's docs; never resend).
+- Bounces from one campaign go above 2% or anyone complains about spam: cancel what's queued
+  (`safe-email-send cancel <BATCH_ID>`) and review.
 - Gmail shows a sending limit warning.

@@ -36,9 +36,8 @@ def parser():
     approve.add_argument("--digest", required=True)
     approve.add_argument("--confirm", required=True, choices=["APPROVE"])
     commands.add_parser("status")
-    commands.add_parser("pause")
-    resume = commands.add_parser("resume")
-    resume.add_argument("--confirm", required=True, choices=["RESUME"])
+    clear = commands.add_parser("clear-stop", help="After fixing what stopped sending, let approved mail send again")
+    clear.add_argument("--confirm", required=True, choices=["CLEAR"])
     suppress = commands.add_parser("suppress")
     suppress.add_argument("address")
     suppress.add_argument("--reason", required=True)
@@ -53,11 +52,11 @@ def parser():
     restored = commands.add_parser("history-import", help="Record mail this address already sent elsewhere (never sends)")
     restored.add_argument("file", type=Path)
     commands.add_parser("sync", help="Explicit read-only IMAP synchronization")
-    tick = commands.add_parser("tick", help="One bounded worker run; only approved/enabled mail can send")
+    tick = commands.add_parser("tick", help="One bounded worker run; only approved mail can send")
     tick.add_argument("--service", action="store_true", help=argparse.SUPPRESS)
     send_now = commands.add_parser("send-now", help="Ad hoc: send approved queued mail now, ignoring send hours")
     send_now.add_argument("--confirm", required=True, choices=["SEND"])
-    practice_send = commands.add_parser("practice-send", help="Send one approved self-only practice batch while normal sending stays paused")
+    practice_send = commands.add_parser("practice-send", help="Send one approved self-only practice batch now")
     practice_send.add_argument("batch_id")
     practice_send.add_argument("--digest", required=True)
     practice_send.add_argument("--confirm", required=True, choices=["SEND"])
@@ -142,26 +141,10 @@ def configure(args):
         for field, label in prompts.items():
             values["SAFE_EMAIL_" + field] = input(label + ": ").strip()
     config = resolve(values, saved=False)
-    # Identity changes must not leave an old mailbox's service silently enabled.
-    try:
-        old = resolve(environ={})
-    except (SafetyError, FileNotFoundError):
-        old = None
-    if old:
-        previous = Store(old.state_dir())
-        try:
-            with previous.lock():
-                previous.pause("Configuration changed; review then resume")
-        finally:
-            previous.close()
+    # A changed mailbox can't send an old approval: queued mail carries the old configuration and is held.
     save_config(config)
-    current = Store(config.state_dir())
-    try:
-        with current.lock():
-            current.pause("Setup complete; disabled until explicit resume")
-    finally:
-        current.close()
-    return {"configured": True, "sending_enabled": False, "credential_stored": False}
+    Store(config.state_dir()).close()
+    return {"configured": True, "credential_stored": False}
 
 
 def run(args):
@@ -240,17 +223,14 @@ def run(args):
                         "messages": [{key: value for key, value in item.items() if key != "mime"} for item in payload["messages"]]}
             if args.command == "approve":
                 store.approve(args.batch_id, args.digest, config, now)
-                return {"approved": args.batch_id, "sending_enabled": store.get("enabled", False)}
-            if args.command == "pause":
-                store.pause("User paused sending")
-            elif args.command == "resume":
+                return {"approved": args.batch_id, "stopped": store.get("stop_reason")}
+            if args.command == "clear-stop":
                 store.recover(now)
                 if store.db.execute("SELECT 1 FROM message WHERE state='UNKNOWN'").fetchone():
-                    raise SafetyError("UNKNOWN submissions block resume; reconcile before any further sending")
+                    raise SafetyError("UNKNOWN submissions block sending; reconcile before any further sending")
                 get_password(config)
                 with store.db:
-                    store.set("enabled", True)
-                    store.set("pause_reason", None)
+                    store.set("stop_reason", None)
                     store.set("clock", [now, time.monotonic()])
             elif args.command == "cancel":
                 store.cancel(args.batch_id)
@@ -293,11 +273,8 @@ def run(args):
                 return {"events": [{**dict(row), "data": json.loads(row["data"])} for row in rows],
                         "next_after": rows[-1]["seq"] if rows else args.after}
             elif args.command == "service-install":
-                store.pause("Service installed disabled; explicit resume required")
                 return worker.install_service(config)
             elif args.command in {"service-start", "service-stop"}:
-                if args.command == "service-stop":
-                    store.pause("Service stopped")
                 return worker.service_action(args.command.split("-")[1])
             return store.status()
     finally:

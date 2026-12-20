@@ -116,5 +116,4 @@ These hold customer names and emails. Never commit them, paste them into Slack, 
 - Google Postmaster Tools: needs DNS access to snowflake.com (IT).
 - A shared send log across teammates: each person only sees their own sends, so two people covering
   the same account can both email someone. Coordinate on shared accounts.
-- Pausing and resuming the sender from the hosted app (use `safe-email-send pause/resume` for now).
 - Opens/clicks tracking.

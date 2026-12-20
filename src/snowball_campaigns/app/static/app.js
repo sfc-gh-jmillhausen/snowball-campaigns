@@ -107,9 +107,9 @@ async function route() {
 function senderPill(sender) {
   const p = $("sender-pill");
   if (!sender) { p.textContent = "Sender not set up"; p.className = "pill warn"; return; }
-  p.textContent = sender.enabled ? "Sender on" : "Sender paused";
-  p.title = sender.pause_reason || "";
-  p.className = "pill " + (sender.enabled ? "ok" : "warn");
+  p.textContent = sender.stopped ? "Sender stopped" : "Sender on";
+  p.title = sender.stopped || "";
+  p.className = "pill " + (sender.stopped ? "bad" : "ok");
 }
 
 // home -------------------------------------------------------------------------
@@ -410,9 +410,8 @@ async function tabSend(d, body) {
   });
   body.replaceChildren(
     el("div", { class: "panel" }, el("div", { class: "row spread" },
-      el("div", {}, el("b", {}, "Sender: "), sender ? (sender.enabled ? "on (sends approved mail 9 to 5 weekdays)" : `paused${sender.pause_reason ? " (" + sender.pause_reason + ")" : ""}`) : "not reachable"),
-      el("div", { class: "row" }, ctl("Check inbox", "/api/sync"), ctl("Pause", "/api/pause", "danger"),
-        ctl("Resume", "/api/resume", "", "Resume sending every approved message in your queue, 9 to 5 weekdays?")))),
+      el("div", {}, el("b", {}, "Sender: "), sender ? (sender.stopped ? `stopped (${sender.stopped})` : "on (sends approved mail 9 to 5 weekdays)") : "not reachable"),
+      el("div", { class: "row" }, ctl("Check inbox", "/api/sync")))),
     el("div", { class: "steps" }, steps),
     el("h2", {}, "Recent batch files"),
     d.batches.length ? table([["File", "name"], ["Messages", "messages"], ["Created (UTC)", (b) => b.created.replace("T", " ")]], d.batches) : el("p", { class: "muted" }, "None yet."));
@@ -430,15 +429,14 @@ async function sendFlow(id, path, opts) {
   const samples = [...seen.values()].slice(0, 6);
   const status = el("div", {});
   const approve = el("button", { class: "go", onclick: () => {
-    if (!confirm(`Approve ${msgs.length} email(s) exactly as shown?`)) return;
+    if (!confirm(`Approve ${msgs.length} email(s) exactly as shown? They send weekdays 9 to 5.`)) return;
     run(approve, async () => {
       await POST("/api/approve", { batch_id: pv.batch_id, digest: pv.digest });
       approve.remove(); cancel.remove();
-      status.replaceChildren(el("div", { class: "panel" }, pill("Approved", "ok"), " Now send it:",
+      status.replaceChildren(el("div", { class: "panel" }, pill("Approved", "ok"), " Sends weekdays 9 to 5.",
         el("div", { class: "row", style: "margin-top:8px" },
           el("button", { class: "primary", onclick: (ev) => { if (!confirm("Send now? This sends every approved message in your queue, ignoring the 9-5 window.")) return;
             run(ev.target, async () => { const r = await POST("/api/send-now"); toast(`Sender: ${JSON.stringify(r).slice(0, 160)}`); }); } }, "Send now"),
-          opts.test ? null : el("button", { onclick: (ev) => run(ev.target, async () => { await POST("/api/resume"); toast("Queued; sends 9 to 5 weekdays while your laptop is awake"); }) }, "Send 9 to 5 via the worker"),
           el("button", { onclick: () => { closeModal(); reload(); } }, "Done"))));
     });
   } }, `Approve ${msgs.length} email(s)`);
@@ -469,7 +467,7 @@ async function tabReplies(d, body) {
       await POST(`/api/campaigns/${id}/outcome`, { email: r.email, kind: k }); toast(`Logged ${k}`); }) }, `+ ${k}`)));
   const sync = el("button", { onclick: () => run(sync, async () => { await POST("/api/sync"); reload(); }) }, "Check inbox");
   body.replaceChildren(
-    el("div", { class: "row spread" }, el("p", { class: "muted" }, "Read replies in Gmail. A reply pauses that person automatically; follow up by hand."), sync),
+    el("div", { class: "row spread" }, el("p", { class: "muted" }, "Read replies in Gmail. A reply stops that person's follow-ups; follow up by hand."), sync),
     rows.length ? table([["When (UTC)", (r) => r.at.replace("T", " ")], ["Who", (r) => `${r.name || r.email}`], ["Account", "account"],
       ["What", (r) => pill(...(label[r.event] || [r.event]))], ["", act]], rows) : el("div", { class: "empty" }, "No replies yet."),
     el("p", { class: "small muted" }, 'Unsubscribe-button requests arrive in your inbox as emails titled "unsubscribe" and are not threaded. Unsubscribe those senders here or with Cortex Code.'));

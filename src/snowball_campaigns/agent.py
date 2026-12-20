@@ -370,13 +370,9 @@ def job_test(sh, job, p, st):
     started = service.test_start(s["id"], step, variant, kind)
     if not started.get("test_batch"):
         raise KitError("Copy check failed: " + "; ".join(m for _, m in started.get("items", [])))
+    ensure_worker(p)
     prepared = sender(p, "prepare", started["test_batch"])
     sender(p, "approve", prepared["batch_id"], "--digest", prepared["digest"], "--confirm", "APPROVE")
-    try:
-        start_sending(p)
-    except KitError:
-        sender(p, "cancel", prepared["batch_id"])
-        raise
     status = sender(p, "status")
     queued = (status.get("messages") or {}).get("QUEUED", 0)
     if queued <= started["recipients"]:
@@ -414,7 +410,7 @@ def send_approved(sh, b, p):
     """Re-check, then hand an approved batch to safe-email-send. Anything changed means no send."""
     if digest(b["messages"]) != b["digest"]:
         raise KitError("The approved emails don't match what was previewed")
-    safety_stop(p)
+    ensure_worker(p)
     s = specs.load(b["campaign_id"])
     h = History.load(p)
     now = time.time()
@@ -441,53 +437,27 @@ def send_approved(sh, b, p):
         sender(p, "cancel", prepared["batch_id"])
         raise KitError("The sender's batch didn't match the approved recipients")
     sender(p, "approve", prepared["batch_id"], "--digest", preview["digest"], "--confirm", "APPROVE")
-    start_sending(p)
-    return {"sender_batch_id": prepared["batch_id"], "sending_enabled": True}
+    return {"sender_batch_id": prepared["batch_id"]}
 
 
-# sending on/off --------------------------------------------------------------------
-# Approving a batch in the app is the go-ahead to send it, so people never manage a pause switch.
-# Sending is on only while approved mail is queued. safe-email-send's own safety stops
-# (interrupted send, missing password, mailbox change, repeated connection failures) are never
-# cleared here; they're reported to the app instead.
-
-ROUTINE_PAUSES = {None, "User paused sending", "Setup complete; disabled until explicit resume",
-                  "Service installed disabled; explicit resume required", "Service stopped"}
-
-
-def stop_reason(status):
-    """Why sending can't go ahead, in words, or None if it's only routinely off."""
-    if status.get("enabled") or status.get("pause_reason") in ROUTINE_PAUSES:
-        return None
-    return status.get("pause_reason") or "Stopped for review"
-
+# sending ---------------------------------------------------------------------------
+# Approving a batch is the go-ahead: approved mail sends within send hours. There is no on/off
+# switch. Only safe-email-send's own safety stops (interrupted send, missing password, repeated
+# connection failures) hold it; they're never cleared here, only reported to the app.
 
 def safety_stop(p, status=None):
-    why = stop_reason(status or sender(p, "status"))
+    why = (status or sender(p, "status")).get("stopped")
     if why:
         raise KitError(f"Sending stopped for safety: {why}. Ask Cortex Code to check your sender.")
 
 
-def start_sending(p):
-    status = sender(p, "status")
-    if status.get("enabled"):
-        return
-    safety_stop(p, status)
+def ensure_worker(p):
+    """Before anything is approved: no safety stop, and the background worker that sends is running."""
+    safety_stop(p)
     if not launch.worker_path().exists():
         sender(p, "service-install", "--confirm", "INSTALL")
     if not launch.worker_loaded():
         sender(p, "service-start", "--confirm", "START")
-    sender(p, "resume", "--confirm", "RESUME")
-
-
-def settle(p):
-    """Turn sending off once nothing approved is waiting."""
-    try:
-        status = sender(p, "status")
-        if status.get("enabled") and not (status.get("messages") or {}).get("QUEUED"):
-            sender(p, "pause")
-    except KitError:
-        pass
 
 
 def _eligibility(s, step, messages, p, now):
@@ -553,8 +523,8 @@ def report(sh, p, st, last):
     if time.time() - last.get("sync", 0) >= SYNC_SECONDS:
         try:
             status = sender(p, "status")
-            if not status.get("enabled") and time.time() - (status.get("last_sync") or 0) >= SYNC_SECONDS:
-                sender(p, "sync")  # read-only; the worker syncs on its own while sending is on
+            if time.time() - (status.get("last_sync") or 0) >= SYNC_SECONDS:
+                sender(p, "sync")  # read-only; while mail is queued the worker syncs on its own
         except KitError:
             pass
         last["sync"] = time.time()
@@ -709,7 +679,7 @@ def heartbeat(p, gmail=None, updated=None):
             g["reading_ok"] = bool(g.get("login_ok")) and not status.get("reader_error")
             g["last_read"] = status.get("last_sync")
         return {"host": socket.gethostname().split(".")[0], "version": kit_version(),
-                "status": {"sending": bool(status.get("enabled")), "attention": stop_reason(status),
+                "status": {"stopped": status.get("stopped"),
                            "queued": queued, "last_sync": status.get("last_sync"), "gmail": g or None,
                            "update": updated}}
     except KitError as e:
@@ -839,9 +809,6 @@ def once(sh, st, last):
                 extra, result = {}, maybe_import_signature(p, st, force=True) or {}
                 if result.get("applied"):
                     extra = {"signature": {k: result[k] for k in ("html", "text", "imported_at")}}
-            elif job["kind"] in ("pause", "resume"):
-                extra = {}
-                result = sender(p, "pause") if job["kind"] == "pause" else start_sending(p) or {"sending": True}
             else:
                 raise KitError(f"Unknown job {job['kind']}")
             merge(extra)
@@ -868,7 +835,6 @@ def once(sh, st, last):
     merge(check_waiting(p, st))
     if time.time() - last.get("ledger", 0) >= LEDGER_SECONDS:
         report(sh, p, st, last)
-    settle(p)
     sig = maybe_import_signature(p, st)
     if sig and sig.get("applied"):
         out["signature"] = {k: sig[k] for k in ("html", "text", "imported_at")}

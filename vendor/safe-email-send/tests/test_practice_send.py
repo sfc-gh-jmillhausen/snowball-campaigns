@@ -17,7 +17,7 @@ def add_batch(store, config, recipient, source, now=NOW):
     return batch_id
 
 
-def test_paused_practice_sends_only_to_self_and_leaves_other_mail_queued(store, config, monkeypatch):
+def test_practice_sends_only_to_self_and_leaves_other_mail_queued(store, config, monkeypatch):
     other_id = add_batch(store, config, "person@example.org", "camp:real:1:p")
     self_id = add_batch(store, config, config.address, "practice:self:example")
     seen = []
@@ -39,15 +39,12 @@ def test_paused_practice_sends_only_to_self_and_leaves_other_mail_queued(store, 
     result = worker.tick(store, config, now=NOW + 1, ignore_hours=True, practice_batch_id=self_id)
     assert result["sent_this_run"] == 1 and seen == [config.address]
     assert store.db.execute("SELECT state FROM message WHERE batch_id=?", (other_id,)).fetchone()[0] == "QUEUED"
-    assert store.get("enabled", False) is False
 
 
-def test_practice_refuses_normal_worker_enabled(store, config):
+def test_practice_refuses_while_stopped(store, config):
     self_id = add_batch(store, config, config.address, "practice:self:example")
-    with store.db:
-        store.set("enabled", True)
-    with pytest.raises(SafetyError, match="Pause normal sending"):
-        worker.tick(store, config, now=NOW + 1, ignore_hours=True, practice_batch_id=self_id)
+    store.stop("Credential unavailable; review required")
+    assert worker.tick(store, config, now=NOW + 1, ignore_hours=True, practice_batch_id=self_id)["state"] == "STOPPED"
 
 
 def test_practice_rejects_batch_to_another_recipient(store, config):

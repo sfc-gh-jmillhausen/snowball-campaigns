@@ -27,8 +27,6 @@ def ready(store, config, index=1, **kwargs):
     payload = prepare_messages(config, sample(index, **kwargs), NOW)
     batch = store.add(payload)
     store.approve(batch, store.batch(batch)[0]["digest"], config, NOW)
-    with store.db:
-        store.set("enabled", True)
     return batch, payload["messages"][0]
 
 
@@ -72,8 +70,6 @@ def test_approval_and_signature_change(store, config):
     with pytest.raises(SafetyError):
         store.approve(batch, "wrong", config, NOW)
     store.approve(batch, store.batch(batch)[0]["digest"], config, NOW)
-    with store.db:
-        store.set("enabled", True)
     Path(config.signature_text_path).write_text("New Signature\nsender@example.com")
     assert store.claim(config, NOW + 300, monotonic=400) is None
     assert store.status()["messages"] == {"HELD": 1}
@@ -111,7 +107,8 @@ def test_shared_budget_and_restart(store, config):
         assert other.claim(config, NOW + 300, monotonic=400) is not None
         other.recover(NOW + 301)
         assert other.status()["messages"]["UNKNOWN"] == 1
-        assert not other.status()["enabled"]
+        assert other.status()["stopped"] == "Interrupted submission requires reconciliation"
+        assert other.claim(config, NOW + 900, monotonic=1000) is None
     finally:
         other.close()
 
@@ -126,12 +123,12 @@ def test_daily_limit(store, config):
 
 
 @pytest.mark.parametrize("delta,monotonic", [(-1, 101), (10000, 101), (300, 1)])
-def test_clock_changes_skip_one_cycle_without_pausing(store, config, delta, monotonic):
+def test_clock_changes_skip_one_cycle_without_stopping(store, config, delta, monotonic):
     ready(store, config)
     with store.db:
         store.set("clock", [NOW, 100])
     assert store.claim(config, NOW + delta, monotonic=monotonic) is None
-    assert store.status()["enabled"]
+    assert store.status()["stopped"] is None
     assert store.db.execute("SELECT COUNT(*) FROM event WHERE type='CLOCK_SKIP'").fetchone()[0] == 1
     # The next consistent cycle sends normally from the new baseline.
     assert store.claim(config, NOW + delta + 1, monotonic=monotonic + 1) is not None
@@ -145,7 +142,7 @@ def test_suppression_cancel_and_stale_followup(store, config):
     assert store.status()["messages"] == {"CANCELLED": 1}
     ready(store, config, 2, in_reply_to="<untracked@example.org>")
     assert store.claim(config, NOW + 300, monotonic=400) is None
-    assert store.status()["enabled"]
+    assert store.status()["stopped"] is None
     assert store.db.execute("SELECT reason FROM message WHERE state='HELD'").fetchone()[0].startswith("reply parent")
 
 
@@ -313,11 +310,14 @@ def test_explicit_credentials_no_fallback(config, monkeypatch):
         credentials.get_password(config)
 
 
-def test_disabled_tick_no_network_or_credentials(store, config, monkeypatch):
+def test_idle_or_stopped_tick_no_network_or_credentials(store, config, monkeypatch):
     def forbidden(*args):
-        raise AssertionError("Disabled tick accessed credential")
+        raise AssertionError("Tick accessed credential")
     monkeypatch.setattr(worker, "get_password", forbidden)
-    assert worker.tick(store, config, NOW)["network"] is False
+    assert worker.tick(store, config, NOW) == {"state": "IDLE", "network": False, "sent_this_run": 0}
+    ready(store, config)
+    store.stop("Credential unavailable; review required")
+    assert worker.tick(store, config, NOW)["state"] == "STOPPED"
 
 
 def lock_child(directory, pipe):
@@ -353,9 +353,9 @@ def test_cli_offline_flow(config, tmp_path, capsys):
     preview = json.loads(capsys.readouterr().out)
     assert preview["messages"][0]["html"].count(MARKER) == 1
     main(["approve", output["batch_id"], "--digest", output["digest"], "--confirm", "APPROVE"])
-    assert not json.loads(capsys.readouterr().out)["sending_enabled"]
-    main(["tick"])
-    assert json.loads(capsys.readouterr().out)["state"] == "DISABLED"
+    assert json.loads(capsys.readouterr().out)["stopped"] is None
+    main(["status"])
+    assert json.loads(capsys.readouterr().out)["messages"] == {"QUEUED": 1}
 
 
 def test_two_profiles_no_identity_leak(config, tmp_path):
@@ -418,7 +418,6 @@ def test_reconcile_sent_requires_exact_sent_evidence(store, config):
     store.claim(config, NOW, monotonic=100)
     store.finish(item, transport.Outcome("UNKNOWN", "lost", True), NOW)
     _, other = ready(store, config, 2)
-    store.pause("Connection lost during submission; do not resend")
     with pytest.raises(SafetyError):
         store.reconcile_sent(item["message_id"], NOW + 1)  # no Sent evidence yet
     with store.db:
@@ -434,7 +433,7 @@ def test_reconcile_sent_requires_exact_sent_evidence(store, config):
     assert states == {item["message_id"]: "ACCEPTED", other["message_id"]: "QUEUED"}
     assert store.db.execute("SELECT attempts FROM message WHERE id=?", (item["message_id"],)).fetchone()[0] == 1
     assert store.db.execute("SELECT COUNT(*) FROM event WHERE type='RECONCILED_SENT'").fetchone()[0] == 1
-    assert not store.status()["enabled"]  # reconciling never resumes; that stays a separate step
+    assert store.status()["stopped"]  # reconciling never restarts sending; clear-stop is a separate step
     with pytest.raises(SafetyError):
         store.reconcile_sent(item["message_id"], NOW + 6)
 
@@ -737,3 +736,41 @@ def test_worker_gap_is_random_between_min_and_max(config):
     gaps = [worker.gap(ranged) for _ in range(200)]
     assert all(2 <= g <= 5 for g in gaps) and len({round(g, 3) for g in gaps}) > 100
     assert worker.gap(replace(config, min_interval_seconds=7, max_interval_seconds=0)) == 7
+
+
+@pytest.mark.parametrize("enabled,reason,kept", [
+    (False, "User paused sending", None), (False, "Service stopped", None), (True, None, None),
+    (False, "Credential unavailable; review required", "Credential unavailable; review required")])
+def test_old_on_off_switch_keeps_only_safety_stops(config, enabled, reason, kept):
+    first = Store(config.state_dir())
+    with first.db:
+        first.set("enabled", enabled)
+        first.set("pause_reason", reason)
+    first.close()
+    store = Store(config.state_dir())
+    try:
+        assert store.status()["stopped"] == kept
+        assert store.get("enabled") is None and store.get("pause_reason") is None
+    finally:
+        store.close()
+
+
+def test_clear_stop_refuses_unknown_then_clears(store, config, capsys, monkeypatch):
+    from safe_email_send import cli
+    save_config(config)
+    _, item = ready(store, config)
+    store.claim(config, NOW, monotonic=100)
+    store.finish(item, transport.Outcome("UNKNOWN", "lost", True), NOW)
+    store.close()
+    monkeypatch.setattr(cli, "get_password", lambda _: "secret")
+    with pytest.raises(SystemExit):
+        main(["clear-stop", "--confirm", "CLEAR"])
+    assert "UNKNOWN" in capsys.readouterr().err
+    reopened = Store(config.state_dir())
+    try:
+        with reopened.db:
+            reopened.db.execute("UPDATE message SET state='ACCEPTED'")
+    finally:
+        reopened.close()
+    main(["clear-stop", "--confirm", "CLEAR"])
+    assert json.loads(capsys.readouterr().out)["stopped"] is None

@@ -120,8 +120,8 @@ def doctor():
               "re-run safe-email-send setup with the kit's mail.env")
         check("sender daily cap within kit limit", int(sc.get("max_messages_24h", 10**6)) <= p["limits"]["daily_cap"],
               "re-run safe-email-send setup with the kit's mail.env")
-        checks.append({"check": "sender status", "ok": True,
-                       "detail": {k: st.get(k) for k in ("enabled", "pause_reason") if k in st}})
+        check("sender not stopped for safety", not st.get("stopped"),
+              f"{st.get('stopped')}: fix it, then safe-email-send clear-stop --confirm CLEAR")
     except KitError as err:
         check("safe-email-send installed and configured", False, str(err))
     if p.get("state_schema"):
@@ -456,8 +456,7 @@ def build_batch(cid, step=1, max_=None):
     return {"batch": str(path), "messages": len(wave), "left_for_next_wave": later, "held": len(held),
             "held_by_reason": held_by,
             "next": [f"safe-email-send prepare {path}", "safe-email-send preview BATCH_ID",
-                     "show the user the preview; approve only on their explicit OK",
-                     "safe-email-send resume --confirm RESUME (sends 9-5 weekdays via the worker)"]}
+                     "show the user the preview; approve only on their explicit OK (approving sends it, weekdays 9 to 5)"]}
 
 
 def _batch_path(cid, path):
@@ -478,7 +477,10 @@ def preview(batch_id):
 
 
 def approve(batch_id, digest):
-    return sender(load_profile(), "approve", batch_id, "--digest", digest, "--confirm", "APPROVE")
+    from .agent import ensure_worker  # approving sends it, so the worker must be running first
+    p = load_profile()
+    ensure_worker(p)
+    return sender(p, "approve", batch_id, "--digest", digest, "--confirm", "APPROVE")
 
 
 def cancel(batch_id):
@@ -487,14 +489,6 @@ def cancel(batch_id):
 
 def send_now():
     return sender(load_profile(), "send-now", "--confirm", "SEND")
-
-
-def resume():
-    return sender(load_profile(), "resume", "--confirm", "RESUME")
-
-
-def pause():
-    return sender(load_profile(), "pause")
 
 
 def sync():
@@ -909,7 +903,7 @@ def home():
         return out
     try:
         h = History.load(p)
-        out["sender"] = {k: v for k, v in sender(p, "status").items() if k in ("enabled", "pause_reason", "messages")}
+        out["sender"] = {k: v for k, v in sender(p, "status").items() if k in ("stopped", "messages")}
         day_ago = time.time() - 86400
         out["sent_24h"] = sum(1 for recs in h.by_email.values() for r in recs if r["sent"] and r["at"] >= day_ago)
     except KitError as err:

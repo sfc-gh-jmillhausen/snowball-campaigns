@@ -40,7 +40,7 @@ the sender. The skill resolves `safe-email-send` on PATH and checks its version.
 
 - Exact recipient and signed content approval; changes require a new approval
   record. Every recipient requires exact-preview review; all CLI safeguards remain.
-- A shared mailbox queue, fixed spacing, rolling limits and global pause on one host.
+- A shared mailbox queue, fixed spacing, rolling limits and safety stops on one host.
 - TLS certificate verification, explicit credential backend, no plaintext secret file.
 - Uncertain submissions are held, never automatically resent.
 - IMAP uses read-only selection and PEEK, with no mailbox modifications.

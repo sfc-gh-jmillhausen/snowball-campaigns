@@ -49,7 +49,7 @@ elif cmd == "send-now":
 elif cmd == "suppress":
     st["suppressed"].append(args[0]); save(); print("{}")
 else:
-    print(json.dumps({"enabled": False, "pause_reason": "User paused sending", "cmd": cmd}))
+    print(json.dumps({"stopped": None, "cmd": cmd}))
 '''
 
 
@@ -108,8 +108,8 @@ def test_security_checks(app):
     assert call(app, "GET", "/api/home", token=None)[0] == 401
     assert call(app, "GET", "/api/home", token="wrong")[0] == 401
     assert call(app, "GET", "/api/home", host="evil.example:80")[0] == 403
-    assert call(app, "POST", "/api/pause", origin="https://evil.example")[0] == 403
-    assert call(app, "POST", "/api/pause", origin=None)[0] == 403
+    assert call(app, "POST", "/api/sync", origin="https://evil.example")[0] == 403
+    assert call(app, "POST", "/api/sync", origin=None)[0] == 403
     status, page = call(app, "GET", "/", token=None)
     assert status == 200 and b"Snowball Campaigns" in page  # the shell has no data and needs no token
     assert call(app, "GET", "/api/campaigns/../../etc")[0] == 404

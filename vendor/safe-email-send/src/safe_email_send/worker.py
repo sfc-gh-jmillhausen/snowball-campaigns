@@ -21,7 +21,7 @@ def tick(store, config, now=None, *, ignore_hours=False, budget=50, lock_wait=0,
 
     `now` (tests) sends at most one message. `budget` bounds a scheduled tick in
     seconds; None drains until the queue, daily cap or a stop condition is reached.
-    The lock is held per message so pause/cancel can act between sends.
+    The lock is held per message so cancel can act between sends.
     """
     supplied = now is not None
     started = time.monotonic()
@@ -33,24 +33,26 @@ def tick(store, config, now=None, *, ignore_hours=False, budget=50, lock_wait=0,
             with store.lock(wait=lock_wait):
                 current = now if supplied else time.time()
                 store.recover(current)
+                if store.get("stop_reason"):
+                    result = {"state": "STOPPED", "reason": store.get("stop_reason"), "network": sent > 0}
+                    break
                 if practice_batch_id:
-                    # Practice is only allowed with the ordinary worker paused. Never drain other approvals.
-                    if store.get("enabled", False):
-                        raise SafetyError("Pause normal sending before the practice self-send")
+                    # Only this one batch; never drains other approvals.
                     row, payload = store.batch(practice_batch_id)
                     messages = payload["messages"]
                     if (row["approved_at"] is None or payload["scope"] != "individual" or len(messages) != 1
                             or messages[0]["to"] != config.address
                             or not messages[0]["source_id"].startswith("practice:self:")):
                         raise SafetyError("Only an approved self-addressed practice batch may be sent")
-                elif not store.get("enabled", False):
-                    result = {"state": "DISABLED", "network": sent > 0}
+                elif not store.db.execute("SELECT 1 FROM message WHERE state='QUEUED' LIMIT 1").fetchone():
+                    # Nothing approved is waiting: no password, no Gmail.
+                    result = {"state": "IDLE", "network": sent > 0}
                     break
                 if password is None:
                     try:
                         password = get_password(config)
                     except SafetyError:
-                        store.pause("Credential unavailable; review required")
+                        store.stop("Credential unavailable; review required")
                         raise
                 # Sync first: if it fails or is catching up, send nothing more this run.
                 if current - store.get("last_sync", 0) >= 300:
@@ -64,7 +66,7 @@ def tick(store, config, now=None, *, ignore_hours=False, budget=50, lock_wait=0,
                             if attempt < 2:
                                 time.sleep(5 * (attempt + 1))
                             else:
-                                store.pause("IMAP failed after 3 attempts; sending paused pending review")
+                                store.stop("IMAP failed after 3 attempts; sending stopped pending review")
                                 raise
                     assert sync_ok
                     if not progress["complete"]:
@@ -118,8 +120,8 @@ def install_service(config):
                 "StartInterval": 60, "RunAtLoad": False, "ProcessType": "Background"}
     private_dir(path.parent)
     write_private(path, plistlib.dumps(document).decode())
-    return {"installed": str(path), "loaded": False, "sending_enabled": False,
-            "note": "Definition only. Explicit service-start and resume are separate."}
+    return {"installed": str(path), "loaded": False,
+            "note": "Definition only. Once started it sends approved mail within send hours."}
 
 
 def service_action(action):
@@ -133,4 +135,4 @@ def service_action(action):
     result = subprocess.run(command, capture_output=True, timeout=15, check=False)
     if result.returncode:
         raise SafetyError("launchctl failed; inspect service registration locally")
-    return {"service": action, "note": "Queue approval and resume are still required to send"}
+    return {"service": action, "note": "Only approved mail sends"}

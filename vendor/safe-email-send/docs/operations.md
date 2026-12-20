@@ -74,44 +74,43 @@ The HTML must show every supplied image and may reference no other image; remote
 and the duplicate-content key. Preview lists each image's cid, size,
 dimensions and SHA-256 instead of the data.
 
-## Start only when ready
+## Sending
+
+Approval is the go-ahead; there is no on/off switch. Approved mail sends within
+the send window.
 
 ```sh
-safe-email-send resume --confirm RESUME
 safe-email-send tick
 safe-email-send send-now --confirm SEND
 ```
 
-`resume` retrieves the configured credential but does not authenticate or send.
 `tick` runs for at most ~50 seconds inside the send window, sending approved
 messages one at a time over a single SMTP login, spaced by the configured
 interval. `send-now` is the ad hoc version: it ignores the hours window and keeps
 going until the approved queue is empty or the daily cap is hit. Both still
-enforce approvals, spacing, daily caps, suppression and reply holds; `pause` works
-between messages. A run may instead synchronize, hold or defer. IMAP failure
-pauses all sending. No new credential test or email is implicitly authorized by installation.
+enforce approvals, spacing, daily caps, suppression and reply holds; `cancel` works
+between messages. A run may instead synchronize, hold or defer. With nothing
+approved waiting, a run reads no credential and touches no network. IMAP failure
+is a safety stop. No new credential test or email is implicitly authorized by installation.
 
 For a background runner (macOS/Keychain only):
 
 ```sh
 safe-email-send service-install --confirm INSTALL
 safe-email-send service-start --confirm START
-safe-email-send resume --confirm RESUME
 ```
 
-Installation writes the LaunchAgent definition but does not load it and disables
-the queue. Starting loads the service; only resume plus approved mail permits
-sends. It runs a bounded tick once per minute inside the send window. It
+Installation writes the LaunchAgent definition but does not load it. Starting
+loads the service; only approved mail sends. It runs a bounded tick once per minute inside the send window. It
 does not wake a sleeping Mac or recover missed runs in a burst. The installed
 interpreter must remain at its path; reinstall the definition after moving it.
 No secret appears in the plist. The built-in launcher uses saved configuration,
 not the calling terminal's environment overrides.
 
-## Pause, cancel, suppress
+## Cancel, suppress
 
 ```sh
 safe-email-send status
-safe-email-send pause
 safe-email-send cancel BATCH_ID
 safe-email-send suppress recipient@example.org --reason "Recipient opted out"
 safe-email-send suppression-import /absolute/path/to/suppressions.json
@@ -123,7 +122,7 @@ bounded tick finishes. A send already submitted cannot be recalled. Cancel affec
 only unsent messages, never removes history. Suppression file format:
 `{"source":"CRM opt-out export","recipients":["recipient@example.org"]}`.
 This version has no unsuppress command; review suppression changes explicitly
-instead of deleting the state database. Setup disables sending but preserves history.
+instead of deleting the state database. Setup preserves history.
 
 ## IMAP and events
 
@@ -153,10 +152,13 @@ unsubscribes; suppress them explicitly. No opens or complete spam-complaint feed
 ## Errors and uncertain sends
 
 `ACCEPTED` means Gmail accepted the message, not recipient inbox delivery.
-Explicit SMTP rejections pause sending. Definitely pre-DATA connection failures
-retry at most three attempts with increasing delays. An uncertain DATA outcome
-or interrupted in-flight record becomes `UNKNOWN`, pauses the mailbox and blocks
-resume. A confirmed acceptance followed by QUIT failure is still accepted.
+Explicit SMTP rejections, a missing credential and repeated IMAP failure are
+safety stops: `status` shows `stopped` with the reason and nothing sends until the
+cause is fixed and `safe-email-send clear-stop --confirm CLEAR` is run.
+Definitely pre-DATA connection failures retry at most three attempts with
+increasing delays. An uncertain DATA outcome or interrupted in-flight record
+becomes `UNKNOWN` and stops the mailbox; `clear-stop` refuses until it is
+reconciled. A confirmed acceptance followed by QUIT failure is still accepted.
 
 Do not resend an UNKNOWN message or remove its database record. Inspect Sent by
 its recorded Message-ID and reconcile with the provider/user. v0.1 deliberately
@@ -169,7 +171,7 @@ caps use stored send times, so there is no catch-up burst.
 
 ## Uninstall and retention
 
-Stop the service and pause first. Remove only its own
+Stop the service first. Remove only its own
 `~/Library/LaunchAgents/local.safe-email-send.worker.plist` after unloading, then
 uninstall the CLI via your installation method. Keep private state for audit and
 duplicate protection. Explicitly decide when to remove local message history,

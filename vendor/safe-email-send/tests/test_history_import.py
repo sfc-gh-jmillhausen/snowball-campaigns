@@ -52,7 +52,6 @@ def test_followup_to_restored_mail_threads_and_a_seen_reply_isnt_counted_twice(s
     batch = store.add(payload)
     store.approve(batch, store.batch(batch)[0]["digest"], config, NOW)
     with store.db:
-        store.set("enabled", True)
         store.set("last_sync", NOW)
     item = store.claim(config, NOW + 600, monotonic=700)
     assert item and item["reply"] == OLD

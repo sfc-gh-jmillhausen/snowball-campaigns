@@ -13,6 +13,10 @@ from zoneinfo import ZoneInfo
 from .config import SafetyError, address, digest, private_dir
 
 PENDING = ("PENDING_APPROVAL", "QUEUED", "HELD")
+# Older ledgers kept an on/off switch; these reasons meant only "off", not a safety problem.
+ROUTINE_OFF = {None, "User paused sending", "Setup complete; disabled until explicit resume",
+               "Service installed disabled; explicit resume required", "Service stopped",
+               "Configuration changed; review then resume"}
 
 
 class Store:
@@ -42,8 +46,14 @@ class Store:
         CREATE TABLE IF NOT EXISTS event (seq INTEGER PRIMARY KEY, key TEXT UNIQUE NOT NULL,
           type TEXT NOT NULL, message_id TEXT, at REAL NOT NULL, data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS cursor (folder TEXT PRIMARY KEY, validity TEXT NOT NULL, uid INTEGER NOT NULL);
-        INSERT OR IGNORE INTO setting VALUES ('enabled','false');
         """)
+        # Approval is the only go-ahead. A ledger from before that keeps only a real safety stop.
+        if self.db.execute("SELECT 1 FROM setting WHERE key IN ('enabled','pause_reason')").fetchone():
+            reason = None if self.get("enabled", False) else self.get("pause_reason")
+            with self.db:
+                if reason not in ROUTINE_OFF:
+                    self.set("stop_reason", reason)
+                self.db.execute("DELETE FROM setting WHERE key IN ('enabled','pause_reason')")
 
     def close(self):
         self.db.close()
@@ -78,10 +88,10 @@ class Store:
         self.db.execute("INSERT OR IGNORE INTO event(key,type,message_id,at,data) VALUES (?,?,?,?,?)",
                         (key, kind, message_id, now, json.dumps(data)))
 
-    def pause(self, reason):
+    def stop(self, reason):
+        """A safety stop: nothing sends until someone fixes the cause and runs clear-stop."""
         with self.db:
-            self.set("enabled", False)
-            self.set("pause_reason", reason)
+            self.set("stop_reason", reason)
 
     def add(self, payload):
         batch_id = str(uuid.uuid4())
@@ -180,8 +190,7 @@ class Store:
                 self.db.execute("UPDATE message SET state='UNKNOWN',reason='interrupted submission' WHERE id=?", (row[0],))
                 self.event("interrupted:" + row[0], "UNKNOWN", row[0], now, {})
             if rows:
-                self.set("enabled", False)
-                self.set("pause_reason", "Interrupted submission requires reconciliation")
+                self.set("stop_reason", "Interrupted submission requires reconciliation")
 
     def reconcile_sent(self, message_id, now):
         # Evidence-only: an UNKNOWN becomes ACCEPTED solely when IMAP sync saw this exact
@@ -209,7 +218,7 @@ class Store:
                 self.event(f"clock:{now}", "CLOCK_SKIP", None, now, {"previous": previous})
         if jumped:
             return None
-        if not self.get("enabled", False) and practice_batch_id is None:
+        if self.get("stop_reason"):
             return None
         local = datetime.fromtimestamp(now, ZoneInfo(config.timezone))
         if not ignore_hours and ((config.weekdays_only and local.weekday() >= 5)
@@ -270,12 +279,10 @@ class Store:
                             (state, outcome.reason, retry_at, item["message_id"]))
             self.event(f"attempt:{item['message_id']}:{row[0]}", outcome.state, item["message_id"], now,
                        {"source_id": item["source_id"], "reason": outcome.reason})
-            if outcome.pause:
-                self.set("enabled", False)
-                self.set("pause_reason", outcome.reason)
+            if outcome.stop:
+                self.set("stop_reason", outcome.reason)
 
     def status(self):
         counts = dict(self.db.execute("SELECT state,COUNT(*) FROM message GROUP BY state").fetchall())
-        return {"enabled": self.get("enabled", False), "pause_reason": self.get("pause_reason"),
-                "messages": counts, "last_sync": self.get("last_sync"), "reader_error": self.get("reader_error"),
+        return {"stopped": self.get("stop_reason"), "messages": counts, "last_sync": self.get("last_sync"), "reader_error": self.get("reader_error"),
                 "note": "Local ledger only; ACCEPTED is not delivery or remaining Google quota"}

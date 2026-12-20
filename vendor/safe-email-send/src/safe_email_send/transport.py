@@ -9,12 +9,12 @@ from dataclasses import dataclass
 class Outcome:
     state: str
     reason: str
-    pause: bool = False
+    stop: bool = False
 
 
 def rejection(code):
     # A numeric 4xx/5xx alone cannot reliably distinguish policy from bad addresses.
-    # Pause on every explicit server rejection rather than probing limits repeatedly.
+    # Stop on every explicit server rejection rather than probing limits repeatedly.
     return Outcome("FAILED", f"SMTP rejection {int(code)}; manual review required", True)
 
 
