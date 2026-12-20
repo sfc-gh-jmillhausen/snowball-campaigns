@@ -43,9 +43,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const role = me?.profile?.role ? ROLE[me.profile.role] ?? me.profile.role : '';
   const settingsOn = path.startsWith('/settings');
   const router = useRouter();
-  // New users, and test mode on every page load, go to the welcome flow until it's finished. An AE
-  // opening a book-request link doesn't need to set up Snowball first.
-  const needsWelcome = !!me && !path.startsWith('/requests')
+  // New users, and test mode on every page load, go to the welcome flow until it's finished.
+  const needsWelcome = !!me
     && (!me.profile?.onboarded_at || (!!me.profile?.test_onboarding && !finishedTestRun()));
   useEffect(() => { if (needsWelcome) router.replace('/welcome'); }, [needsWelcome, router]);
 

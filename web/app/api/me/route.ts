@@ -1,8 +1,7 @@
-import { bookSummary, detectOwners, searchOwners } from '@/lib/accounts';
+import { bookSummary, detectOwners } from '@/lib/accounts';
 import { isAdmin, markSeen } from '@/lib/admin';
 import { body, route, UserError } from '@/lib/api';
-import { allowedBooks, myRequests, requestBook } from '@/lib/book-requests';
-import { splitBook } from '@/lib/book-rules';
+import { assignedBook } from '@/lib/book-rules';
 import { getProfile, heartbeat, saveProfile, type Profile } from '@/lib/db';
 import { clampLimits, DEFAULT_ADDRESS, DEFAULT_TESTS, LIMITS, OPTIONAL_TESTS } from '@/lib/limits';
 
@@ -14,7 +13,8 @@ export const GET = route(async ({ me, profile: saved, req }) => {
   if (saved) markSeen(me.email);
   if (new URL(req.url).searchParams.has('lite')) return { me, profile: saved };
   let profile = saved;
-  const [detected, requests, sender] = await Promise.all([detectOwners(me.email), myRequests(me.email), heartbeat(me.email)]);
+  const [detected, sender] = await Promise.all([detectOwners(me.email), heartbeat(me.email)]);
+  const assigned = new Set(detected.owners.map((o) => o.name));
   // The first time someone shows up as a manager or overlay (already signed up), add their team's books
   // once. The role is saved with them, so books they remove later stay removed.
   if (profile && (detected.role === 'Manager' || detected.role === 'Overlay') && profile.role !== detected.role) {
@@ -22,12 +22,15 @@ export const GET = route(async ({ me, profile: saved, req }) => {
     profile = { ...profile, role: detected.role, book: [...new Set([...profile.book, ...team])] };
     await saveProfile(profile);
   }
+  // Books come only from Salesforce: one it no longer assigns you (an account moved) drops off.
+  if (profile && detected.owners.length && profile.book.some((b) => !assigned.has(b))) {
+    profile = { ...profile, book: assignedBook(profile.book, assigned) };
+    await saveProfile(profile);
+  }
   const book = profile?.book?.length ? await bookSummary(profile.book) : [];
-  const detectedNames = new Set(detected.owners.map((o) => o.name));
-  const approved = new Set(requests.filter((r) => r.state === 'APPROVED').map((r) => r.owner_name));
   return {
-    me, profile, detected, requests, admin: isAdmin(me.email),
-    book: book.map((b) => ({ ...b, how: detectedNames.has(b.name) ? detected.owners.find((o) => o.name === b.name)!.how : approved.has(b.name) ? 'approved' : 'added' })),
+    me, profile, detected, admin: isAdmin(me.email),
+    book: book.map((b) => ({ ...b, how: detected.owners.find((o) => o.name === b.name)?.how ?? 'yours' })),
     sender,
   };
 });
@@ -46,14 +49,11 @@ export const PUT = route(async ({ me, profile, req }) => {
   p.name = me.name;
   if (patch.first_name !== undefined) p.first_name = String(patch.first_name).trim().slice(0, 40);
   if (patch.timezone !== undefined) p.timezone = String(patch.timezone);
-  let requested: string[] = [];
   if (patch.book !== undefined) {
-    // Only your own books go straight in (and any already saved). Anyone else's is a request to that AE.
-    const { keep: book, ask } = splitBook(patch.book, await allowedBooks(me.email), profile?.book ?? []);
-    requested = ask;
-    for (const owner of ask) await requestBook(me, owner);
-    const waiting = (await myRequests(me.email)).some((r) => r.state === 'PENDING');
-    if (!book.length && !waiting) throw new UserError('Keep at least one book');
+    // Only books Salesforce assigns you; anything else is ignored.
+    const owners = (detected ?? (await detectOwners(me.email))).owners;
+    const book = assignedBook(patch.book, new Set(owners.map((o) => o.name)));
+    if (!book.length) throw new UserError('Keep at least one book');
     p.book = book;
   }
   if (patch.limits !== undefined) {
@@ -75,10 +75,5 @@ export const PUT = route(async ({ me, profile, req }) => {
   if (patch.onboarded) p.onboarded_at = p.onboarded_at ?? new Date().toISOString();
   if (!p.role) p.role = (detected ?? (await detectOwners(me.email))).role;
   await saveProfile(p);
-  return { profile: await getProfile(me.email), requested };
-});
-
-export const POST = route(async ({ req }) => {
-  const { q: term } = await body<{ q: string }>(req);
-  return { owners: await searchOwners(String(term ?? '')) };
+  return { profile: await getProfile(me.email) };
 });

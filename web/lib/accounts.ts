@@ -126,15 +126,3 @@ export async function previewAccounts(email: string, owner: string, how: Owner['
   );
   return rows.map((row) => ({ id: String(row.ID), name: String(row.NAME ?? ''), contacts: Number(row.CONTACTS) }));
 }
-
-/** Account owners by name, for "add another AE's book". */
-export async function searchOwners(term: string): Promise<{ name: string; accounts: number }[]> {
-  const t = term.trim();
-  if (t.length < 2) return [];
-  const rows = await q<{ NAME: string; ACCOUNTS: string }>(
-    `SELECT ACCOUNT_OWNER_NAME AS NAME, COUNT(DISTINCT SALESFORCE_ACCOUNT_ID) AS ACCOUNTS FROM ${TEAM}
-      WHERE ACCOUNT_OWNER_NAME ILIKE ? GROUP BY 1 ORDER BY 2 DESC LIMIT 8`,
-    [`%${t.replace(/[%_\\]/g, (c) => '\\' + c)}%`],
-  );
-  return rows.map((r) => ({ name: r.NAME, accounts: Number(r.ACCOUNTS) }));
-}

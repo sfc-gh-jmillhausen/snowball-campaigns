@@ -124,3 +124,14 @@ def test_never_accounts_apply_to_every_campaign(profile):
     inc, exc, _ = guardrails.evaluate([row(1), row(2, "001B", "Northwind")], s, profile, hist(), NOW)
     assert [p["email"] for p in inc] == ["p1@example.com"]
     assert exc[0]["reason"] == "Account you never email"
+
+
+def test_sender_refuses_owners_outside_the_synced_book(profile):
+    from snowball_campaigns import agent
+    s = camp(profile)
+    s["audience"]["owners"] = ["Avery Owner", "Someone Else"]
+    assert agent.outside_book(s, profile) == ["Someone Else"]
+    with pytest.raises(agent.KitError, match="Someone Else isn't in your book"):
+        agent.job_audience(None, {"payload": {"spec": s}}, profile)
+    with pytest.raises(agent.KitError, match="Someone Else isn't in your book"):
+        agent.job_batch(None, {"payload": {"spec": s, "step": 1}}, profile)

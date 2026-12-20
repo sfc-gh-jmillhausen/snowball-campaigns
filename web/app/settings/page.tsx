@@ -90,7 +90,7 @@ export default function Settings() {
           <div className="panel">
             <h3>Profile</h3>
             <div>{data.me.name} ({data.me.email}){data.profile.role ? `, ${data.profile.role}` : ''}</div>
-            <div className="muted">Book: {data.profile.book.join(', ') || 'none yet'} <Link href="/welcome">Change</Link> · <Link href="/requests">Book requests</Link></div>
+            <div className="muted">Book: {data.profile.book.join(', ') || 'none yet'} <Link href="/welcome">Change</Link></div>
           </div>
 
           <div className="panel">

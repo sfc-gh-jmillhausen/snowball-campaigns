@@ -115,7 +115,8 @@ silently ignored.
 - `event` for invites: `url` is the registration link. Fill `time`, `timezone` and `where` when known;
   the copy check warns when they're missing.
 - `send_on`: the first send date they gave (YYYY-MM-DD). The app shows it in the brief.
-- `audience.owners`: the user's book (all of it unless they narrowed it).
+- `audience.owners`: the user's book (all of it unless they narrowed it). Only owners in their book:
+  books come from Salesforce, and the app refuses a campaign aimed at anyone else's accounts.
 - `segments`: `customer` (Capacity, On Demand, Technical Services) and/or `prospect` (Churned, Inactive, Suspect).
 - `include_leads`: true only if they asked for leads.
 - `tiers`: `leader` (Manager and up) and/or `ic`. `sides`: `technical` (builders, eng, data, IT,

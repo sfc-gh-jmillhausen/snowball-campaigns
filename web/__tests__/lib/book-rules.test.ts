@@ -1,18 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { splitBook } from '@/lib/book-rules';
+import { assignedBook, ownersOutsideBook } from '@/lib/book-rules';
 
-describe('splitBook', () => {
-  const allowed = new Set(['Owner One']);
+describe('books come only from Salesforce', () => {
+  const assigned = new Set(['Owner One', 'Owner Two']);
 
-  it('keeps your own books and turns anyone else into a request', () => {
-    expect(splitBook(['Owner One', 'Owner Two'], allowed, [])).toEqual({ keep: ['Owner One'], ask: ['Owner Two'] });
+  it('keeps only books Salesforce assigns you', () => {
+    expect(assignedBook(['Owner One', 'Someone Else'], assigned)).toEqual(['Owner One']);
   });
 
-  it('leaves books saved before the rule alone', () => {
-    expect(splitBook(['Owner Two'], allowed, ['Owner Two'])).toEqual({ keep: ['Owner Two'], ask: [] });
+  it('lets you drop a book but never add one', () => {
+    expect(assignedBook(['Owner Two'], assigned)).toEqual(['Owner Two']);
+    expect(assignedBook(['Someone Else'], assigned)).toEqual([]);
   });
 
   it('trims, dedupes and ignores blanks', () => {
-    expect(splitBook([' Owner One ', 'Owner One', ''], allowed, [])).toEqual({ keep: ['Owner One'], ask: [] });
+    expect(assignedBook([' Owner One ', 'Owner One', ''], assigned)).toEqual(['Owner One']);
+  });
+});
+
+describe('campaign owners must be in your book', () => {
+  it('lists owners outside the book', () => {
+    expect(ownersOutsideBook(['Owner One', 'Someone Else'], ['Owner One'])).toEqual(['Someone Else']);
+    expect(ownersOutsideBook(['Owner One'], ['Owner One', 'Owner Two'])).toEqual([]);
   });
 });

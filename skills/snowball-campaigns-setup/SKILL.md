@@ -47,9 +47,10 @@ Answer in one or two plain sentences, then carry on. Use these, in your own word
   one code into a small window.
 - **"What's all that stuff I pasted?" / "what's a schema?"** Those lines were instructions for me, so I
   know your accounts and where your app is. You can ignore them.
-- **SE: "Will it email both AEs' accounts?"** Your book is every AE you cover; each campaign uses all of
-  them unless you pick some. **"Who approves, me or the AE?"** Each AE approves your access to their
-  accounts once (Settings, Book requests shows who has); after that you approve your own sends.
+- **SE: "Will it email both AEs' accounts?"** Your book is the accounts Salesforce lists you as lead SE
+  on, for every AE you work with; each campaign uses all of them unless you pick some. **"Who approves,
+  me or the AE?"** You approve your own sends. **"Can I add another AE's accounts?"** No: books come only
+  from Salesforce. If an assignment is missing, it has to be fixed in Salesforce, and it shows up here.
 - **"How do I keep an account out?"** Tell me when we build a campaign. If it should never get Snowball
   email (an AE asked), tell me and I'll leave it out of every campaign from now on.
 - **"This is taking long."** Say what's left in one line ("Two minutes: Gmail, then a quick look around").
@@ -76,10 +77,10 @@ yourself only; never show step numbers.
      --state-schema <schema> --snowflake-connection <connection name> \
      --signature-html ~/.config/snowball-campaigns/signature.html --signature-text ~/.config/snowball-campaigns/signature.txt
    ```
-   If the prompt says the book isn't set yet, tell the user: "First, pick whose accounts you cover in
-   the Snowball app: Settings, then Change next to Book. Tell me when it's done." Then use what they
-   picked. An SE's book is the AEs they work with; to add an AE who isn't listed, the user requests that
-   book in the app, and that AE approves it once.
+   If the prompt says the book isn't set yet, tell the user: "First, open the Snowball app and confirm
+   your accounts (they come from your Salesforce assignments). Tell me when it's done." Books come only
+   from Salesforce: an AE's own accounts, an SE's lead-SE accounts, a manager's team. Nobody can add
+   someone else's; a missing assignment is fixed in Salesforce.
 3. **Gmail.** Do these in order. Never open the password window before the user has the code.
    1. `safe-email-send setup --env-file ~/.config/snowball-campaigns/mail.env` (no secret).
    2. Open Google's page for them: `open "https://myaccount.google.com/apppasswords"`. Then say:
@@ -189,12 +190,11 @@ pausing after each part for questions:
 - **Relationships:** everyone in your book, by how well you know them (No contact, Engaged, Met
   virtually, Met in person, Close / champion). Drag a card to update it; open a person for their history,
   notes, events and role changes.
-- **Settings:** Gmail status, your signature (Refresh from Gmail), your book (Change), and your daily
-  sending limit.
+- **Settings:** Gmail status, your signature (Refresh from Gmail), your book from Salesforce, and your
+  daily sending limit.
 - **Campaigns are made here, in chat.** The app is where you review, approve and track them.
-- For an SE: each AE approves your access to their accounts once (Book requests in Settings); after
-  that you approve your own sends. When an account has a BDR, I'll tell you so you can give them a
-  heads-up.
+- Your book comes from Salesforce (accounts you own, or where you're the lead SE). You approve your
+  own sends. When an account has a BDR, I'll tell you so you can give them a heads-up.
 - Someone asks to unsubscribe: tell me, and they're never emailed again.
 
 Suggest they bookmark the app. The app is empty until their first campaign is in it, so keep the tour

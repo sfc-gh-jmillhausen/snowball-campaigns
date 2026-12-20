@@ -199,8 +199,17 @@ def mirror_spec(spec):
 
 # jobs ---------------------------------------------------------------------------
 
+def outside_book(spec, p):
+    """Owners the campaign targets that aren't in the book the app synced (Salesforce-assigned only)."""
+    mine = set(p.get("book") or [])
+    return sorted({o for o in (spec.get("audience") or {}).get("owners") or [] if o not in mine})
+
+
 def job_audience(sh, job, p):
     s = job["payload"]["spec"]
+    outside = outside_book(s, p)
+    if outside:
+        raise KitError(f"{', '.join(outside)} isn't in your book; only accounts Salesforce assigns you can be emailed.")
     mirror_spec(s)
     rows = audience.normalize_rows(sh.rows(audience.build_sql(s)))
     h = History.load(p)
@@ -225,6 +234,8 @@ def job_audience(sh, job, p):
 
 def job_batch(sh, job, p):
     s, step = job["payload"]["spec"], int(job["payload"].get("step") or 1)
+    if outside_book(s, p):
+        raise KitError(f"{', '.join(outside_book(s, p))} isn't in your book; only accounts Salesforce assigns you can be emailed.")
     mirror_spec(s)
     if not specs.read_json(s["id"], "audience.json"):
         raise KitError("Build the audience again on this Mac first")

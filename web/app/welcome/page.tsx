@@ -9,14 +9,13 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { finishTestOnboarding } from '@/lib/onboarding-test';
 
-type Owner = { name: string; email: string | null; accounts: number; people: number; how: 'yours' | 'assigned' | 'team' | 'approved' | 'added' | 'requested' };
+type Owner = { name: string; email: string | null; accounts: number; people: number; how: 'yours' | 'assigned' | 'team' };
 type AccountPreview = { id: string; name: string; contacts: number };
 type MeData = {
   me: { login: string; email: string; name: string };
   profile: { first_name: string; book: string[]; onboarded_at: string | null; test_onboarding?: boolean; timezone?: string } | null;
   detected: { role: string | null; owners: Owner[] };
   book: Owner[];
-  requests: { owner_name: string; state: 'PENDING' | 'APPROVED' | 'DECLINED' }[];
   sender: Heartbeat;
 };
 
@@ -53,10 +52,7 @@ export default function Welcome() {
     if (!data || book) return;
     // Test mode starts from scratch, as a brand-new user would see it.
     const fresh = !!data.profile?.test_onboarding;
-    const start = !fresh && data.profile?.book?.length ? data.book : data.detected.owners;
-    const waiting = (data.requests ?? []).filter((r) => r.state === 'PENDING' && !start.some((b) => b.name === r.owner_name))
-      .map((r): Owner => ({ name: r.owner_name, email: null, accounts: 0, people: 0, how: 'requested' }));
-    setBook([...start, ...waiting]);
+    setBook(!fresh && data.profile?.book?.length ? data.book : data.detected.owners);
     setFirst((!fresh && data.profile?.first_name) || data.me.name.split(' ')[0]);
   }, [data, book]);
 
@@ -133,11 +129,8 @@ function You({ data, book, setBook, first, setFirst }: {
   data: MeData; book: Owner[]; setBook: (b: Owner[]) => void; first: string; setFirst: (s: string) => void;
 }) {
   const role = data.detected.role;
-  const owned = book.filter((b) => b.how !== 'requested');
-  const accounts = owned.reduce((n, b) => n + b.accounts, 0);
-  const people = owned.reduce((n, b) => n + b.people, 0);
-  const asking = book.filter((b) => b.how === 'requested');
-  const [copied, setCopied] = useState(false);
+  const accounts = book.reduce((n, b) => n + b.accounts, 0);
+  const people = book.reduce((n, b) => n + b.people, 0);
   return (
     <>
       <p style={{ margin: '0 0 14px' }}>
@@ -149,17 +142,10 @@ function You({ data, book, setBook, first, setFirst }: {
           <tbody>
             <tr><th>Book</th><th>How</th><th>Contacts</th><th></th></tr>
             {book.map((b) => (
-              <BookRow key={b.name} book={b} onRemove={() => setBook(book.filter((x) => x.name !== b.name))} canRemove={book.length > 1 || b.how === 'requested'} />
+              <BookRow key={b.name} book={b} onRemove={() => setBook(book.filter((x) => x.name !== b.name))} canRemove={book.length > 1} />
             ))}
           </tbody>
         </table></div>
-      )}
-      {asking.length > 0 && (
-        <div className="next">
-          {asking.map((b) => b.name).join(' and ')} {asking.length === 1 ? 'needs' : 'need'} to approve before you can email their contacts.
-          After you confirm, send them this link:{' '}
-          <button onClick={async () => setCopied(await copyText(`${window.location.origin}/requests`))}>{copied ? 'Copied' : 'Copy approval link'}</button>
-        </div>
       )}
     </>
   );
@@ -176,13 +162,11 @@ function BookRow({ book, onRemove, canRemove }: { book: Owner; onRemove: () => v
     <>
       <tr>
         <td>{book.name}&apos;s accounts</td>
-        <td>{{ yours: 'You own these', assigned: 'You\'re the lead SE', team: 'Your team in Salesforce', approved: 'Approved by the AE', added: 'Added by you', requested: 'Waiting for the AE to approve' }[book.how]}</td>
+        <td>{{ yours: 'You own these', assigned: 'You\'re the lead SE', team: 'Your team in Salesforce' }[book.how]}</td>
         <td>{book.people ? book.people.toLocaleString() : ''}</td>
         <td className="book-actions">
-          {(book.how === 'yours' || book.how === 'assigned' || book.how === 'team') && (
-            <button aria-expanded={expanded} aria-label={`${expanded ? 'Hide' : 'Preview'} accounts in ${book.name}'s book`}
-              onClick={() => setExpanded((value) => !value)}>{expanded ? 'Hide accounts' : 'Preview accounts'}</button>
-          )}
+          <button aria-expanded={expanded} aria-label={`${expanded ? 'Hide' : 'Preview'} accounts in ${book.name}'s book`}
+            onClick={() => setExpanded((value) => !value)}>{expanded ? 'Hide accounts' : 'Preview accounts'}</button>
           <button className="danger small" onClick={onRemove} disabled={!canRemove}>Remove</button>
         </td>
       </tr>
