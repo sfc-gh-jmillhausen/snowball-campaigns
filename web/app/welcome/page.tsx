@@ -239,9 +239,9 @@ function Connect({ data, book, onDone, busy }: { data: MeData; book: Owner[]; on
   const connected = senderConnected(live?.sender ?? data.sender);
   const [copied, setCopied] = useState(false);
   const prompt = useMemo(() => connectPrompt({
-    email: data.me.email, name: data.me.name, stateSchema: live?.state_schema ?? '', book: book.map((b) => b.name),
+    email: data.me.email, name: data.me.name, book: book.map((b) => b.name),
     role: data.detected.role, timezone: data.profile?.timezone, appUrl: window.location.origin,
-  }), [data, live?.state_schema, book]);
+  }), [data, book]);
   return (
     <>
       <p className="muted">

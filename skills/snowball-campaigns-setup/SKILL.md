@@ -56,9 +56,10 @@ Answer in one or two plain sentences, then carry on. Use these, in your own word
 - **"This is taking long."** Say what's left in one line ("Two minutes: Gmail, then a quick look around").
 
 ## Web app mode (the usual path)
-The user pasted the prompt from the Snowball app. It gives their name, email, role, time zone, book,
-the app's address and its state schema. Use those; don't ask for them again. Number these steps for
-yourself only; never show step numbers.
+The user pasted the prompt from the Snowball app. It gives their name, email, role, time zone, book
+and the app's address. Use those; don't ask for them again. If something you need isn't in the prompt
+or the kit, ask the user; never search the Snowflake account for it (no `SHOW ... IN ACCOUNT`).
+Number these steps for yourself only; never show step numbers.
 
 1. **Install.** Get the kit without the app's code (or `git -C ~/.snowball-campaigns pull` if it exists):
    `git clone --filter=blob:none --no-checkout https://github.com/sfc-gh-jmillhausen/snowball-campaigns.git ~/.snowball-campaigns && git -C ~/.snowball-campaigns sparse-checkout set --no-cone '/*' '!/web/' '!/sql/' && git -C ~/.snowball-campaigns checkout main`,
@@ -75,9 +76,11 @@ yourself only; never show step numbers.
    ```sh
    snowball-campaigns init --name "First Last" --email <email> --role <role from the prompt: SE or AE> \
      --timezone <time zone from the prompt> --book "<book from the prompt, owners separated by ;>" \
-     --state-schema <schema> --snowflake-connection <connection name> \
+     --snowflake-connection <connection name> \
      --signature-html ~/.config/snowball-campaigns/signature.html --signature-text ~/.config/snowball-campaigns/signature.txt
    ```
+   The kit already knows where the app keeps its data; the connection is all `init` needs to link this Mac to it.
+   Ignore any "State schema" in the prompt (older app versions sent one, sometimes blank).
    If the prompt says the book isn't set yet, tell the user: "First, open the Snowball app and confirm
    your accounts (they come from your Salesforce assignments). Tell me when it's done." Books come only
    from Salesforce: an AE's own accounts, an SE's lead-SE accounts, a manager's team. Nobody can add
@@ -134,7 +137,7 @@ themselves; an SE = their AEs). Check the names exist:
 SELECT ACCOUNT_OWNER, COUNT(DISTINCT ACCOUNT_ID) ACCOUNTS, COUNT(*) PEOPLE
 FROM MARKETING.CORE.DIM_PERSON_LATEST WHERE ACCOUNT_OWNER ILIKE '%<last name>%' GROUP BY 1;
 ```
-Run `init` without `--state-schema` and `--snowflake-connection`, skip step 5 (Connect) and the Tour,
+Run `init` without `--snowflake-connection`, skip step 5 (Connect) and the Tour,
 and before customer sends store a ZeroBounce key: say a window will open, then run
 `snowball-campaigns keys set zerobounce` (it checks the key and returns the credits left; the user gets
 one at zerobounce.net > API > API Keys, or uses the team's). Limits default to the strictest values (one

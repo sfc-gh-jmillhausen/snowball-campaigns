@@ -39,7 +39,7 @@ describe('event invites', () => {
 });
 
 describe('connect prompt', () => {
-  const base = { email: 'avery.owner@snowflake.com', stateSchema: 'DB.SCHEMA', name: 'Avery Owner', role: 'SE',
+  const base = { email: 'avery.owner@snowflake.com', name: 'Avery Owner', role: 'SE',
     timezone: 'America/New_York', appUrl: 'https://snowball.example' };
   it('carries the book, role, time zone and app address, and opens in plain words', () => {
     const p = connectPrompt({ ...base, book: ['Contoso Owner', 'Fabrikam Owner'] });

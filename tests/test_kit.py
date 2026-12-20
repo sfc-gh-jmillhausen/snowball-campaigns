@@ -312,6 +312,7 @@ def test_repo_contains_no_personal_or_customer_data():
             continue
         for n, line in enumerate(path.read_text(errors="ignore").splitlines(), 1):
             line = line.replace("github.com/sfc-gh-jmillhausen/snowball-campaigns", "")  # the repo's own URL
+            line = line.replace("TEMP.JMILLHAUSEN", "")  # the app's own schema
             m = banned.search(line)
             if m and "scan-pattern" not in line:
                 hits.append(f"{f}:{n}: {m.group(0)}")
@@ -330,3 +331,15 @@ def test_mail_tester_free_address_when_no_account(profile):
         return {"displayedMark": "9.1/10", "title": "ok"}
     assert deliverability.mail_tester_fetch(profile, token, get=get) == (9.1, "ok")
     assert seen == [f"https://www.mail-tester.com/{token}?format=json", f"https://www.mail-tester.com/{token}&format=json"]
+
+
+def test_init_with_a_connection_links_to_the_app():
+    from snowball_campaigns import service
+    service.init(name="Pat Example", email="pat.example@snowflake.com", book="Avery Owner", snowflake_connection="snowhouse")
+    assert config.load_profile()["state_schema"] == config.APP_STATE_SCHEMA
+
+
+def test_init_without_a_connection_stays_local():
+    from snowball_campaigns import service
+    service.init(name="Pat Example", email="pat.example@snowflake.com", book="Avery Owner")
+    assert not config.load_profile().get("state_schema")

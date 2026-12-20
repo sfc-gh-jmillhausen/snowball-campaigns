@@ -53,6 +53,9 @@ DEFAULT_ADDRESS = "Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025"
 
 DEFAULT_KEYCHAIN = {"zerobounce": "zerobounce-api", "glockapps": "glockapps-api"}
 
+# Where the Snowball app keeps its shared tables (its SC_STATE_SCHEMA). There is one app, so the kit knows it.
+APP_STATE_SCHEMA = "TEMP.JMILLHAUSEN"
+
 
 def default_profile():
     return {

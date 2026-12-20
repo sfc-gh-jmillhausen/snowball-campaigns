@@ -109,8 +109,8 @@ class Snowhouse:
         import snowflake.connector  # imported here so the CLI works without it
         self.schema = profile.get("state_schema") or ""
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*\.[A-Za-z_][A-Za-z0-9_$]*", self.schema):
-            raise KitError("Set state_schema in your profile (the app shows it in Settings): "
-                           "snowball-campaigns init --state-schema DB.SCHEMA")
+            raise KitError("No state_schema in your profile. Connect to the app: "
+                           "snowball-campaigns init --snowflake-connection <Snowhouse connection name>")
         kwargs = {"client_store_temporary_credential": True, "session_parameters": {"QUERY_TAG": "snowball-sender"},
                   # socket_timeout catches a dropped VPN or Wi-Fi (a read that hears nothing for a minute).
                   # network_timeout caps a whole query: publishing a big audience can take minutes.

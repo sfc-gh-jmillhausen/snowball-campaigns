@@ -44,7 +44,7 @@ export const eventName = (n: string) => n.replace(/^\[([^\]]+)\]\s*/, '$1: ').re
 
 export const pct = (n: number, d: number) => (d ? `${((100 * n) / d).toFixed(1)}%` : '0%');
 
-export type ConnectInfo = { email: string; stateSchema: string; name?: string; book?: string[]; role?: string | null;
+export type ConnectInfo = { email: string; name?: string; book?: string[]; role?: string | null;
   timezone?: string; appUrl?: string };
 
 /** What you paste into Cortex Code to install and connect the sender. The first line is for the person;
@@ -57,7 +57,7 @@ For Cortex Code:
 - First get the kit, without the app's code: \`git clone --filter=blob:none --no-checkout ${KIT_REPO} ~/.snowball-campaigns && git -C ~/.snowball-campaigns sparse-checkout set --no-cone '/*' '!/web/' '!/sql/' && git -C ~/.snowball-campaigns checkout main\` (or \`git -C ~/.snowball-campaigns pull\` if it's there), then run \`sh ~/.snowball-campaigns/scripts/install.sh\`. Then read ~/.snowball-campaigns/skills/snowball-campaigns-setup/SKILL.md and follow its web app mode (on a new Mac the skill isn't loaded until after this install).
 - Me: ${c.name ? `${c.name}, ` : ''}${c.email}${c.role ? `, role ${c.role}` : ''}${c.timezone ? `, time zone ${c.timezone}` : ''}
 - My book in the app: ${book.length ? book.join('; ') : 'not set yet (ask me to pick it in the app first)'}
-- App: ${c.appUrl ?? ''}  State schema: ${c.stateSchema}  Snowhouse connection: the SFCOGSOPS-SNOWHOUSE one
+- App: ${c.appUrl ?? ''}  Snowhouse connection: the SFCOGSOPS-SNOWHOUSE one
 Run every command yourself and keep the technical details out of what you tell me. For my Gmail app password, open the Mac window for me to paste into; never ask me to use Terminal or paste it in chat. Email checks use the team's key from the app.`;
 }
 

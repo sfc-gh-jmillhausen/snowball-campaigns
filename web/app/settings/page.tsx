@@ -47,7 +47,7 @@ export default function Settings() {
   });
   const live = useQuery({ queryKey: ['sender'], queryFn: () => api<{ sender: Heartbeat; state_schema: string }>('/api/sender') });
   const prompt = data ? connectPrompt({
-    email: data.me.email, name: data.me.name, stateSchema: live.data?.state_schema ?? '', book: data.profile?.book,
+    email: data.me.email, name: data.me.name, book: data.profile?.book,
     role: data.profile?.role, timezone: data.profile?.timezone, appUrl: typeof window === 'undefined' ? undefined : window.location.origin,
   }) : '';
   const neverConnected = !(live.data?.sender ?? data?.sender);

@@ -15,7 +15,7 @@ from . import __version__, audience, deliverability, guardrails, launch, pages, 
 from . import board as boards
 from . import spec as specs
 from .batch import send_batch, test_batch
-from .config import LIMITS, KitError, config_dir, data_dir, limits, load_profile, save_profile, write_private
+from .config import APP_STATE_SCHEMA, LIMITS, KitError, config_dir, data_dir, limits, load_profile, save_profile, write_private
 from .copy_lint import lint_campaign
 from .history import History, add_dne, add_rules, sender
 from .render import render
@@ -40,6 +40,9 @@ def init(book=None, first_name=None, tests=None, verification_cache=None, signat
     for field in PROFILE_FIELDS:
         if fields.get(field) is not None:
             p[field] = fields[field]
+    # A Snowhouse connection means this Mac works with the app: the app's schema comes with the kit.
+    if p.get("snowflake_connection") and not p.get("state_schema"):
+        p["state_schema"] = APP_STATE_SCHEMA
     if book is not None:
         p["book"] = [b.strip() for b in book.split(";") if b.strip()]
     if never_accounts is not None:
