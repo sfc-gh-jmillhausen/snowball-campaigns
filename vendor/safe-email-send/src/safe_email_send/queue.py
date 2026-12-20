@@ -106,6 +106,37 @@ class Store:
             raise SafetyError("Batch integrity mismatch")
         return row, payload
 
+    def restore(self, source, messages, events):
+        """Record mail this address already sent elsewhere (another Mac's ledger, kept by an app).
+
+        Restored messages are ACCEPTED, never QUEUED, so nothing here can send. They exist so replies,
+        bounces and follow-up threading recognize mail sent before this ledger existed, and so daily caps
+        count recent sends. Existing rows win: a message or event already here is left alone."""
+        added = {"messages": 0, "events": 0}
+        with self.db:
+            batch_id = "restored:" + digest([source, [m["message_id"] for m in messages]])[:24]
+            payload = {"scope": "restored", "source": source,
+                       "messages": [{"message_id": m["message_id"], "subject": m["subject"]} for m in messages]}
+            self.db.execute("INSERT OR IGNORE INTO batch(id,payload,digest) VALUES (?,?,?)",
+                            (batch_id, json.dumps(payload), digest(payload)))
+            for m in messages:
+                exists = self.db.execute("SELECT 1 FROM message WHERE id=? OR source_id=?",
+                                         (m["message_id"], m["source_id"])).fetchone()
+                if exists:
+                    continue
+                self.db.execute("INSERT INTO message(id,batch_id,source_id,recipient,content_key,state,reason) "
+                                "VALUES (?,?,?,?,?,'ACCEPTED',?)",
+                                (m["message_id"], batch_id, m["source_id"], m["recipient"],
+                                 "restored:" + m["message_id"], "restored: " + source))
+                if m["at"] is not None:
+                    self.db.execute("INSERT INTO attempt(message_id,at) VALUES (?,?)", (m["message_id"], m["at"]))
+                added["messages"] += 1
+            for e in events:
+                before = self.db.total_changes
+                self.event(e["key"], e["type"], e["message_id"], e["at"], e["data"])
+                added["events"] += self.db.total_changes - before
+        return added
+
     def approve(self, batch_id, expected_digest, config, now):
         row, payload = self.batch(batch_id)
         if row["digest"] != expected_digest or payload["config_hash"] != config.fingerprint():

@@ -311,6 +311,34 @@ BEGIN
 END;
 $$;
 
+-- The caller's own send history, so a sender on a new Mac knows what already went out (the 28-day gap,
+-- replies, bounces, follow-up threads) before it prepares anything. P:after pages events by SEQ;
+-- max_seq is where a new Mac's event numbers must start so they never overwrite these.
+CREATE OR REPLACE PROCEDURE SC_AGENT_HISTORY(P VARIANT)
+RETURNS VARIANT LANGUAGE SQL EXECUTE AS OWNER
+AS
+$$
+BEGIN
+  LET em STRING := (SELECT LOWER(MAX(WORK_EMAIL)) FROM MDM.MDM_INTERFACES.DIM_EMPLOYEE
+                    WHERE UPPER(SNOWHOUSE_LOGIN_NAME) = UPPER(CURRENT_USER()) AND IS_ACTIVE);
+  IF (em IS NULL) THEN
+    RETURN OBJECT_CONSTRUCT('error', 'No active employee record for this Snowhouse login');
+  END IF;
+  LET after INT := COALESCE(P:after::INT, 0);
+  RETURN OBJECT_CONSTRUCT(
+    'max_seq', (SELECT COALESCE(MAX(SEQ), 0) FROM SC_EVENT WHERE OWNER_EMAIL = :em),
+    'messages', IFF(:after = 0, (SELECT COALESCE(ARRAY_AGG(OBJECT_CONSTRUCT('message_id', MESSAGE_ID, 'source_id', SOURCE_ID,
+                      'recipient', RECIPIENT, 'subject', SUBJECT, 'state', STATE, 'at', LAST_ATTEMPT_AT)), ARRAY_CONSTRUCT())
+                    FROM SC_MESSAGE WHERE OWNER_EMAIL = :em AND STATE IN ('ACCEPTED', 'UNKNOWN', 'IN_FLIGHT')), ARRAY_CONSTRUCT()),
+    'events', (SELECT COALESCE(ARRAY_AGG(OBJECT_CONSTRUCT('seq', SEQ, 'type', TYPE, 'message_id', MESSAGE_ID, 'at', AT, 'data', DATA))
+                 WITHIN GROUP (ORDER BY SEQ), ARRAY_CONSTRUCT())
+               FROM (SELECT * FROM SC_EVENT WHERE OWNER_EMAIL = :em AND SEQ > :after
+                       AND TYPE IN ('ACCEPTED', 'SENT_OBSERVED', 'RECONCILED_SENT', 'BOUNCE_CANDIDATE', 'REPLY_CANDIDATE',
+                                    'REPLY_REVIEW', 'AUTO_REPLY')
+                     ORDER BY SEQ LIMIT 2000)));
+END;
+$$;
+
 -- Added after the first deploy (new installs get these from CREATE TABLE above).
 ALTER TABLE SC_PROFILE ADD COLUMN IF NOT EXISTS SIGNATURE_HTML STRING;
 ALTER TABLE SC_PROFILE ADD COLUMN IF NOT EXISTS SIGNATURE_TEXT STRING;
@@ -323,4 +351,5 @@ ALTER TABLE SC_PROFILE ADD COLUMN IF NOT EXISTS LAST_SEEN_AT TIMESTAMP_TZ;
 --   GRANT USAGE ON PROCEDURE SC_AGENT_PUSH(VARIANT) TO ROLE SNOWHOUSE_BASIC_RL;
 --   GRANT USAGE ON PROCEDURE SC_AGENT_CAMPAIGN(VARIANT) TO ROLE SNOWHOUSE_BASIC_RL;
 --   GRANT USAGE ON PROCEDURE SC_AGENT_KEY(VARIANT) TO ROLE SNOWHOUSE_BASIC_RL;
+--   GRANT USAGE ON PROCEDURE SC_AGENT_HISTORY(VARIANT) TO ROLE SNOWHOUSE_BASIC_RL;
 -- Then, from the owner's Mac: snowball-campaigns keys share zerobounce --role <owner role>

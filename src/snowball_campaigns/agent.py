@@ -27,7 +27,7 @@ from zoneinfo import ZoneInfo
 from . import __version__, audience, deliverability, guardrails, launch, service, update, verify
 from . import spec as specs
 from .config import KitError, data_dir, limits, load_profile, save_profile, write_private
-from .history import History, add_dne, load_dne, sender
+from .history import History, add_dne, imports_path, load_dne, load_rules, sender
 
 WAREHOUSE = "SNOWHOUSE"  # IT data platform: DML and DDL go here, not SNOWADHOC
 POLL_SECONDS = 15
@@ -189,7 +189,20 @@ def sync_profile(remote):
     if "lint" not in p["required_tests"]:
         p["required_tests"] = ["lint", *p["required_tests"]]
     save_profile(p)
+    merge_import_rules(remote.get("import_rules"))
     return load_profile()
+
+
+def merge_import_rules(remote):
+    """Which older sends belong to which campaign (from `import`). The app keeps them so a new Mac knows that
+    the people in an imported campaign were already emailed. Rules already here win."""
+    if not isinstance(remote, list):
+        return
+    local = load_rules()
+    have = {r.get("prefix") for r in local}
+    new = [r for r in remote if isinstance(r, dict) and r.get("prefix") and r.get("campaign") and r["prefix"] not in have]
+    if new:
+        write_private(imports_path(), json.dumps({"rules": local + new}, indent=1))
 
 
 def mirror_spec(spec):
@@ -470,12 +483,65 @@ def _eligibility(s, step, messages, p, now):
     return evidence(campaign_source(s, step, p), [m["to"] for m in messages], now)
 
 
+
+# history: the app keeps every send. A sender on a new Mac (or after a reinstall) loads it into its own
+# ledger before it prepares or sends anything, so the 28-day gap, reply and bounce checks, the daily cap
+# and follow-up threads all hold on any Mac. Restored rows are marked and never pushed back.
+
+HISTORY_PAGE = 2000  # SC_AGENT_HISTORY's events page size
+HISTORY_CHUNK = 300  # messages per import file (the sender reads files up to 2 MB)
+RESTORED = "restored:"
+MESSAGE_ID = re.compile(r"<[A-Za-z0-9.!#$%&'*+/=?^_`{|}~@-]+>")
+ADDRESS = re.compile(r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,63}")
+
+
+def restore_history(sh, p, st):
+    """Once per install: add what the app knows was sent from this address and this ledger lacks."""
+    if st.get("history_restored") or not p.get("state_schema"):
+        return None
+    local = {m.get("message_id") or m.get("id") for m in sender(p, "messages").get("messages", [])}
+    had_events = bool(sender(p, "events", "--after", "0").get("events"))
+    page = sh.call("SC_AGENT_HISTORY", {"after": 0})
+    if page.get("error"):
+        raise KitError(page["error"])
+    max_seq, messages, events = int(page.get("max_seq") or 0), page.get("messages") or [], list(page.get("events") or [])
+    while len(page.get("events") or []) >= HISTORY_PAGE:
+        page = sh.call("SC_AGENT_HISTORY", {"after": page["events"][-1]["seq"]})
+        events += page.get("events") or []
+    missing = [m for m in messages if m.get("message_id") not in local
+               and MESSAGE_ID.fullmatch(str(m.get("message_id") or "")) and ADDRESS.fullmatch(str(m.get("recipient") or ""))
+               and 0 < len(str(m.get("source_id") or "")) <= 500]
+    added = {"messages": 0, "events": 0}
+    for i in range(0, len(missing), HISTORY_CHUNK):
+        part = missing[i:i + HISTORY_CHUNK]
+        ids = {m["message_id"] for m in part}
+        body = {"source": "Snowball app",
+                "messages": [{"message_id": m["message_id"], "recipient": m["recipient"].lower(), "source_id": m["source_id"],
+                              "subject": (m.get("subject") or "")[:1000], "at": m.get("at")} for m in part],
+                "events": [{"type": e.get("type"), "message_id": e.get("message_id"), "at": e.get("at"),
+                            "data": e.get("data") if isinstance(e.get("data"), dict) else {}}
+                           for e in events if e.get("message_id") in ids]}
+        path = data_dir() / "history-import.json"
+        write_private(path, json.dumps(body))
+        try:
+            res = sender(p, "history-import", str(path))
+        finally:
+            path.unlink(missing_ok=True)
+        added = {k: added[k] + int(res.get(k, 0)) for k in added}
+    # A fresh ledger numbers its events from 1; the app keys events by number, so start after its last one.
+    st.setdefault("seq_base", 0 if had_events else max_seq)
+    st["history_restored"] = now_iso()
+    return added
+
+
 # ledger -------------------------------------------------------------------------
 
 def ledger_delta(p, st, server_seq=None):
     msgs = sender(p, "messages").get("messages", [])
     changed = []
     for m in msgs:
+        if str(m.get("reason") or "").startswith(RESTORED):
+            continue  # came from the app
         mid = m.get("message_id") or m.get("id")
         fp = f"{m.get('state')}|{m.get('last_attempt_at')}|{m.get('reason')}"
         if st["messages"].get(mid) != fp:
@@ -487,8 +553,9 @@ def ledger_delta(p, st, server_seq=None):
     events, after = [], int(st.get("event_seq", 0) if server_seq is None else server_seq)
     while True:
         page = sender(p, "events", "--after", str(after))
-        events += [{"seq": e["seq"], "type": e.get("type"), "message_id": e.get("message_id"), "at": e.get("at"),
-                    "data": e.get("data")} for e in page.get("events", [])]
+        events += [{"seq": e["seq"] + int(st.get("seq_base", 0)), "type": e.get("type"), "message_id": e.get("message_id"),
+                    "at": e.get("at"), "data": e.get("data")} for e in page.get("events", [])
+                   if not (e.get("data") or {}).get("restored_from")]
         nxt = page.get("next_after", after)
         if not page.get("events") or nxt == after:
             break
@@ -684,6 +751,11 @@ def once(sh, st, last):
     pulled = sh.call("SC_AGENT_PULL")
     if pulled.get("profile"):
         p = sync_profile(pulled["profile"])
+    # Before any job or batch: a new install learns what already went out. Until it can, it raises
+    # and does nothing else.
+    restored = restore_history(sh, p, st)
+    if restored and any(restored.values()):
+        print("sender: history restored", json.dumps(restored), flush=True)
     for e in merge_dne(pulled.get("dne")):
         try:
             sender(p, "suppress", e, "--reason", "Do not email (Snowball app)")

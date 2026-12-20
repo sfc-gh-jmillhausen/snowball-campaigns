@@ -50,6 +50,8 @@ def parser():
     reconcile.add_argument("--confirm", required=True, choices=["RECONCILE"])
     imported = commands.add_parser("suppression-import")
     imported.add_argument("file", type=Path)
+    restored = commands.add_parser("history-import", help="Record mail this address already sent elsewhere (never sends)")
+    restored.add_argument("file", type=Path)
     commands.add_parser("sync", help="Explicit read-only IMAP synchronization")
     tick = commands.add_parser("tick", help="One bounded worker run; only approved/enabled mail can send")
     tick.add_argument("--service", action="store_true", help=argparse.SUPPRESS)
@@ -66,6 +68,55 @@ def parser():
         command = commands.add_parser(name)
         command.add_argument("--confirm", required=True, choices=[confirmation])
     return root
+
+
+# Events worth restoring: what was sent and what came back. Clock and lifecycle noise stays behind.
+RESTORE_EVENTS = {"ACCEPTED", "SENT_OBSERVED", "RECONCILED_SENT", "BOUNCE_CANDIDATE", "REPLY_CANDIDATE",
+                  "REPLY_REVIEW", "AUTO_REPLY"}
+
+
+def restore_input(data):
+    """Validate a history-import file: {"source", "messages": [...], "events": [...]}."""
+    from .config import address, digest
+    from .message import ID_PATTERN
+    if not isinstance(data, dict) or set(data) != {"source", "messages", "events"} \
+            or not isinstance(data["messages"], list) or not isinstance(data["events"], list):
+        raise SafetyError("History import requires source, messages and events lists")
+    source = safe_text(data["source"], "history source", 200)
+
+    def message_id(value):
+        if not isinstance(value, str) or not ID_PATTERN.fullmatch(value):
+            raise SafetyError("History import needs exact Message-IDs")
+        return value
+
+    def when(value):
+        if value is None:
+            return None
+        if not isinstance(value, (int, float)) or value < 0:
+            raise SafetyError("History import times must be epoch seconds")
+        return float(value)
+
+    messages = [{"message_id": message_id(m.get("message_id")), "recipient": address(m.get("recipient")),
+                 "source_id": safe_text(m.get("source_id"), "source id", 500),
+                 "subject": safe_text(m.get("subject") or "(no subject)", "subject", 1000), "at": when(m.get("at"))}
+                for m in data["messages"] if isinstance(m, dict)]
+    events = []
+    for e in data["events"]:
+        if not isinstance(e, dict) or e.get("type") not in RESTORE_EVENTS:
+            continue
+        mid = message_id(e["message_id"]) if e.get("message_id") is not None else None
+        extra = e.get("data") if isinstance(e.get("data"), dict) else {}
+        incoming = extra.get("incoming_message_id")
+        # The same keys the sync writes, so a restored reply or Sent copy is never observed twice.
+        if isinstance(incoming, str) and ID_PATTERN.fullmatch(incoming):
+            key = "imap:" + digest(incoming) + ":" + e["type"]
+        elif e["type"] == "SENT_OBSERVED" and mid:
+            key = "sent-observed:" + mid
+        else:
+            key = f"restored:{e['type']}:{mid}:{e.get('at')}"
+        events.append({"key": key, "type": e["type"], "message_id": mid, "at": when(e.get("at")) or 0.0,
+                       "data": {**extra, "restored_from": source}})
+    return source, messages, events
 
 
 def read_json(path):
@@ -223,6 +274,8 @@ def run(args):
                 recipients = [address(value) for value in data["recipients"]]
                 for recipient in recipients:
                     store.suppress(recipient, reason)
+            elif args.command == "history-import":
+                return store.restore(*restore_input(read_json(args.file)))
             elif args.command == "sync":
                 return imap_sync.sync(store, config, get_password(config), now)
             elif args.command == "messages":
