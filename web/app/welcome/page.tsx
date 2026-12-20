@@ -78,7 +78,8 @@ export default function Welcome() {
       {data?.profile?.test_onboarding && (
         <div className="next"><b>Test mode: </b>this is the first sign-in a new user sees. Nothing here is saved. Turn it off in Settings &gt; Admin.</div>
       )}
-      <h1>Welcome to Snowball Campaigns{greet ? `, ${greet}` : ''}</h1>
+      {/* Held until the name arrives, so it doesn't pop in after the heading. */}
+      <h1 style={{ visibility: who || lite.isError ? 'visible' : 'hidden' }}>Welcome to Snowball Campaigns{greet ? `, ${greet}` : ''}</h1>
       <div className="muted">Step {step + 1} of {steps.length}</div>
       <div className="tabs" aria-label="Progress">
         {steps.map((t, i) => <button key={t} className={i === step ? 'active' : ''} disabled={i > step} onClick={() => setStep(i)}>{t}</button>)}
@@ -192,20 +193,19 @@ function BookRow({ book, onRemove, canRemove }: { book: Owner; onRemove: () => v
 
 const WHY = [
   { title: 'Built around Cortex Code',
-    body: 'Describe the campaign in plain words. Cortex Code writes the emails, picks who gets them from your book and publishes it here for you to review. No templates to fill in or lists to upload.' },
+    body: 'Describe the campaign in plain words. Cortex Code writes the emails, picks the audience and publishes it here.' },
   { title: 'Uses what you know',
-    body: 'Cortex Code works on your Mac, so it can use your own notes, account plans, meeting notes and the Snowhouse data your login can see. A hosted email tool never has that context.' },
+    body: 'Cortex Code can use your notes, account plans and the Snowhouse data you can see.' },
   { title: 'Safe by design',
-    body: 'Emails go out from your own Gmail through a sender on your Mac, and your password stays in your Mac\u2019s Keychain. Every address is checked, and nothing sends until you approve the exact emails.' },
+    body: 'Emails go out from your own Gmail. Every address is checked, and nothing sends until you approve it.' },
 ];
 
 function Why() {
   return (
     <div style={{ maxWidth: 720 }}>
       <p className="why-lead">
-        Snowball is a Cortex Code-first outreach tool for Snowflake sellers. Tell Cortex Code what you want to send, and it
-        writes personal emails for the right people in your book. You approve them here, they go out from your own Gmail, and
-        replies and follow-ups are tracked for you.
+        Tell Cortex Code what you want to send. It writes personal emails for the right people in your book, you approve
+        them here, and they go out from your Gmail.
       </p>
       <div className="why-grid">
       {WHY.map((w) => (
