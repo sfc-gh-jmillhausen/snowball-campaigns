@@ -10,7 +10,7 @@ def git(repo, *args):
 
 
 def setup(tmp_path):
-    """origin (bare) and a clone of it on main, like a user's ~/snowball-campaigns."""
+    """origin (bare) and a clone of it on main, like a user's ~/.snowball-campaigns."""
     origin, work, mine = tmp_path / "origin.git", tmp_path / "work", tmp_path / "mine"
     subprocess.run(["git", "init", "--bare", "-b", "main", str(origin)], check=True, capture_output=True)
     subprocess.run(["git", "clone", "-q", str(origin), str(work)], check=True)

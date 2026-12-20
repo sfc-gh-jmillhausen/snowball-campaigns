@@ -54,6 +54,9 @@ describe('connect prompt', () => {
     const p = connectPrompt({ ...base, book: ['Contoso Owner'] });
     expect(p).toContain('--filter=blob:none --no-checkout');
     expect(p).toContain("sparse-checkout set --no-cone '/*' '!/web/' '!/sql/'");
+    // Its own hidden folder, never a folder someone works in.
+    expect(p).toContain('~/.snowball-campaigns && ');
+    expect(p).not.toMatch(/~\/snowball-campaigns/);
   });
   it('says when the book isn\'t picked yet instead of leaving a placeholder', () => {
     expect(connectPrompt({ ...base, book: [] })).toContain('not set yet (ask me to pick it in the app first)');

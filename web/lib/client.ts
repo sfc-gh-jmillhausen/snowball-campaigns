@@ -54,7 +54,7 @@ export function connectPrompt(c: ConnectInfo): string {
   return `Set up Snowball on this Mac and connect my Gmail, then show me around and help me make my first campaign.
 
 For Cortex Code:
-- First get the kit, without the app's code: \`git clone --filter=blob:none --no-checkout ${KIT_REPO} ~/snowball-campaigns && git -C ~/snowball-campaigns sparse-checkout set --no-cone '/*' '!/web/' '!/sql/' && git -C ~/snowball-campaigns checkout main\` (or \`git -C ~/snowball-campaigns pull\` if it's there), then run \`sh ~/snowball-campaigns/scripts/install.sh\`. Then read ~/snowball-campaigns/skills/snowball-campaigns-setup/SKILL.md and follow its web app mode (on a new Mac the skill isn't loaded until after this install).
+- First get the kit, without the app's code: \`git clone --filter=blob:none --no-checkout ${KIT_REPO} ~/.snowball-campaigns && git -C ~/.snowball-campaigns sparse-checkout set --no-cone '/*' '!/web/' '!/sql/' && git -C ~/.snowball-campaigns checkout main\` (or \`git -C ~/.snowball-campaigns pull\` if it's there), then run \`sh ~/.snowball-campaigns/scripts/install.sh\`. Then read ~/.snowball-campaigns/skills/snowball-campaigns-setup/SKILL.md and follow its web app mode (on a new Mac the skill isn't loaded until after this install).
 - Me: ${c.name ? `${c.name}, ` : ''}${c.email}${c.role ? `, role ${c.role}` : ''}${c.timezone ? `, time zone ${c.timezone}` : ''}
 - My book in the app: ${book.length ? book.join('; ') : 'not set yet (ask me to pick it in the app first)'}
 - App: ${c.appUrl ?? ''}  State schema: ${c.stateSchema}  Snowhouse connection: the SFCOGSOPS-SNOWHOUSE one

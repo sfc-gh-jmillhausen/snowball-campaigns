@@ -60,9 +60,9 @@ The user pasted the prompt from the Snowball app. It gives their name, email, ro
 the app's address and its state schema. Use those; don't ask for them again. Number these steps for
 yourself only; never show step numbers.
 
-1. **Install.** Get the kit without the app's code (or `git -C ~/snowball-campaigns pull` if it exists):
-   `git clone --filter=blob:none --no-checkout https://github.com/sfc-gh-jmillhausen/snowball-campaigns.git ~/snowball-campaigns && git -C ~/snowball-campaigns sparse-checkout set --no-cone '/*' '!/web/' '!/sql/' && git -C ~/snowball-campaigns checkout main`,
-   then run `sh ~/snowball-campaigns/scripts/install.sh`. It installs everything (including these skills, for
+1. **Install.** Get the kit without the app's code (or `git -C ~/.snowball-campaigns pull` if it exists):
+   `git clone --filter=blob:none --no-checkout https://github.com/sfc-gh-jmillhausen/snowball-campaigns.git ~/.snowball-campaigns && git -C ~/.snowball-campaigns sparse-checkout set --no-cone '/*' '!/web/' '!/sql/' && git -C ~/.snowball-campaigns checkout main`,
+   then run `sh ~/.snowball-campaigns/scripts/install.sh`. It installs everything (including these skills, for
    next time) and prints one line of JSON. Don't read the README to work out installation.
 2. **Profile.** First write placeholder signature files (private, `chmod 600`):
    `~/.config/snowball-campaigns/signature.txt` with their name and email on two lines, and
