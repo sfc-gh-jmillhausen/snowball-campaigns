@@ -191,7 +191,18 @@ def sync_profile(remote):
         p["required_tests"] = ["lint", *p["required_tests"]]
     save_profile(p)
     merge_import_rules(remote.get("import_rules"))
+    apply_daily_cap(p["limits"]["daily_cap"])
     return load_profile()
+
+
+def apply_daily_cap(cap):
+    """The app's daily limit is the one the email tool enforces too (only rewritten when it differs)."""
+    cfg = Path.home() / ".config" / "safe-email-send" / "config.json"
+    if not cfg.exists():
+        return
+    sc = json.loads(cfg.read_text())
+    if sc.get("max_messages_24h") != cap or sc.get("max_recipients_24h") != cap:
+        service.set_daily_cap(cap)
 
 
 def merge_import_rules(remote):

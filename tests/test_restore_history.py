@@ -104,3 +104,17 @@ def test_campaign_rules_come_down_from_the_app():
     assert load_rules() == [rule]
     agent.merge_import_rules([{**rule, "campaign": "other"}])  # what's already here wins
     assert load_rules() == [rule]
+
+
+def test_the_apps_daily_limit_is_applied_to_the_email_tool(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    cfg = tmp_path / ".config" / "safe-email-send" / "config.json"
+    cfg.parent.mkdir(parents=True)
+    cfg.write_text(json.dumps({"max_messages_24h": 1000, "max_recipients_24h": 1000, "address": "a@snowflake.com"}))
+    calls = []
+    monkeypatch.setattr(agent.service, "set_daily_cap", lambda cap: calls.append(cap))
+    agent.apply_daily_cap(300)
+    assert calls == [300]
+    cfg.write_text(json.dumps({"max_messages_24h": 300, "max_recipients_24h": 300}))
+    agent.apply_daily_cap(300)
+    assert calls == [300]  # already matches: left alone
