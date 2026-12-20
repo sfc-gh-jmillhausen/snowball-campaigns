@@ -22,7 +22,7 @@ from .render import render
 
 PROFILE_FIELDS = ("name", "email", "role", "timezone", "intro", "mail_tester_user", "glockapps_project_id",
                   "snowflake_connection", "footer_address", "sender_cmd", "state_schema",
-                  "snowflake_warehouse")
+                  "snowflake_warehouse", "app_url")
 
 
 def _audience(cid):
@@ -33,6 +33,21 @@ def _audience(cid):
 
 
 # profile ---------------------------------------------------------------------
+
+def connections():
+    """Snowflake connections saved on this Mac (names and accounts only; no sign-in, no secrets)."""
+    try:
+        from snowflake.connector.config_manager import CONFIG_MANAGER
+        saved = CONFIG_MANAGER["connections"] or {}
+        default = CONFIG_MANAGER["default_connection_name"]
+    except Exception as e:
+        raise KitError(f"Couldn't read the Snowflake connection settings in ~/.snowflake ({e.__class__.__name__})") from None
+    out = [{"name": n, "account": c.get("account"), "user": c.get("user"), "authenticator": c.get("authenticator")}
+           for n, c in saved.items() if isinstance(c, dict)]
+    snowhouse = [c["name"] for c in out if "SNOWHOUSE" in str(c["account"] or "").upper()]
+    files = [str(f) for f in (Path.home() / ".snowflake" / "connections.toml", Path.home() / ".snowflake" / "config.toml")
+             if f.exists()]
+    return {"connections": out, "snowhouse": snowhouse[0] if snowhouse else None, "default": default, "files": files}
 
 def init(book=None, first_name=None, tests=None, verification_cache=None, signature_html=None, signature_text=None,
          campaign_gap_days=None, max_followups=None, daily_cap=None, never_accounts=None, **fields):
@@ -273,6 +288,10 @@ def audience_load(cid, file):
 
 def audience_snow(cid):
     p, s = load_profile(), specs.load(cid)
+    if p.get("snowflake_connection") and p.get("state_schema"):
+        # The kit's own Snowhouse connection: nothing else (like the snow CLI) has to be installed.
+        from .agent import Snowhouse
+        return _load_audience(s, p, audience.normalize_rows(Snowhouse(p).rows(audience.build_sql(s))))
     rows = audience.run_snow(audience.build_sql(s), p.get("snowflake_connection"))
     path = specs.campaign_dir(cid) / "audience.result.json"
     write_private(path, json.dumps(rows, default=str))

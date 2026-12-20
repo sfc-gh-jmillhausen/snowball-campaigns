@@ -21,11 +21,9 @@ export const GET = route(async ({ me, profile, req }) => {
   const days = RANGES.includes(asked) ? asked : 0;
   const now = Date.now() / 1000;
   const since = days ? now - days * 86400 : 0;
-  const [campaigns, h, previews, recent, rel, coverage] = await Promise.all([
+  const [campaigns, h, recent, rel, coverage] = await Promise.all([
     listCampaigns(me.email),
     userHistory(me.email),
-    q(`SELECT BATCH_ID, CAMPAIGN_ID, STEP, ARRAY_SIZE(MESSAGES) AS N, UPDATED_AT FROM ${STATE}.SC_BATCH
-        WHERE OWNER_EMAIL = ? AND STATE = 'PREVIEW' AND KIND = 'campaign' ORDER BY UPDATED_AT DESC`, [me.email]),
     jobs(me.email, undefined, 10),
     relationships(me.email),
     memo(`coverage:${me.email}:${days}:${book.join('|')}`, 10 * 60_000, () => accountCoverage(me.email, book, days)),
@@ -77,7 +75,6 @@ export const GET = route(async ({ me, profile, req }) => {
     coverage,
     replies: recentReplies.map((r) => ({ ...r, ...who.get(r.email), campaign: names[r.campaign ?? ''] ?? null })),
     quiet,
-    previews: previews.map((p) => ({ batch_id: p.BATCH_ID, campaign_id: p.CAMPAIGN_ID, step: Number(p.STEP), messages: Number(p.N) })),
     working: recent.filter((j) => j.state === 'PENDING' || j.state === 'CLAIMED' || j.state === 'WAITING'),
     campaigns: campaigns.map(({ spec, updated_at }) => ({
       id: spec.id, name: spec.name, type: spec.type, event: spec.event ?? null, updated_at,

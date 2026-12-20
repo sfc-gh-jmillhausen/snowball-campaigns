@@ -1,7 +1,8 @@
 /**
- * Approving a campaign batch approves its follow-ups too, so they send on schedule without another
- * click. What's approved is the exact copy (the same hash the sender computes), so editing a
- * follow-up afterwards puts that step back to "needs approval" and the sender won't send it.
+ * Approving a campaign batch (in Cortex Code: snowball_campaigns/approvals.py) approves its follow-ups too,
+ * so they send on schedule without another yes. What's approved is the exact copy (the same hash the
+ * sender computes), so editing a follow-up afterwards puts that step back to "needs approval" and the
+ * sender won't send it. The app only reads this; approveFollowups is the TypeScript form of the kit's.
  */
 import { contentHash } from '@/lib/hash';
 import { lockedSteps, type Spec } from '@/lib/spec';

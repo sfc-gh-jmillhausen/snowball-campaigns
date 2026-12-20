@@ -1,6 +1,5 @@
-import { body, needProfile, route, UserError } from '@/lib/api';
-import { getCampaign, json, newJob, q, saveCampaign, STATE } from '@/lib/db';
-import { approveFollowups } from '@/lib/series';
+import { body, route, UserError } from '@/lib/api';
+import { json, newJob, q, STATE } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,28 +24,10 @@ export const GET = route<P>(async ({ me, params }) => {
   };
 });
 
-/** Approve exactly what you previewed (by digest), or cancel. Approving a campaign email also approves
- * the follow-ups after it on their current copy, so they go out on schedule to people who haven't replied. */
-export const POST = route<P>(async ({ me, profile, params, req }) => {
-  const { action, digest } = await body<{ action: 'approve' | 'cancel'; digest?: string }>(req);
+/** Cancel whatever hasn't gone out. Approving happens in Cortex Code (`snowball-campaigns approve`), never here. */
+export const POST = route<P>(async ({ me, params, req }) => {
+  const { action } = await body<{ action: 'cancel' }>(req);
   const b = await load(me.email, params.id);
-  if (action === 'approve') {
-    if (b.STATE !== 'PREVIEW') throw new UserError('This batch isn’t waiting for approval anymore');
-    if (!digest || digest !== b.DIGEST) throw new UserError('The batch changed since you opened it. Reload and review again.');
-    if (Number(b.AGE_H) >= 20) throw new UserError('This preview is more than 20 hours old. Build a fresh batch so the checks are current.');
-    const done = await q(
-      `UPDATE ${STATE}.SC_BATCH SET STATE = 'APPROVED', APPROVED_AT = CURRENT_TIMESTAMP(), APPROVED_BY = ?, UPDATED_AT = CURRENT_TIMESTAMP()
-        WHERE OWNER_EMAIL = ? AND BATCH_ID = ? AND STATE = 'PREVIEW' AND DIGEST = ?`,
-      [me.login, me.email, params.id, digest]);
-    if (!Number(done[0]?.['number of rows updated'] ?? 1)) throw new UserError('This batch isn’t waiting for approval anymore');
-    if (b.KIND === 'campaign') {
-      const spec = await getCampaign(me.email, String(b.CAMPAIGN_ID));
-      if (spec?.followups?.length) {
-        await saveCampaign(me.email, { ...spec, series: approveFollowups(spec, needProfile(profile), me.login, { afterStep: Number(b.STEP) }) });
-      }
-    }
-    return { state: 'APPROVED' };
-  }
   if (action === 'cancel') {
     if (b.STATE === 'PREVIEW' || b.STATE === 'APPROVED') {
       await q(`UPDATE ${STATE}.SC_BATCH SET STATE = 'CANCELLED', UPDATED_AT = CURRENT_TIMESTAMP()

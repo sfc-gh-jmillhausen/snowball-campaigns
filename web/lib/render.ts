@@ -6,7 +6,6 @@
 import type { Spec } from '@/lib/spec';
 
 const MD_LINK = /\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g;
-export const UNSUBSCRIBE = 'If you\'d rather not get these, reply "unsubscribe" and I\'ll take you off my list.';
 
 export type RenderProfile = { first_name?: string | null; name?: string | null; footer_address?: string | null };
 
@@ -61,9 +60,9 @@ export function render(
   const sign = profile.first_name || (profile.name || '').split(' ')[0];
   text.push(sign);
   htm.push(`<p>${escapeHtml(sign)}</p>`);
-  const foot = [UNSUBSCRIBE, ...(profile.footer_address ? [profile.footer_address] : [])];
-  if (opts.extraLine) foot.push(opts.extraLine);
-  text.push(foot.join('\n'));
-  htm.push('<p style="font-size:12px;color:#6b7280;">' + foot.map(escapeHtml).join('<br>') + '</p>');
+  if (opts.extraLine) {
+    text.push(opts.extraLine);
+    htm.push(`<p style="font-size:12px;color:#6b7280;">${escapeHtml(opts.extraLine)}</p>`);
+  }
   return { subject, text: text.join('\n\n'), html: '<div dir="ltr">' + htm.join('') + '</div>' };
 }

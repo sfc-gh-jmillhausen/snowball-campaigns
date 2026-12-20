@@ -30,8 +30,10 @@ CREATE TABLE IF NOT EXISTS SC_AUDIENCE (
   LOADED_AT TIMESTAMP_TZ DEFAULT CURRENT_TIMESTAMP(),
   PRIMARY KEY (OWNER_EMAIL, CAMPAIGN_ID));
 
--- PREVIEW (sender built it, guardrails applied) -> APPROVED (you, in the app, on that exact digest)
+-- PREVIEW (sender built it, guardrails applied; older app versions only) -> APPROVED (you, on that exact digest)
 --   -> CLAIMED (sender picked it up) -> QUEUED (in safe-email-send) | FAILED | CANCELLED
+-- Sends are approved in Cortex Code: the kit previews, you say yes there, and it pushes the batch already
+-- QUEUED with APPROVED_BY = your login (approved_batches below).
 CREATE TABLE IF NOT EXISTS SC_BATCH (
   OWNER_EMAIL STRING NOT NULL, BATCH_ID STRING NOT NULL, CAMPAIGN_ID STRING, STEP INT,
   KIND STRING DEFAULT 'campaign', -- campaign | test
@@ -226,6 +228,17 @@ BEGIN
       UPDATED_AT = CURRENT_TIMESTAMP()
     WHEN NOT MATCHED THEN INSERT (OWNER_EMAIL, CAMPAIGN_ID, SPEC) VALUES (s.E, s.ID, s.V);
 
+  -- Follow-up approvals given in Cortex Code (`snowball-campaigns approve`, `approve-followups`,
+  -- `stop-followups`): {campaign_id, series} sets SPEC:series; series null stops every follow-up.
+  UPDATE SC_CAMPAIGN t SET
+      SPEC = IFF(IS_NULL_VALUE(s.SER), OBJECT_DELETE(t.SPEC, 'series'), OBJECT_INSERT(t.SPEC, 'series', s.SER, TRUE)),
+      UPDATED_AT = CURRENT_TIMESTAMP()
+    FROM (SELECT f.value:campaign_id::STRING AS CID, f.value:series AS SER
+          FROM TABLE(FLATTEN(INPUT => :P:series_updates)) f
+          WHERE f.value:campaign_id IS NOT NULL AND f.value:series IS NOT NULL
+            AND (IS_NULL_VALUE(f.value:series) OR IS_OBJECT(f.value:series:steps))) s
+    WHERE t.OWNER_EMAIL = :em AND t.CAMPAIGN_ID = s.CID AND NOT COALESCE(t.ARCHIVED, FALSE);
+
   MERGE INTO SC_PROFILE t USING (SELECT :em AS E, :P:profile_seed AS S WHERE :P:profile_seed IS NOT NULL) s
     ON t.OWNER_EMAIL = s.E
     WHEN MATCHED THEN UPDATE SET IMPORT_RULES = s.S:import_rules, UPDATED_AT = CURRENT_TIMESTAMP()
@@ -240,7 +253,7 @@ BEGIN
     SIGNATURE_AT = :P:signature:imported_at::TIMESTAMP_TZ, UPDATED_AT = CURRENT_TIMESTAMP()
     WHERE OWNER_EMAIL = :em AND :P:signature:html IS NOT NULL;
 
-  -- New previews from the sender. Approval is a separate step in the app, on this digest.
+  -- New previews from the sender (older app versions). Approval was a separate step in the app, on this digest.
   MERGE INTO SC_BATCH t USING (
       SELECT :em AS E, f.value AS V FROM TABLE(FLATTEN(INPUT => :P:new_batches)) f) s
     ON t.OWNER_EMAIL = s.E AND t.BATCH_ID = s.V:batch_id::STRING
@@ -256,6 +269,15 @@ BEGIN
     WHEN NOT MATCHED THEN INSERT (OWNER_EMAIL, BATCH_ID, CAMPAIGN_ID, STEP, KIND, MESSAGES, DIGEST, STATE, DETAIL, APPROVED_AT, APPROVED_BY)
       VALUES (s.E, s.V:batch_id::STRING, s.V:campaign_id::STRING, s.V:step::INT, 'campaign', s.V:messages,
               s.V:digest::STRING, s.V:state::STRING, s.V:detail, CURRENT_TIMESTAMP(), 'scheduled follow-up');
+
+  -- Batches you approved in Cortex Code: the kit showed the preview, you said yes, it queued them.
+  MERGE INTO SC_BATCH t USING (
+      SELECT :em AS E, f.value AS V FROM TABLE(FLATTEN(INPUT => :P:approved_batches)) f
+      WHERE f.value:state::STRING IN ('QUEUED', 'FAILED')) s
+    ON t.OWNER_EMAIL = s.E AND t.BATCH_ID = s.V:batch_id::STRING
+    WHEN NOT MATCHED THEN INSERT (OWNER_EMAIL, BATCH_ID, CAMPAIGN_ID, STEP, KIND, MESSAGES, DIGEST, STATE, DETAIL, APPROVED_AT, APPROVED_BY)
+      VALUES (s.E, s.V:batch_id::STRING, s.V:campaign_id::STRING, s.V:step::INT, 'campaign', s.V:messages,
+              s.V:digest::STRING, s.V:state::STRING, s.V:detail, CURRENT_TIMESTAMP(), UPPER(CURRENT_USER()));
 
   -- Only the sender's own transitions; a batch the user cancelled in the app stays cancelled.
   UPDATE SC_BATCH t SET STATE = s.ST, DETAIL = s.D, UPDATED_AT = CURRENT_TIMESTAMP()

@@ -8,7 +8,7 @@ schema: PUBLIC
 query_warehouse: APP_WAREHOUSE
 
 label: "Snowball Campaigns"
-description: "Email your own book: build, check, approve and track campaigns that send from your own Gmail."
+description: "Email your own book: campaigns you build and approve in Cortex Code, sent from your own Gmail and tracked here."
 icon: "public/icon.png"
 
 ignore:

@@ -17,8 +17,9 @@ Two ways to use it:
 - **Hosted app (Snowhouse).** Sign in with your Snowflake login and you only see your own accounts
   and campaigns. State lives in Snowhouse tables protected by a row access policy (each person reads
   only their own rows). A background sender on your Mac (`snowball-campaigns sender install`) builds
-  audiences with your own login, runs the guardrails, and sends from your Gmail after you approve in
-  the app. Your Gmail password and keys never leave your Mac. Code: `web/` (Next.js app), `sql/`
+  audiences with your own login, runs the guardrails, and sends from your Gmail after you say yes to the
+  exact preview in Cortex Code (`snowball-campaigns prepare` / `approve`; the app has no approve button).
+  Your Gmail password and keys never leave your Mac. Code: `web/` (Next.js app), `sql/`
   (tables, sender procedures, row access policy), `src/snowball_campaigns/agent.py` (the sender).
 - **Local app.** `snowball-campaigns app` runs the same thing entirely on your laptop; Cortex Code
   is where you chat, draft and run Snowhouse queries.
@@ -34,7 +35,7 @@ Two ways to use it:
 | Always blocked | Salesforce opt-outs, deleted records, active/bounced Outreach sequences, unsubscribes, bounces, replies in the last 60 days, personal/disposable addresses, Snowflake employees |
 | Before any send | Verified recipient address and lint pass on the current copy; mail-tester and GlockApps are optional spot checks |
 
-Every email ends with "reply 'unsubscribe'" plus a postal address, and carries a `List-Unsubscribe` header.
+Emails read as personal notes: no unsubscribe line or postal address in the body. Each carries a `List-Unsubscribe` header, and anyone who replies asking to stop goes on the do-not-email list.
 
 ## Install
 

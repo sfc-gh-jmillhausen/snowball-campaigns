@@ -1,5 +1,5 @@
 /** Mirrors src/snowball_campaigns/copy_lint.py. Errors block the send; warnings are advice. */
-import { render, UNSUBSCRIBE, type RenderProfile } from '@/lib/render';
+import { render, type RenderProfile } from '@/lib/render';
 import { lockedSteps, type Spec } from '@/lib/spec';
 
 export type LintItem = ['error' | 'warn', string];
@@ -58,7 +58,6 @@ export function checkMessage(subject: string, text: string, html: string): LintI
   if (bangs > 1) out.push(['warn', `${bangs} exclamation marks after the greeting`]);
   const words = (visible.match(/\w+/g) ?? []).length;
   if (words > MAX_WORDS) out.push(['warn', `${words} words; short emails get more replies (aim under ${MAX_WORDS})`]);
-  if (!text.includes(UNSUBSCRIBE)) out.push(['error', 'missing unsubscribe line']);
   return out;
 }
 

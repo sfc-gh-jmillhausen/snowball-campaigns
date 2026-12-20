@@ -13,13 +13,15 @@ import { useMemo } from 'react';
 
 type Msg = { to: string; subject: string; text: string; html: string; source_id: string; name?: string; account?: string; variant?: string };
 type Batch = { batch_id: string; campaign_id: string; step: number; kind: string; state: string; digest: string; age_hours: number;
-  detail: { held?: number; held_by_reason?: Record<string, number>; left_for_next_wave?: number; checks?: string[]; error?: string };
+  detail: { held?: number; held_by_reason?: Record<string, number>; left_for_next_wave?: number; checks?: string[]; error?: string; approved_in?: string };
   messages: Msg[] };
 
 const STATUS: Record<string, [string, string]> = {
+  PREVIEW: ['Not approved', 'warn'],
   APPROVED: ['Approved, waiting for your sender', 'ok'], CLAIMED: ['With your sender', 'ok'], QUEUED: ['Queued: sends weekdays 9 to 5', 'ok'],
   CANCELLED: ['Cancelled', ''], FAILED: ['Failed', 'bad'], SENT: ['Sent', 'ok'],
 };
+const CANCELLABLE = ['PREVIEW', 'APPROVED', 'CLAIMED', 'QUEUED'];
 
 /** Email HTML only ever renders in a sandboxed iframe, as in the original app. */
 function Frame({ html, signature }: { html: string; signature?: string | null }) {
@@ -29,10 +31,12 @@ function Frame({ html, signature }: { html: string; signature?: string | null })
 }
 
 export default function BatchPage() {
-  return <Shell><Review /></Shell>;
+  return <Shell><Sending /></Shell>;
 }
 
-function Review() {
+/** One group of emails: who, the exact emails and the follow-ups that come after. Read-only: sends are
+ *  approved in Cortex Code. The only action here is Cancel batch, for whatever hasn't gone out. */
+function Sending() {
   const { id } = useParams<{ id: string }>();
   const qc = useQueryClient();
   const { data, error } = useQuery({ queryKey: ['batch', id], queryFn: () => api<Batch>(`/api/batches/${id}`), refetchInterval: 20_000 });
@@ -43,7 +47,7 @@ function Review() {
     queryFn: () => api<Detail>(`/api/campaigns/${data!.campaign_id}`),
   });
   const act = useMutation({
-    mutationFn: (action: 'approve' | 'cancel') => api(`/api/batches/${id}`, { body: { action, digest: data?.digest } }),
+    mutationFn: () => api(`/api/batches/${id}`, { body: { action: 'cancel' } }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['batch', id] }); qc.invalidateQueries({ queryKey: ['home'] });
       qc.invalidateQueries({ queryKey: ['campaign', data?.campaign_id] });
@@ -70,17 +74,16 @@ function Review() {
   if (error) return <ErrorNote error={error} />;
   if (!data) return <Loader messages={['Loading the batch', 'Rendering every email']} />;
   const n = data.messages.length;
-  const waiting = data.state === 'PREVIEW';
-  const stale = data.age_hours >= 20;
   const [label, kind] = STATUS[data.state] ?? [data.state, ''];
   return (
     <>
       <Link href={`/campaigns/${data.campaign_id}`} className="small">Back to the campaign</Link>
       <div className="row spread">
-        <h1>{data.kind === 'test' ? 'Review the test send' : 'Review before approving'}</h1>
-        {!waiting && <span className={`pill ${kind}`}>{label}</span>}
+        <h1>{data.kind === 'test' ? 'Test send' : `${n} ${n === 1 ? 'email' : 'emails'}`}</h1>
+        <span className={`pill ${kind}`}>{label}</span>
       </div>
-      <div className="muted">{data.step === 1 ? 'First email' : `Follow-up ${data.step - 1}`}</div>
+      <div className="muted">{data.step === 1 ? 'First email' : `Follow-up ${data.step - 1}`}
+        {data.detail.approved_in ? `, approved in ${data.detail.approved_in}` : ''}</div>
       <div className="stats">
         <Stat value={n} label="emails" />
         <Stat value={new Set(data.messages.map((m) => m.account).filter(Boolean)).size} label="accounts" />
@@ -102,10 +105,13 @@ function Review() {
           <Frame html={m.html} signature={signature} />
         </div>
       ))}
+      {data.state === 'PREVIEW' && (
+        <div className="panel"><span className="pill warn">Not approved</span> Sends are approved in Cortex Code now. To send this campaign, ask Cortex Code to send it; it prepares a fresh preview.</div>
+      )}
       {later.length > 0 && (
         <>
           <h3 style={{ marginTop: 16 }}>Follow-ups that send on their own</h3>
-          <p className="muted small">Approving also schedules these, in the same thread. Each goes only to people from this group who haven&apos;t replied, bounced or unsubscribed by then. You can stop them any time from the campaign page.</p>
+          <p className="muted small">In the same thread, each only to people from this group who haven&apos;t replied, bounced or unsubscribed by then. You can stop them any time from the campaign page.</p>
           {later.map((f) => (
             <div key={f.step} className="panel">
               <div className="small muted">Follow-up {f.step - 1}, {f.days} business days after the previous email</div>
@@ -115,19 +121,14 @@ function Review() {
           ))}
         </>
       )}
-      <p className="small muted">{signature ? 'Shown with your Gmail signature, as it will be sent.' : 'Your Gmail signature is added when it sends.'} Digest {data.digest.slice(0, 16)}...</p>
+      <p className="small muted">{signature ? 'Shown with your Gmail signature, as it will be sent.' : 'Your Gmail signature is added when it sends.'}</p>
       <ErrorNote error={act.error} />
-      {waiting && (stale ? (
-        <div className="panel"><span className="pill warn">Over 20 hours old</span> Go back to the campaign and prepare a fresh one so the checks are current.</div>
-      ) : (
+      {CANCELLABLE.includes(data.state) && (
         <div className="row">
-          <button className="go" disabled={act.isPending}
-            onClick={() => { if (confirm(later.length ? `Approve ${n} email(s) and schedule ${later.length} follow-up(s)?` : `Approve ${n} email(s) exactly as shown?`)) act.mutate('approve'); }}>
-            Approve {n} email(s){later.length ? ` + ${later.length} follow-up(s)` : ''}
-          </button>
-          <button className="danger" disabled={act.isPending} onClick={() => act.mutate('cancel')}>Cancel batch</button>
+          <button className="danger" disabled={act.isPending}
+            onClick={() => { if (confirm('Cancel the emails in this group that haven’t gone out yet?')) act.mutate(); }}>Cancel batch</button>
         </div>
-      ))}
+      )}
     </>
   );
 }

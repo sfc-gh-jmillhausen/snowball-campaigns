@@ -49,8 +49,8 @@ LA Holidata invite, exactly as it went out with only the first name changed. Res
 2. **Audience from Snowhouse.** It pulls your book from `MARKETING.CORE.DIM_PERSON_LATEST` with your
    own login and shows who's in, who's left out, and why.
 3. **ZeroBounce.** Every address is verified. Invalid or risky addresses are dropped.
-4. **Review and approve.** The app shows every recipient and the exact email each person gets.
-   Nothing sends until you approve that exact batch.
+4. **Approve in Cortex Code.** When you ask it to send, Cortex Code shows who gets it and the exact
+   emails. Nothing sends until you say yes to that exact preview. The app shows status and can cancel.
 5. **Send.** From your own Gmail, weekdays 9 to 5, paced. Replies are watched (read-only), and anyone
    who replies gets no more follow-ups.
 6. **Follow up and report.** Follow-ups go in the same thread, only to people who haven't replied.
@@ -83,7 +83,7 @@ is scraped), and a pipeline board for each campaign.
   approval
 - ZeroBounce is enforced in the sender itself, not just the app. Only the mail-tester test inbox is
   exempt.
-- Every email has an unsubscribe line
+- No unsubscribe footer (they read as personal emails); a reply asking to stop is honored permanently
 - No tracking pixels, no link tracking, no attachments
 
 **Your data stays yours**

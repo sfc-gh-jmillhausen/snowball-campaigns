@@ -1,9 +1,10 @@
 """snowball-campaigns command line. Every command prints JSON for the skills to read.
 
 Order for a campaign:
-  new -> (write copy in campaign.json) -> audience-sql/audience-load -> verify -> lint
-  -> test (mail-tester, glockapps) -> readout -> batch --step 1 -> safe-email-send prepare/preview/approve
-  -> status / batch --step 2..4 for follow-ups -> report
+  new -> (write copy in campaign.json) -> audience-sql/audience-load -> verify -> lint -> publish
+  -> prepare ID (show the preview) -> approve ID --batch B --digest D --confirm APPROVE (only on the user's yes)
+  -> status / followups / approve-followups / stop-followups / cancel -> report
+Without the app: batch ID --step N -> safe-email-send prepare/preview/approve.
 People: people-sql -> people-load FILE -> people [ACCOUNT] / linkedin. Board: board ID [--move EMAIL --to STAGE].
 Or run `snowball-campaigns app` for the local app.
 """
@@ -27,11 +28,12 @@ def parser():
     i = sub.add_parser("init", help="Create or update your profile (no network)")
     for flag in ("name", "first-name", "email", "role", "book", "timezone", "intro", "signature-html", "signature-text",
                  "mail-tester-user", "glockapps-project-id", "tests", "snowflake-connection", "footer-address", "never-accounts",
-                 "verification-cache", "sender-cmd", "state-schema", "snowflake-warehouse"):
+                 "verification-cache", "sender-cmd", "state-schema", "snowflake-warehouse", "app-url"):
         i.add_argument(f"--{flag}")
     for flag in ("campaign-gap-days", "max-followups", "daily-cap"):
         i.add_argument(f"--{flag}", type=int)
     sub.add_parser("doctor", help="Check profile, sender, keys")
+    sub.add_parser("connections", help="Snowflake connections saved on this Mac (no sign-in)")
     sub.add_parser("practice", help="Create a fictional self-only practice batch (never sends)")
     n = sub.add_parser("new", help="Start a campaign file")
     n.add_argument("name")
@@ -43,7 +45,7 @@ def parser():
     ideas.add_argument("--geo", default="NoAM")
     for name, help_ in (("audience-sql", "Print the audience SQL"), ("verify", "ZeroBounce the included people"),
                         ("lint", "Copy and spam checks on every step/version"), ("readout", "HTML: who gets what, why, exact email"),
-                        ("status", "Sent, replies, follow-ups due"), ("audience", "Run the audience via snow CLI"),
+                        ("status", "Sent, replies, follow-ups due"), ("audience", "Run the audience query on Snowhouse"),
                         ("replies", "Replies, auto-replies and bounces to review")):
         c = sub.add_parser(name, help=help_)
         c.add_argument("id")
@@ -111,6 +113,24 @@ def parser():
     pl.add_argument("id")
     pb = sub.add_parser("publish", help="Send a campaign you created or changed here to the Snowball app")
     pb.add_argument("id")
+    pr = sub.add_parser("prepare", help="Build a send from the app's campaign and show what would go out (sends nothing)")
+    pr.add_argument("id")
+    pr.add_argument("--step", type=int, default=1)
+    ap = sub.add_parser("approve", help="Queue a prepared send, only after the user's explicit yes to that preview")
+    ap.add_argument("id")
+    ap.add_argument("--batch", required=True)
+    ap.add_argument("--digest", required=True)
+    ap.add_argument("--confirm", required=True)
+    fu = sub.add_parser("followups", help="Follow-up copy waiting for approval (sends nothing)")
+    fu.add_argument("id")
+    fu.add_argument("--step", type=int)
+    af = sub.add_parser("approve-followups", help="Schedule follow-ups, only after the user's yes to that copy")
+    af.add_argument("id")
+    af.add_argument("--step", type=int)
+    af.add_argument("--digest", required=True)
+    af.add_argument("--confirm", required=True)
+    sub.add_parser("stop-followups", help="Stop every follow-up of a campaign from sending on its own").add_argument("id")
+    sub.add_parser("cancel", help="Cancel a queued batch approved on this Mac").add_argument("batch")
     sd = sub.add_parser("sender", help="Connect this Mac's sender to the Snowball app in Snowhouse")
     sd.add_argument("action", choices=["install", "uninstall", "run", "once", "status", "migrate"])
     return root
@@ -148,13 +168,26 @@ def dispatch(a):
     if c in ("pull", "publish"):
         from . import agent
         return agent.pull_campaign(a.id) if c == "pull" else agent.publish_campaign(a.id)
+    if c in ("prepare", "approve", "followups", "approve-followups", "stop-followups", "cancel"):
+        from . import approvals
+        if c == "prepare":
+            return approvals.prepare(a.id, a.step)
+        if c == "approve":
+            return approvals.approve(a.id, a.batch, a.digest, a.confirm)
+        if c == "followups":
+            return approvals.followups(a.id, a.step)
+        if c == "approve-followups":
+            return approvals.approve_followups(a.id, a.digest, a.confirm, a.step)
+        if c == "stop-followups":
+            return approvals.stop_followups(a.id)
+        return approvals.cancel(a.batch)
     if c == "init":
         fields = {k: v for k, v in vars(a).items() if k != "command"}
         return service.init(**fields)
     if c == "practice":
         from .practice import build
         return build()
-    simple = {"doctor": service.doctor, "list": service.list_campaigns}
+    simple = {"doctor": service.doctor, "list": service.list_campaigns, "connections": service.connections}
     if c in simple:
         return simple[c]()
     if c == "new":

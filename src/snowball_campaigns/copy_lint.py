@@ -5,7 +5,7 @@ Customer-safe rules (from earlier Snowball campaigns) plus common spam-filter tr
 import re
 from urllib.parse import urlsplit
 
-from .render import UNSUBSCRIBE, render
+from .render import render
 
 ERRORS = [
     (re.compile("[\u2014\u2013]"), "em/en dash"),
@@ -61,8 +61,6 @@ def check_message(subject, text, html_body):
     words = len(re.findall(r"\w+", visible))
     if words > MAX_WORDS:
         out.append(("warn", f"{words} words; short emails get more replies (aim under {MAX_WORDS})"))
-    if UNSUBSCRIBE not in text:
-        out.append(("error", "missing unsubscribe line"))
     return out
 
 

@@ -24,7 +24,7 @@ def test_practice_batch_is_self_only_private_and_never_sends():
     assert len(batch["messages"]) == 1
     assert batch["messages"][0]["to"] == p["email"]
     assert batch["messages"][0]["source_id"].startswith("practice:self:")
-    assert "unsubscribe" in batch["messages"][0]["text"]
+    assert "unsubscribe" not in batch["messages"][0]["text"].lower()
     assert Path(result["batch"]).stat().st_mode & 0o777 == 0o600
     assert practice.build()["batch"] == result["batch"]
     assert json.loads(Path(result["batch"]).read_text())["messages"][0]["source_id"] != batch["messages"][0]["source_id"]

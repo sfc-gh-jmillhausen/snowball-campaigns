@@ -1,12 +1,14 @@
 ---
 name: snowball-campaigns-send
-description: "Test and send a snowball-campaigns campaign: deliverability tests (built-in lint, mail-tester.com score, GlockApps inbox placement) on the exact copy, then a gated batch per step, exact-preview approval in safe-email-send, paced sending, and follow-ups in the same thread. Also handles unsubscribe requests. Use when someone wants to test, send, schedule or follow up on a campaign, or says someone asked to unsubscribe."
+description: "Test and send a snowball-campaigns campaign: in web app mode Cortex Code prepares the send, shows the user the preview in chat and approves only on their explicit yes (the app has no approve button); deliverability tests (built-in lint, mail-tester.com score, GlockApps inbox placement) on the exact copy; paced sending; follow-ups in the same thread. Also handles unsubscribe requests. Use when someone wants to test, send, schedule, approve or follow up on a campaign, or says someone asked to unsubscribe."
 ---
 
 # Test and send
 
 ## Hard rules
 - Never approve a batch without showing the user the preview and getting an explicit yes for that batch.
+  "Looks good", "ok" or silence about an earlier preview don't count; a yes to this preview does.
+- Never show digests, batch ids or commands to the user; they are for you.
 - Never send real campaign copy to real people as a "test". Tests go only to mail-tester, GlockApps seeds and the user.
 - Never edit `tests.json`, the verification cache, the do-not-email list or sender state to get past a gate.
   If a gate blocks, fix the cause (copy, audience reload, verification) or stop.
@@ -15,12 +17,40 @@ description: "Test and send a snowball-campaigns campaign: deliverability tests 
   Daily cap: 300 emails/day by default; the user can change it in the app's Settings (1 to 1,000).
 - An unsubscribe request is final: `snowball-campaigns unsubscribe <email>` the same day.
 
-## Easiest path: the web app
-In the Snowball web app the user does it themselves: the banner at the top of the campaign says
-"Prepare the first email", then "Review & approve". The review page shows every recipient, the exact
-emails and the follow-ups. Approving it also schedules the follow-ups, which then send on their own
-(see section 3). Editing a follow-up after that puts it back to "needs approval". Point non-technical
-users there. The CLI steps below are for people without the app.
+## Web app mode: send from chat (the usual path)
+The app has no prepare or approve buttons: sending is always a yes in this chat. The app only shows
+status, and keeps Cancel batch and Stop follow-ups for emergencies.
+1. `snowball-campaigns prepare <id>` (`--step N` for a follow-up wave). It takes the app's copy of the
+   campaign, checks every address (the team's key; an address is paid for once per 90 days), re-checks
+   everyone (sends since the audience was built, replies, the 28-day gap, copy checks) and builds up to
+   the daily limit. It sends and approves nothing.
+   If it says this Mac's copy differs from the app's, ask which one is right, then publish or pull.
+   If it says the audience needs building, `snowball-campaigns audience <id>` first.
+2. Show the preview, in plain words, in this order:
+   - how many emails and accounts; who's held back and why (`held_by_reason`), and addresses dropped by
+     the check (`address_check`); how many wait for the next day (`left_for_next_wave`)
+   - a few recipients from `sample` (name, account)
+   - each version from `versions`: who gets it, the subject and the email as they'll read it
+   - each follow-up from `followups`: when it goes (business days after the previous email) and its text
+   - `every_recipient`, as a link to the campaign's Details in the app, for the full list
+   - until when the preview is good (`good_until`)
+3. Ask the `ask` question ("Send 812 emails and schedule 2 follow-ups?"). One yes covers the first email
+   and its follow-ups. Anything else (a question, a change, a no) means don't approve.
+4. Only after an explicit yes to that preview:
+   `snowball-campaigns approve <id> --batch <batch_id> --digest <digest> --confirm APPROVE`.
+   It queues the emails in the user's Gmail sender, records them in the app as approved by them, and
+   schedules the follow-ups. If it refuses (the preview is old, someone or a follow-up changed), prepare
+   again and show the new preview; never retry with other values.
+5. Tell them it's queued: emails go out weekdays 9 to 5 while their Mac is on, up to their daily limit.
+   If people were left for the next day, offer to prepare the next group then.
+
+Follow-ups edited after approval, or never scheduled: `snowball-campaigns followups <id>` shows the copy
+waiting. Show each follow-up's text and when it goes, ask "Schedule these follow-ups with this copy?",
+and only on a yes run `snowball-campaigns approve-followups <id> --digest <digest> --confirm APPROVE`.
+To stop them from chat: `snowball-campaigns stop-followups <id>`. To cancel a group that hasn't gone
+out: `snowball-campaigns cancel <batch_id>` (or Cancel batch in the app).
+
+The CLI steps below are for people without the app.
 
 ## 1. Deliverability tests (per step, per version)
 The copy check always runs before anything sends. mail-tester and GlockApps are optional spot checks,
@@ -51,9 +81,9 @@ test covers them all.
 5. `snowball-campaigns status <id>` to confirm. ACCEPTED means Gmail took it, not that it landed in the inbox.
 
 ## 3. Follow-ups
-Web app: nothing to do. Approving the first email approved the follow-up copy. When each one is due,
+Web app: nothing to do. The yes to the first email approved the follow-up copy. When each one is due,
 the sender re-checks who's eligible (no reply, bounce, auto-reply or unsubscribe; gap passed;
-address verified) and queues it. A follow-up the user edits waits until they approve the new copy;
+address verified) and queues it. A follow-up edited later waits for a new yes in chat (see web app mode);
 "Stop follow-ups" on the campaign page cancels the rest. Never approve follow-up copy for the user.
 
 CLI only: `snowball-campaigns status <id>` shows per follow-up how many are ready now and why others are held
@@ -75,5 +105,5 @@ Never more follow-ups than the type allows.
 ## Stop and tell the user when
 - `safe-email-send status` shows `stopped`, or a message is UNKNOWN (follow safe-email-send's docs; never resend).
 - Bounces from one campaign go above 2% or anyone complains about spam: cancel what's queued
-  (`safe-email-send cancel <BATCH_ID>`) and review.
+  (`snowball-campaigns cancel <batch_id>` in web app mode, `safe-email-send cancel <BATCH_ID>` without it) and review.
 - Gmail shows a sending limit warning.

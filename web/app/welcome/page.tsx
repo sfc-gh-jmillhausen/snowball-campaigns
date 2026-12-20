@@ -27,8 +27,8 @@ const HOW = [
       'Share a public product update with accounts you select; tailor the message for a director versus an engineer.',
       'Follow up with webinar attendees who have not replied, with a short note matched to their role.',
     ] },
-  { title: 'Review every email before sending',
-    body: 'Every recipient’s email address is checked before sending, and every message gets a copy check. You see who will receive it and the exact email they’ll get. Nothing sends until you approve the batch.' },
+  { title: 'Approve every email in Cortex Code',
+    body: 'Every recipient’s email address is checked before sending, and every message gets a copy check. When you ask Cortex Code to send, it shows you who will receive it and the exact email they’ll get. Nothing sends until you say yes.' },
   { title: 'Send from your Gmail and watch replies',
     body: 'Approved emails send from your own snowflake.com Gmail, paced on weekdays from 9 to 5. A reply stops that person’s follow-ups. Your campaign board shows replies, meetings, and opportunities.' },
 ];
@@ -64,7 +64,7 @@ export default function Welcome() {
   // The intro steps need no data, so they come first: accounts load while the user reads them.
   // A first step on what Snowball is, then the intro steps that need no data, so accounts load while
   // the user reads them.
-  const steps = ['Why Snowball', 'Create a campaign', 'Review & approve', 'Send & follow up', 'Confirm your accounts', 'Connect your sender'];
+  const steps = ['Why Snowball', 'Create a campaign', 'Approve in Cortex Code', 'Send & follow up', 'Confirm your accounts', 'Connect your sender'];
   const ACCOUNTS = 1 + HOW.length;
   const needsData = step >= ACCOUNTS;
   const next = async () => {
@@ -197,7 +197,7 @@ const WHY = [
   { title: 'Snowball can use what you know',
     body: 'Cortex Code can use the notes you keep on your computer and the context only you have, not just what\u2019s in Snowhouse.' },
   { title: 'Safe by design',
-    body: 'Emails go out from your own Gmail. Every address is checked, and nothing sends until you approve it.' },
+    body: 'Emails go out from your own Gmail. Every address is checked, and nothing sends until you say yes in Cortex Code.' },
 ];
 
 function Why() {

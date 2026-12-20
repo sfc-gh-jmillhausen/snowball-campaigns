@@ -8,7 +8,7 @@ import pytest
 from snowball_campaigns import audience, batch, config, deliverability, guardrails, history, sequence
 from snowball_campaigns import spec as specs
 from snowball_campaigns.copy_lint import check_message
-from snowball_campaigns.render import UNSUBSCRIBE, render
+from snowball_campaigns.render import render
 
 ROOT = Path(__file__).resolve().parents[1]
 DAY = 86400
@@ -193,29 +193,29 @@ def test_system_and_placeholder_contacts_blocked(profile, camp):
 
 # render + lint -----------------------------------------------------------------
 
-def test_render_has_greeting_signoff_unsubscribe_and_thread_subject(profile, camp):
+def test_render_has_greeting_signoff_no_footer_and_thread_subject(profile, camp):
     subject, text, body = render(camp, 1, "default", "Alex", profile)
-    assert text.startswith("Hi Alex!") and "\n\nPat\n\n" in text and UNSUBSCRIBE in text
-    assert config.DEFAULT_ADDRESS in text
+    assert text.startswith("Hi Alex!") and text.endswith("\n\nPat") and body.endswith("<p>Pat</p></div>")
+    assert "unsubscribe" not in text.lower() and config.DEFAULT_ADDRESS not in text
     s2, _, _ = render(camp, 2, "leader_technical", "Alex", profile)
     assert s2 == "Re: A quick Snowflake update"
 
 
 def test_lint_catches_rules_and_spam():
     def items(subject, text):
-        return [m for _, m in check_message(subject, text + "\n" + UNSUBSCRIBE, "<p>x</p>")]
+        return [m for _, m in check_message(subject, text, "<p>x</p>")]
     assert any("em/en dash" in m for m in items("Hello", "This \u2014 that"))
     assert any("negative framing" in m for m in items("Hello", "This is hard"))
     assert any("watching" in m for m in items("Hello", "We noticed your team"))
     assert any("spam-trigger" in m for m in items("Act now for a free trial", "x"))
     assert any("exclamation" in m for m in items("Big news!", "x"))
-    assert not any(level == "error" for level, _ in check_message("Hello", "Hi Alex!\n\nNice.\n\n" + UNSUBSCRIBE, "<p>Nice</p>"))
+    assert not any(level == "error" for level, _ in check_message("Hello", "Hi Alex!\n\nNice.", "<p>Nice</p>"))
 
 
 def test_lint_link_rules():
     body = "".join(f'<a href="https://example.com/{i}">l</a>' for i in range(4))
-    assert any("4 links" in m for _, m in check_message("Hi", UNSUBSCRIBE, body))
-    assert any("shorteners" in m for _, m in check_message("Hi", UNSUBSCRIBE, '<a href="https://bit.ly/x">l</a>'))
+    assert any("4 links" in m for _, m in check_message("Hi", "x", body))
+    assert any("shorteners" in m for _, m in check_message("Hi", "x", '<a href="https://bit.ly/x">l</a>'))
 
 
 # deliverability gate -----------------------------------------------------------

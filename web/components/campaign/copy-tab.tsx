@@ -17,12 +17,11 @@ import { useState } from 'react';
 /**
  * Who gets what and why. Read-only: campaigns are written and changed in Cortex Code
  * (`snowball-campaigns publish`). The app shows each step, each version, who it's for and the exact
- * email, and handles approving follow-up copy and cancelling groups that haven't gone out.
+ * email, and lets you cancel groups that haven't gone out. Sending and approving happen in Cortex Code.
  */
 export function CopyTab({ d }: { d: Detail }) {
   const qc = useQueryClient();
   const refresh = () => qc.invalidateQueries({ queryKey: ['campaign', d.spec.id] });
-  const approve = useMutation({ mutationFn: (step: number) => api(`/api/campaigns/${d.spec.id}/series`, { body: { action: 'approve', step } }), onSuccess: refresh });
   const cancel = useMutation({ mutationFn: (id: string) => api(`/api/batches/${id}`, { body: { action: 'cancel' } }), onSuccess: refresh });
   const [copied, setCopied] = useState(false);
   const spec = d.spec;
@@ -37,9 +36,9 @@ export function CopyTab({ d }: { d: Detail }) {
           <h3>Change this campaign with Cortex Code</h3>
           <button onClick={async () => setCopied(await copyText(changePrompt(spec.name, spec.id)))}>{copied ? 'Copied' : 'Copy prompt for Cortex Code'}</button>
         </div>
-        <p className="muted small" style={{ margin: 0 }}>Cortex Code writes and edits the emails. If you change a follow-up you already approved, it waits for you to approve the new copy here.</p>
+        <p className="muted small" style={{ margin: 0 }}>Cortex Code writes and edits the emails, and shows you every email before anything sends. If you change a follow-up you already approved, it waits for your yes in Cortex Code.</p>
       </div>
-      <ErrorNote error={approve.error ?? cancel.error} />
+      <ErrorNote error={cancel.error} />
 
       <Brief spec={spec} />
 
@@ -66,8 +65,7 @@ export function CopyTab({ d }: { d: Detail }) {
           <Step key={n} title={stepName(n)} note={`${gap} business days after the previous email, in the same thread, only to people who haven't replied, bounced or unsubscribed.`}
             status={sent > 0 ? <span className="pill ok">{sent} sent</span>
               : approval === 'approved' ? <span className="pill ok">Scheduled</span>
-              : approval === 'changed' ? <><span className="pill warn">Edited, needs approval</span>{' '}
-                  <button className="go" disabled={approve.isPending} onClick={() => approve.mutate(n)}>Approve this copy</button></>
+              : approval === 'changed' ? <span className="pill warn">Edited, needs your yes in Cortex Code</span>
               : n <= d.locked_steps ? <span className="pill">Sent before import</span> : null}>
             {n > d.locked_steps && shown.map((k) => (
               <Version key={k} d={d} step={n} k={k}
@@ -91,7 +89,7 @@ export function CopyTab({ d }: { d: Detail }) {
 function sentNote(d: Detail, step: number): string {
   const st = d.stats.by_step[String(step)];
   if (st?.sent) return `${st.sent} sent${st.last_at ? `, last on ${when(st.last_at)}` : ''}.`;
-  return 'Not sent yet. You approve the exact emails before anything goes out.';
+  return 'Not sent yet. Cortex Code shows you the exact emails before anything goes out.';
 }
 
 function Step({ title, note, status, children }: { title: string; note: string; status?: React.ReactNode; children: React.ReactNode }) {

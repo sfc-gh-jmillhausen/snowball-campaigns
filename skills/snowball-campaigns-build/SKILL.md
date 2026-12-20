@@ -5,8 +5,9 @@ description: "Build a snowball-campaigns email campaign in chat: a short intake 
 
 # Build a campaign
 
-Ends with a campaign the user reviews in the app (or a readout without the app). Sending is the
-user's click in the app, or the snowball-campaigns-send skill without it.
+Ends with a campaign the user reviews in the app (or a readout without the app). Sending is always
+the snowball-campaigns-send skill, in chat: a preview and the user's explicit yes. The app has no
+approve button.
 
 ## Talking to the user
 The user is a salesperson. Same rule as setup: never show commands, file names, field names, JSON,
@@ -62,8 +63,8 @@ default, say what you picked in the brief, and move on.
 5. **Follow-ups and timing:** none, or up to the type's limit, at least 3 business days apart, each
    adding something (a reminder, a new link). For events, nothing on or after the event day. Say plainly:
    "Follow-ups send on their own once you approve the first email, unless someone replies or you stop
-   them." Ask when the first email should go out. The app doesn't hold an approved email until that
-   date, so tell them to click Review & approve on that day (they can prepare it earlier). For an event,
+   them." Ask when the first email should go out. An approved email isn't held until a date, so tell
+   them to ask you to send it on that day. For an event,
    start early enough that the first email and any reminder land before the event, at their daily limit.
 6. **Voice:** ask once, only if their profile has no `intro` and they have no earlier campaign: "Do
    you have a past email I should match, or should I keep it short and friendly?" Reuse an earlier
@@ -78,15 +79,16 @@ anything. Fix whatever they correct.
 
 **Missing details:** if they don't have the date, link or real event name yet, leave those fields
 empty. Never put placeholder text in a field or in the copy ("Test", "TBD", a made-up name) and never
-use a stand-in link such as a generic events page: it could be approved and sent. The app won't let a
-draft with gaps be prepared or sent. Tell the user exactly what's missing, in words, and that they can
+use a stand-in link such as a generic events page: it could be approved and sent. A draft with gaps
+can't be prepared or sent. Tell the user exactly what's missing, in words, and that they can
 send it to you later.
 
 **The web app** (profile has `state_schema`): campaigns are created and changed only here, in chat;
-the app shows them and is where the user approves sends. Before changing a campaign that's already in
+the app shows and tracks them; sends are approved here too (snowball-campaigns-send). Before changing a campaign that's already in
 the app, run `snowball-campaigns pull <id>` so you edit the app's current copy. Copy for a step that
 already went out can't change; add a new follow-up instead. A follow-up the user already approved goes
-back to "needs approval" in the app when you change it; tell them. Never approve anything for them.
+back to "needs approval" when you change it; tell them, and offer to show the new copy for their yes
+(`snowball-campaigns followups`). Never approve anything without their explicit yes.
 Every campaign's board has the same six fixed stages (In queue, Emailed, Followed up, Replied, Meeting
 set, Opportunity); never create, rename or remove stages.
 
@@ -142,8 +144,8 @@ silently ignored.
    - Many cut by the per-account limit for a hands-on event: the limit keeps the most senior first, so
      offer to pick hands-on roles only.
    - More people than their daily limit: say it goes out over a few weekdays.
-3. Address checks: in web app mode, skip this; the app checks every address when the user prepares
-   the first email (results are kept in the app, so no address is paid for twice on any Mac). Without
+3. Address checks: in web app mode, skip this; every address is checked when you prepare the send
+   (snowball-campaigns-send) (results are kept in the app, so no address is paid for twice on any Mac). Without
    the app, run `snowball-campaigns verify <id>` (spends credits once per address per 90 days) and say
    how many were kept and dropped.
 
@@ -157,8 +159,8 @@ Write `variants` keyed by persona: `leader_technical`, `leader_business`, `ic_te
 `ic_business`, or broader `leader`, `ic`, `technical`, `business`, and `default` as the fallback.
 Each: `subject`, `paragraphs` (list of strings), `why`. Match the voice from intake (`intro` in their profile).
 
-The kit adds "Hi <First>!", the campaign links, the user's first name, their signature and a footer
-with the unsubscribe line and postal address. Don't write those. `{account}` becomes the company name.
+The kit adds "Hi <First>!", the campaign links, the user's first name, and their signature.
+Don't write those, and never add an unsubscribe line or postal address: these are personal emails. `{account}` becomes the company name.
 
 Writing rules (the copy check enforces most; fix the copy instead of arguing with it):
 - Under ~120 words. One reason to care, one ask. First line about them, not us.
@@ -183,12 +185,15 @@ or two sentences and add something new. A `default` follow-up version covers eve
 1. `snowball-campaigns lint <id>`: fix every problem in `spec_problems` and each failed check. Fix
    copy warnings (a long subject) yourself; tell the user in words about missing details under
    `warnings` (for example "the invite has no start time yet").
-2. **Web app:** say "I'll put it in the Snowball app for you to review. Nothing sends until you approve
-   it there." Then `snowball-campaigns publish <id>`. If it reports `still_needed` or `worth_adding`,
-   say those in words. Then walk them through the campaign in the app (this is the rest of the tour):
+2. **Web app:** say "I'll put it in the Snowball app so you can see it. Nothing sends until you say
+   yes here." Then `snowball-campaigns publish <id>`. If it reports `still_needed` or `worth_adding`,
+   say those in words. Then walk them through the campaign in the app. If this is their first
+   campaign (or they ask), open it (`open <app address>/campaigns/<id>`, if you know the app address)
+   and do Part 2 of snowball-campaigns-setup's tour, one part per reply. Otherwise, in short:
    Details shows the brief, every email and version, and who's in or left out and why; Board will
-   track replies and meetings. Changes come back to you in chat. To send, they click Prepare the first
-   email, then Review & approve on the day it should go out (approving schedules the follow-ups).
+   track replies and meetings. Changes come back to you in chat. To send, they ask you on the day it
+   should go out: use snowball-campaigns-send, show the preview, and approve only on their explicit
+   yes (it schedules the follow-ups too). Never approve a campaign without that yes.
    **Without the app:** `snowball-campaigns readout <id>` writes a shareable page of who gets what and
    why; then use snowball-campaigns-send.
 3. Iterate on copy and audience until they're happy.

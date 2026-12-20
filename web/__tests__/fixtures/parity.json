@@ -76,10 +76,10 @@
    "first": "Alex",
    "account": "Example Co",
    "subject": "Holidata in LA on Dec 9 for Example Co",
-   "text": "Hi Alex!\n\nWe're hosting Holidata (https://events.snowflake.com/holidata) in LA.\n\nWould Example Co's data team want two seats? It's <short> & sweet \"really\".\n\nRegister here: https://events.snowflake.com/holidata?city=la&x=1\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
-   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>We&#x27;re hosting <a href=\"https://events.snowflake.com/holidata\">Holidata</a> in LA.</p><p>Would Example Co&#x27;s data team want two seats? It&#x27;s &lt;short&gt; &amp; sweet &quot;really&quot;.</p><p><a href=\"https://events.snowflake.com/holidata?city=la&amp;x=1\">Register here</a></p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "text": "Hi Alex!\n\nWe're hosting Holidata (https://events.snowflake.com/holidata) in LA.\n\nWould Example Co's data team want two seats? It's <short> & sweet \"really\".\n\nRegister here: https://events.snowflake.com/holidata?city=la&x=1\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>We&#x27;re hosting <a href=\"https://events.snowflake.com/holidata\">Holidata</a> in LA.</p><p>Would Example Co&#x27;s data team want two seats? It&#x27;s &lt;short&gt; &amp; sweet &quot;really&quot;.</p><p><a href=\"https://events.snowflake.com/holidata?city=la&amp;x=1\">Register here</a></p><p>Avery</p></div>",
    "lint": [],
-   "hash": "b716fd3c1a332f96"
+   "hash": "3b0119d5c751beb2"
   },
   {
    "spec": {
@@ -151,8 +151,8 @@
    "first": "Sam",
    "account": null,
    "subject": "Holidata in LA on Dec 9 for your team",
-   "text": "Hi Sam!\n\nWe're hosting Holidata (https://events.snowflake.com/holidata) in LA.\n\nWould your team's data team want two seats? It's <short> & sweet \"really\".\n\nRegister here: https://events.snowflake.com/holidata?city=la&x=1\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
-   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>We&#x27;re hosting <a href=\"https://events.snowflake.com/holidata\">Holidata</a> in LA.</p><p>Would your team&#x27;s data team want two seats? It&#x27;s &lt;short&gt; &amp; sweet &quot;really&quot;.</p><p><a href=\"https://events.snowflake.com/holidata?city=la&amp;x=1\">Register here</a></p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "text": "Hi Sam!\n\nWe're hosting Holidata (https://events.snowflake.com/holidata) in LA.\n\nWould your team's data team want two seats? It's <short> & sweet \"really\".\n\nRegister here: https://events.snowflake.com/holidata?city=la&x=1\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>We&#x27;re hosting <a href=\"https://events.snowflake.com/holidata\">Holidata</a> in LA.</p><p>Would your team&#x27;s data team want two seats? It&#x27;s &lt;short&gt; &amp; sweet &quot;really&quot;.</p><p><a href=\"https://events.snowflake.com/holidata?city=la&amp;x=1\">Register here</a></p><p>Avery</p></div>",
    "lint": [],
    "hash": null
   },
@@ -226,8 +226,8 @@
    "first": "Lee",
    "account": "Klickly",
    "subject": "Holidata in LA on Dec 9 for Klickly",
-   "text": "Hi Lee!\n\nWe're hosting Holidata (https://events.snowflake.com/holidata) in LA.\n\nWould Klickly's data team want two seats? It's <short> & sweet \"really\".\n\nRegister here: https://events.snowflake.com/holidata?city=la&x=1\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
-   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>We&#x27;re hosting <a href=\"https://events.snowflake.com/holidata\">Holidata</a> in LA.</p><p>Would Klickly&#x27;s data team want two seats? It&#x27;s &lt;short&gt; &amp; sweet &quot;really&quot;.</p><p><a href=\"https://events.snowflake.com/holidata?city=la&amp;x=1\">Register here</a></p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "text": "Hi Lee!\n\nWe're hosting Holidata (https://events.snowflake.com/holidata) in LA.\n\nWould Klickly's data team want two seats? It's <short> & sweet \"really\".\n\nRegister here: https://events.snowflake.com/holidata?city=la&x=1\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>We&#x27;re hosting <a href=\"https://events.snowflake.com/holidata\">Holidata</a> in LA.</p><p>Would Klickly&#x27;s data team want two seats? It&#x27;s &lt;short&gt; &amp; sweet &quot;really&quot;.</p><p><a href=\"https://events.snowflake.com/holidata?city=la&amp;x=1\">Register here</a></p><p>Avery</p></div>",
    "lint": [],
    "hash": null
   },
@@ -301,8 +301,8 @@
    "first": "Alex",
    "account": "Example Co",
    "subject": "FREE seats! ACT NOW",
-   "text": "Hi Alex!\n\nWe noticed your usage is up — renewal soon.\n\nCafé ünïcode test, 100% sure, click here\n\nWOW AMAZING STUFF HERE\n\nRegister here: https://events.snowflake.com/holidata?city=la&x=1\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
-   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>We noticed your usage is up — renewal soon.</p><p>Café ünïcode test, 100% sure, click here</p><p>WOW AMAZING STUFF HERE</p><p><a href=\"https://events.snowflake.com/holidata?city=la&amp;x=1\">Register here</a></p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "text": "Hi Alex!\n\nWe noticed your usage is up — renewal soon.\n\nCafé ünïcode test, 100% sure, click here\n\nWOW AMAZING STUFF HERE\n\nRegister here: https://events.snowflake.com/holidata?city=la&x=1\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>We noticed your usage is up — renewal soon.</p><p>Café ünïcode test, 100% sure, click here</p><p>WOW AMAZING STUFF HERE</p><p><a href=\"https://events.snowflake.com/holidata?city=la&amp;x=1\">Register here</a></p><p>Avery</p></div>",
    "lint": [
     [
      "error",
@@ -337,7 +337,7 @@
      "ALL CAPS words: AMAZING, HERE, STUFF, WOW"
     ]
    ],
-   "hash": "186d092f98d605a0"
+   "hash": "90d21760a5ab16de"
   },
   {
    "spec": {
@@ -409,8 +409,8 @@
    "first": "Sam",
    "account": null,
    "subject": "FREE seats! ACT NOW",
-   "text": "Hi Sam!\n\nWe noticed your usage is up — renewal soon.\n\nCafé ünïcode test, 100% sure, click here\n\nWOW AMAZING STUFF HERE\n\nRegister here: https://events.snowflake.com/holidata?city=la&x=1\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
-   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>We noticed your usage is up — renewal soon.</p><p>Café ünïcode test, 100% sure, click here</p><p>WOW AMAZING STUFF HERE</p><p><a href=\"https://events.snowflake.com/holidata?city=la&amp;x=1\">Register here</a></p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "text": "Hi Sam!\n\nWe noticed your usage is up — renewal soon.\n\nCafé ünïcode test, 100% sure, click here\n\nWOW AMAZING STUFF HERE\n\nRegister here: https://events.snowflake.com/holidata?city=la&x=1\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>We noticed your usage is up — renewal soon.</p><p>Café ünïcode test, 100% sure, click here</p><p>WOW AMAZING STUFF HERE</p><p><a href=\"https://events.snowflake.com/holidata?city=la&amp;x=1\">Register here</a></p><p>Avery</p></div>",
    "lint": [
     [
      "error",
@@ -517,8 +517,8 @@
    "first": "Lee",
    "account": "Klickly",
    "subject": "FREE seats! ACT NOW",
-   "text": "Hi Lee!\n\nWe noticed your usage is up — renewal soon.\n\nCafé ünïcode test, 100% sure, click here\n\nWOW AMAZING STUFF HERE\n\nRegister here: https://events.snowflake.com/holidata?city=la&x=1\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
-   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>We noticed your usage is up — renewal soon.</p><p>Café ünïcode test, 100% sure, click here</p><p>WOW AMAZING STUFF HERE</p><p><a href=\"https://events.snowflake.com/holidata?city=la&amp;x=1\">Register here</a></p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "text": "Hi Lee!\n\nWe noticed your usage is up — renewal soon.\n\nCafé ünïcode test, 100% sure, click here\n\nWOW AMAZING STUFF HERE\n\nRegister here: https://events.snowflake.com/holidata?city=la&x=1\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>We noticed your usage is up — renewal soon.</p><p>Café ünïcode test, 100% sure, click here</p><p>WOW AMAZING STUFF HERE</p><p><a href=\"https://events.snowflake.com/holidata?city=la&amp;x=1\">Register here</a></p><p>Avery</p></div>",
    "lint": [
     [
      "error",
@@ -625,10 +625,10 @@
    "first": "Alex",
    "account": "Example Co",
    "subject": "Re: Holidata in LA on Dec 9 for Example Co",
-   "text": "Hi Alex!\n\nQuick nudge on Holidata.\n\nStill keen?\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
-   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>Quick nudge on Holidata.</p><p>Still keen?</p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "text": "Hi Alex!\n\nQuick nudge on Holidata.\n\nStill keen?\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>Quick nudge on Holidata.</p><p>Still keen?</p><p>Avery</p></div>",
    "lint": [],
-   "hash": "00b11b976a83351e"
+   "hash": "7da09708e02e8125"
   },
   {
    "spec": {
@@ -700,8 +700,8 @@
    "first": "Sam",
    "account": null,
    "subject": "Re: Holidata in LA on Dec 9 for your team",
-   "text": "Hi Sam!\n\nQuick nudge on Holidata.\n\nStill keen?\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
-   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>Quick nudge on Holidata.</p><p>Still keen?</p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "text": "Hi Sam!\n\nQuick nudge on Holidata.\n\nStill keen?\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>Quick nudge on Holidata.</p><p>Still keen?</p><p>Avery</p></div>",
    "lint": [],
    "hash": null
   },
@@ -775,8 +775,8 @@
    "first": "Lee",
    "account": "Klickly",
    "subject": "Re: Holidata in LA on Dec 9 for Klickly",
-   "text": "Hi Lee!\n\nQuick nudge on Holidata.\n\nStill keen?\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
-   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>Quick nudge on Holidata.</p><p>Still keen?</p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "text": "Hi Lee!\n\nQuick nudge on Holidata.\n\nStill keen?\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>Quick nudge on Holidata.</p><p>Still keen?</p><p>Avery</p></div>",
    "lint": [],
    "hash": null
   },
@@ -850,8 +850,8 @@
    "first": "Alex",
    "account": "Example Co",
    "subject": "Re: FREE seats! ACT NOW",
-   "text": "Hi Alex!\n\nQuick nudge on Holidata.\n\nStill keen?\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
-   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>Quick nudge on Holidata.</p><p>Still keen?</p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "text": "Hi Alex!\n\nQuick nudge on Holidata.\n\nStill keen?\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>Quick nudge on Holidata.</p><p>Still keen?</p><p>Avery</p></div>",
    "lint": [
     [
      "error",
@@ -862,7 +862,7 @@
      "subject: no exclamation marks or ALL CAPS"
     ]
    ],
-   "hash": "d9c85de62e9b2c5b"
+   "hash": "0d558cde98cac9d6"
   },
   {
    "spec": {
@@ -934,8 +934,8 @@
    "first": "Sam",
    "account": null,
    "subject": "Re: FREE seats! ACT NOW",
-   "text": "Hi Sam!\n\nQuick nudge on Holidata.\n\nStill keen?\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
-   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>Quick nudge on Holidata.</p><p>Still keen?</p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "text": "Hi Sam!\n\nQuick nudge on Holidata.\n\nStill keen?\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>Quick nudge on Holidata.</p><p>Still keen?</p><p>Avery</p></div>",
    "lint": [
     [
      "error",
@@ -1018,8 +1018,8 @@
    "first": "Lee",
    "account": "Klickly",
    "subject": "Re: FREE seats! ACT NOW",
-   "text": "Hi Lee!\n\nQuick nudge on Holidata.\n\nStill keen?\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
-   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>Quick nudge on Holidata.</p><p>Still keen?</p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "text": "Hi Lee!\n\nQuick nudge on Holidata.\n\nStill keen?\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>Quick nudge on Holidata.</p><p>Still keen?</p><p>Avery</p></div>",
    "lint": [
     [
      "error",
@@ -1071,15 +1071,15 @@
    "first": "Alex",
    "account": "Example Co",
    "subject": "Re: re: A short note",
-   "text": "Hi Alex!\n\nLine one with a [link](http://insecure.example.com).\n\nSee https://bit.ly/x and a (https://tinyurl.com/y) and b (https://a.com) c (https://b.com)\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
-   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>Line one with a [link](http://insecure.example.com).</p><p>See https://bit.ly/x and <a href=\"https://tinyurl.com/y\">a</a> and <a href=\"https://a.com\">b</a> <a href=\"https://b.com\">c</a></p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "text": "Hi Alex!\n\nLine one with a [link](http://insecure.example.com).\n\nSee https://bit.ly/x and a (https://tinyurl.com/y) and b (https://a.com) c (https://b.com)\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>Line one with a [link](http://insecure.example.com).</p><p>See https://bit.ly/x and <a href=\"https://tinyurl.com/y\">a</a> and <a href=\"https://a.com\">b</a> <a href=\"https://b.com\">c</a></p><p>Avery</p></div>",
    "lint": [
     [
      "error",
      "link shorteners hurt deliverability: https://tinyurl.com/y"
     ]
    ],
-   "hash": "dc20ee31b58854e6"
+   "hash": "6d540ac1e105db62"
   },
   {
    "spec": {
@@ -1120,8 +1120,8 @@
    "first": "Sam",
    "account": null,
    "subject": "Re: re: A short note",
-   "text": "Hi Sam!\n\nLine one with a [link](http://insecure.example.com).\n\nSee https://bit.ly/x and a (https://tinyurl.com/y) and b (https://a.com) c (https://b.com)\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
-   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>Line one with a [link](http://insecure.example.com).</p><p>See https://bit.ly/x and <a href=\"https://tinyurl.com/y\">a</a> and <a href=\"https://a.com\">b</a> <a href=\"https://b.com\">c</a></p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "text": "Hi Sam!\n\nLine one with a [link](http://insecure.example.com).\n\nSee https://bit.ly/x and a (https://tinyurl.com/y) and b (https://a.com) c (https://b.com)\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>Line one with a [link](http://insecure.example.com).</p><p>See https://bit.ly/x and <a href=\"https://tinyurl.com/y\">a</a> and <a href=\"https://a.com\">b</a> <a href=\"https://b.com\">c</a></p><p>Avery</p></div>",
    "lint": [
     [
      "error",
@@ -1169,8 +1169,8 @@
    "first": "Lee",
    "account": "Klickly",
    "subject": "Re: re: A short note",
-   "text": "Hi Lee!\n\nLine one with a [link](http://insecure.example.com).\n\nSee https://bit.ly/x and a (https://tinyurl.com/y) and b (https://a.com) c (https://b.com)\n\nAvery\n\nIf you'd rather not get these, reply \"unsubscribe\" and I'll take you off my list.\nSnowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025",
-   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>Line one with a [link](http://insecure.example.com).</p><p>See https://bit.ly/x and <a href=\"https://tinyurl.com/y\">a</a> and <a href=\"https://a.com\">b</a> <a href=\"https://b.com\">c</a></p><p>Avery</p><p style=\"font-size:12px;color:#6b7280;\">If you&#x27;d rather not get these, reply &quot;unsubscribe&quot; and I&#x27;ll take you off my list.<br>Snowflake Inc., 135 Constitution Drive, Menlo Park, CA 94025</p></div>",
+   "text": "Hi Lee!\n\nLine one with a [link](http://insecure.example.com).\n\nSee https://bit.ly/x and a (https://tinyurl.com/y) and b (https://a.com) c (https://b.com)\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>Line one with a [link](http://insecure.example.com).</p><p>See https://bit.ly/x and <a href=\"https://tinyurl.com/y\">a</a> and <a href=\"https://a.com\">b</a> <a href=\"https://b.com\">c</a></p><p>Avery</p></div>",
    "lint": [
     [
      "error",

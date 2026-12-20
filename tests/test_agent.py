@@ -423,6 +423,9 @@ def test_sign_in_is_kept_in_a_private_file_not_the_keychain(tmp_path, monkeypatc
         assert cache.retrieve(key) == "refresh-123"
         files = list(folder.iterdir())
         assert files and all(stat.S_IMODE(f.stat().st_mode) == 0o600 for f in files if f.is_file())
+        # If the private file can't be used, it never falls back to the Keychain (a macOS password prompt).
+        monkeypatch.setattr(tc.FileTokenCache, "make", staticmethod(lambda *_: None))
+        assert isinstance(tc.TokenCache.make(), tc.NoopTokenCache)
     finally:
         os.environ.pop("SF_TEMPORARY_CREDENTIAL_CACHE_DIR", None)
         if hasattr(tc.TokenCache, "_snowball_private"):

@@ -1,5 +1,5 @@
 import { body, needProfile, route, UserError } from '@/lib/api';
-import { getCampaign, jobs, newJob, q, STATE } from '@/lib/db';
+import { getCampaign, jobs, newJob } from '@/lib/db';
 import { pickExamples } from '@/lib/examples';
 import { userHistory } from '@/lib/history';
 import { hasErrors, lintCampaign } from '@/lib/lint';
@@ -9,12 +9,13 @@ import { isCampaignId, lockedSteps, validate } from '@/lib/spec';
 export const dynamic = 'force-dynamic';
 
 type P = { id: string };
-type Ask = { kind: 'audience' | 'batch' | 'test' | 'test_result' | 'examples'; step?: number; variant?: string; test?: 'mail_tester' | 'glockapps' };
+type Ask = { kind: 'audience' | 'test' | 'test_result' | 'examples'; step?: number; variant?: string; test?: 'mail_tester' | 'glockapps' };
 
 /**
  * Work for your sender. It runs on your laptop with your own Snowhouse login, Gmail and keys:
- * audience (Snowhouse query + guardrails + ZeroBounce), batch (who's eligible now, rendered for
- * review), and deliverability tests. The app never sends anything itself.
+ * audience (Snowhouse query + guardrails + ZeroBounce) and deliverability tests. Sends are prepared and
+ * approved in Cortex Code (`snowball-campaigns prepare` / `approve`), never from here, and the app never
+ * sends anything itself.
  */
 export const POST = route<P>(async ({ me, profile, params, req }) => {
   const p = needProfile(profile);
@@ -37,20 +38,14 @@ export const POST = route<P>(async ({ me, profile, params, req }) => {
   if (ask.kind === 'audience') {
     const problems = validate(spec, p.limits, false);
     if (problems.length) throw new UserError(problems[0]);
-  } else if (ask.kind === 'batch' || ask.kind === 'test') {
+  } else if (ask.kind === 'test') {
     if (step < 1 || step > 1 + (spec.followups?.length ?? 0)) throw new UserError('That step doesn’t exist');
     if (step <= lockedSteps(spec)) throw new UserError('That step was sent before the import');
     const problems = [...validate(spec, p.limits), ...(step === 1 ? typeProblems(spec) : [])];
     if (problems.length) throw new UserError(problems[0]);
     if (hasErrors(lintCampaign(spec, p))) throw new UserError('Fix the copy check errors first');
-    if (ask.kind === 'batch') {
-      const aud = await q(`SELECT 1 FROM ${STATE}.SC_AUDIENCE WHERE OWNER_EMAIL = ? AND CAMPAIGN_ID = ?`, [me.email, spec.id]);
-      if (!aud.length) throw new UserError('Find recipients first (Recipients tab)');
-    }
-    if (ask.kind === 'test') {
-      if (!ask.test || !['mail_tester', 'glockapps'].includes(ask.test)) throw new UserError('Pick a test');
-      if (!ask.variant || !spec.variants[ask.variant]) throw new UserError('Pick a version to test');
-    }
+    if (!ask.test || !['mail_tester', 'glockapps'].includes(ask.test)) throw new UserError('Pick a test');
+    if (!ask.variant || !spec.variants[ask.variant]) throw new UserError('Pick a version to test');
   } else if (ask.kind !== 'test_result') {
     throw new UserError('Unknown request');
   }

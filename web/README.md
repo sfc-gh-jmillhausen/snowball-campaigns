@@ -1,15 +1,16 @@
 # Snowball Campaigns (web app)
 
 The Snowhouse-hosted front door for Snowball Campaigns. Each SE or AE signs in with their Snowflake
-login and sees only their own book: build a campaign, draft it with Cortex, build the audience, review
-every email, approve, and track replies on a pipeline board. Nothing sends from Snowflake. Sending runs
+login and sees only their own book: see each campaign Cortex Code built, every email and who gets it,
+and track replies on a pipeline board. Sends are approved in Cortex Code, not here (the app keeps only
+Cancel batch and Stop follow-ups). Nothing sends from Snowflake. Sending runs
 on each person's Mac through the sender bridge (`snowball-campaigns sender`), with their own Gmail.
 
 ## How it fits together
 
 | Piece | Where | Does |
 | --- | --- | --- |
-| This app (Next.js, SAR) | Snowhouse `APPS.PUBLIC`, owner role `SALES_ENGINEER` | UI, campaign state, copy check, Cortex drafting, approvals |
+| This app (Next.js, SAR) | Snowhouse `APPS.PUBLIC`, owner role `SALES_ENGINEER` | UI, campaign state, copy check, Cortex drafting, cancel and stop |
 | State tables `SC_*` | `SC_STATE_SCHEMA` (set in the deploy manifest) | Campaigns, audiences, batches, sender ledger mirror, jobs |
 | Sender bridge | Each user's Mac (launchd) | Audience query and guardrails, ZeroBounce, tests, sending, reply sync |
 

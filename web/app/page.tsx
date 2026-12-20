@@ -24,7 +24,6 @@ type Home = {
   coverage: { accounts: number; emailed: number };
   replies: { email: string; at: number; name?: string; title?: string; account?: string; campaign: string | null }[];
   quiet: { email: string; last: number | null; relationship: string; name?: string; title?: string; account?: string }[];
-  previews: { batch_id: string; campaign_id: string; step: number; messages: number }[];
   working: { job_id: string; kind: string; campaign_id: string; state: string }[];
   campaigns: { id: string; name: string; type: string; event: { name: string; date: string } | null; versions: number; followups: number; stats: Stats }[];
 };
@@ -82,12 +81,6 @@ function HomeView({ h, days, onDays }: { h: Home; days: number; onDays: (d: numb
           <NewCampaign />
         </div>
       </div>
-      {h.previews.map((p) => (
-        <div key={p.batch_id} className="next">
-          <b>Ready to review: </b>{p.messages} email(s) for {names[p.campaign_id] ?? p.campaign_id}{p.step > 1 ? `, follow-up ${p.step - 1}` : ''}.{' '}
-          <Link href={`/batches/${p.batch_id}`}>Review and approve</Link>
-        </div>
-      ))}
       {h.working.filter((j) => KIND[j.kind]).map((j) => (
         <div key={j.job_id} className="panel small">
           <span className="pill info">{KIND[j.kind] ?? j.kind}</span> {names[j.campaign_id] ?? ''}{' '}
@@ -96,7 +89,7 @@ function HomeView({ h, days, onDays }: { h: Home; days: number; onDays: (d: numb
       ))}
       <h2 className="home-h2">Campaigns</h2>
       {h.campaigns.length ? (
-        <div className="grid">{h.campaigns.map((c) => <CampaignCard key={c.id} c={c} />)}</div>
+        <div className="home-campaigns"><div className="grid">{h.campaigns.map((c) => <CampaignCard key={c.id} c={c} />)}</div></div>
       ) : (
         <div className="empty">No campaigns yet. Click New campaign, then paste the prompt into Cortex Code.</div>
       )}
@@ -131,7 +124,7 @@ function CampaignCard({ c }: { c: Home['campaigns'][number] }) {
 }
 
 /** Campaigns are made in Cortex Code: this copies the prompt that starts one. It asks a few questions,
- *  writes the emails and picks who gets them, then the campaign shows up here to review and approve. */
+ *  writes the emails and picks who gets them, then the campaign shows up here. Sends are approved there too. */
 function NewCampaign() {
   const [copied, setCopied] = useState(false);
   return (

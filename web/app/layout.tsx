@@ -11,7 +11,7 @@ import './legacy.css';
 
 export const metadata: Metadata = {
   title: APP_TITLE,
-  description: 'Email your own book: build, check, approve and track campaigns that send from your own Gmail.',
+  description: 'Email your own book: campaigns you build and approve in Cortex Code, sent from your own Gmail and tracked here.',
   icons: { icon: LOGO_SRC },
 };
 

@@ -1,10 +1,11 @@
 """The sender bridge: connects this Mac's sender to the Snowball app in Snowhouse.
 
-The web app (Snowhouse SAR) is where you build, review and approve. It never sends. This process
+The web app (Snowhouse SAR) is where you see and track campaigns; you build and approve them in Cortex
+Code (see approvals.py). The app never sends. This process
 runs on your laptop with your own Snowhouse login, Gmail and Keychain keys, and does everything
 that needs them, using the same kit code the CLI uses:
 
-  pull   your approved batches and the work the app asked for (SC_AGENT_PULL, scoped to you)
+  pull   approved batches (older app versions) and the work the app asked for (SC_AGENT_PULL, scoped to you)
   run    audience (Snowhouse query + guardrails + ZeroBounce), batch previews, deliverability tests
   send   approved batches go to safe-email-send after the guardrails are re-checked
   push   heartbeat, the sender ledger (no bodies), ZeroBounce results, outcomes (SC_AGENT_PUSH)
@@ -80,10 +81,13 @@ def _private_sign_in_cache():
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     folder.chmod(0o700)
     os.environ["SF_TEMPORARY_CREDENTIAL_CACHE_DIR"] = str(folder)
-    keychain = tc.TokenCache.make
+    # Never fall back to the Keychain: without the file, the worst case is a browser sign-in, not a
+    # macOS password prompt.
+    noop, keychain = getattr(tc, "NoopTokenCache", None), tc.TokenCache.make
 
     def make(skip_file_permissions_check=False):
-        return tc.FileTokenCache.make(skip_file_permissions_check) or keychain(skip_file_permissions_check)
+        return tc.FileTokenCache.make(skip_file_permissions_check) or (
+            noop() if noop else keychain(skip_file_permissions_check))
 
     tc.TokenCache.make = staticmethod(make)
     tc.TokenCache._snowball_private = True
@@ -290,11 +294,11 @@ def app_batch(s, step, out):
 
 
 # scheduled follow-ups -------------------------------------------------------------
-# Approving a campaign email in the app approves the follow-ups after it, on their exact copy
+# Approving a campaign email (in Cortex Code) approves the follow-ups after it, on their exact copy
 # (spec.series.steps[step][version] = content hash). When one is due, the sender builds it with the
 # usual guardrails (no reply, bounce, auto-reply or unsubscribe since; gap passed; addresses
 # verified) and queues it, with no second click. Edited copy no longer matches its hash, so that
-# step waits for a new approval in the app.
+# step waits for a new approval (`snowball-campaigns approve-followups`).
 
 SERIES_SECONDS = 900
 SERIES_RETRY_SECONDS = 6 * 3600
@@ -802,6 +806,9 @@ def once(sh, st, last):
                 bid = job["payload"].get("sender_batch_id") or job["payload"].get("batch_id")
                 extra, result = {"batches": [{"batch_id": job["payload"]["batch_id"], "state": "CANCELLED"}]}, {}
                 local = st.get("sent_batches", {}).get(job["payload"]["batch_id"])
+                if not local:  # approved in Cortex Code on this Mac
+                    from .approvals import sender_batch_id
+                    local = sender_batch_id(job["payload"]["batch_id"])
                 if local:
                     sender(p, "cancel", local)
                 result = {"cancelled": bid}
@@ -1000,8 +1007,8 @@ def publish_campaign(cid, sh=None):
     problems = specs.validate(local, p, need_copy=False)
     if problems:
         raise KitError("Fix before publishing: " + "; ".join(problems))
-    # A draft may still miss its link or date: the app shows what's missing and won't prepare or
-    # approve a send until it's filled, so never invent a stand-in link to get past this.
+    # A draft may still miss its link or date: the app shows what's missing and `prepare` won't build
+    # a send until it's filled, so never invent a stand-in link to get past this.
     missing = specs.type_problems(local)
     sh = sh or Snowhouse(p)
     remote = (sh.call("SC_AGENT_CAMPAIGN", {"id": cid}) or {}).get("spec")
@@ -1027,7 +1034,7 @@ def publish_campaign(cid, sh=None):
             aud.get("included", []), aud.get("excluded", []))}}]
     sh.push(payload)
     out = {"published": cid, "new": not remote,
-           "note": "Edited follow-ups wait for your approval in the app." if remote else "Open it in the Snowball app."}
+           "note": "Edited follow-ups wait for your yes in Cortex Code before they send." if remote else "Open it in the Snowball app."}
     if specs.type_warnings(local):
         out["worth_adding"] = specs.type_warnings(local)
     if missing:

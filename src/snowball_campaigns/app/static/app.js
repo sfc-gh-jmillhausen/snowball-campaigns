@@ -342,7 +342,7 @@ function tabEmails(d, body) {
   body.replaceChildren(
     el("div", { class: "row spread" }, el("div", { class: "row" }, save, d.imported ? null : addKey, d.imported ? null : add),
       el("button", { onclick: () => copy(`Use the snowball-campaigns-build skill to draft the email versions and follow-ups for campaign ${s.id} in my voice.`) }, "Draft with Cortex Code")),
-    el("p", { class: "muted small" }, "The greeting, your sign-off, campaign links and the unsubscribe footer are added for you."),
+    el("p", { class: "muted small" }, "The greeting, your sign-off and campaign links are added for you."),
     cards.length ? cards : el("div", { class: "empty" }, "No versions yet. Add one, or draft them with Cortex Code."),
     el("h2", {}, "Follow-ups"), fups, el("div", { class: "row" }, addF));
 }

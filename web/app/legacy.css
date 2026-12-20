@@ -411,3 +411,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 .home-stack .home-list { max-height: 320px; }
 .home-list { margin-top: 10px; }
 .home-h2 { font-size: 17px; margin: 6px 0 10px; }
+/* Campaign cards sit on the Results grid: each spans two tiles (4 of 12 columns, same 14px gap),
+   and they stack where the Results cards do (under 760px). */
+.home-campaigns { container-type: inline-size; }
+.home-campaigns > .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container (max-width: 759px) { .home-campaigns > .grid { grid-template-columns: minmax(0, 1fr); } }

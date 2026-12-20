@@ -28,7 +28,7 @@ export type Spec = {
   followups: Followup[];
   created_at?: string;
   imported?: { steps_sent?: number; [k: string]: unknown };
-  series?: Series | null;      // follow-up copy approved to send on schedule (set by the app only)
+  series?: Series | null;      // follow-up copy approved to send on schedule (set from Cortex Code; the app only clears it)
 };
 
 export { TYPE_IDS as TYPES } from '@/lib/campaign-types';

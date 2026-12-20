@@ -54,7 +54,8 @@ export function connectPrompt(c: ConnectInfo): string {
   return `Set up Snowball on this Mac and connect my Gmail, then show me around and help me make my first campaign.
 
 For Cortex Code:
-- First get the kit, without the app's code: \`git clone --filter=blob:none --no-checkout ${KIT_REPO} ~/.snowball-campaigns && git -C ~/.snowball-campaigns sparse-checkout set --no-cone '/*' '!/web/' '!/sql/' && git -C ~/.snowball-campaigns checkout main\` (or \`git -C ~/.snowball-campaigns pull\` if it's there), then run \`sh ~/.snowball-campaigns/scripts/install.sh\`. Then read ~/.snowball-campaigns/skills/snowball-campaigns-setup/SKILL.md and follow its web app mode (on a new Mac the skill isn't loaded until after this install).
+- First run \`xcode-select -p\`. If it fails, tell me a Mac window will offer to install Apple's developer tools (Snowball needs them), run \`xcode-select --install\`, and wait until I say it's done.
+- Then get the kit, without the app's code: \`git clone --filter=blob:none --no-checkout ${KIT_REPO} ~/.snowball-campaigns && git -C ~/.snowball-campaigns sparse-checkout set --no-cone '/*' '!/web/' '!/sql/' && git -C ~/.snowball-campaigns checkout main\` (or \`git -C ~/.snowball-campaigns pull\` if it's there), then run \`sh ~/.snowball-campaigns/scripts/install.sh\`. Then read ~/.snowball-campaigns/skills/snowball-campaigns-setup/SKILL.md and follow its web app mode (on a new Mac the skill isn't loaded until after this install).
 - Me: ${c.name ? `${c.name}, ` : ''}${c.email}${c.role ? `, role ${c.role}` : ''}${c.timezone ? `, time zone ${c.timezone}` : ''}
 - My book in the app: ${book.length ? book.join('; ') : 'not set yet (ask me to pick it in the app first)'}
 - App: ${c.appUrl ?? ''}  Snowhouse connection: the SFCOGSOPS-SNOWHOUSE one
@@ -70,4 +71,15 @@ Ask me the intake questions first, then publish it to the Snowball app with \`sn
 export function changePrompt(name: string, id: string): string {
   return `Use the snowball-campaigns-build skill to change my Snowball campaign "${name}" (${id}).
 Run \`snowball-campaigns pull ${id}\` first, ask me what to change, then \`snowball-campaigns publish ${id}\`.`;
+}
+
+/** Sends are approved in Cortex Code: it shows every email first and sends only on your yes. */
+export function sendPrompt(name: string, id: string): string {
+  return `Use the snowball-campaigns-send skill to send my Snowball campaign "${name}" (${id}).
+Run \`snowball-campaigns prepare ${id}\`, show me the preview, and approve only if I say yes to it.`;
+}
+
+export function followupsPrompt(name: string, id: string): string {
+  return `Use the snowball-campaigns-send skill to schedule the follow-ups of my Snowball campaign "${name}" (${id}).
+Run \`snowball-campaigns followups ${id}\`, show me the copy, and approve only if I say yes to it.`;
 }
