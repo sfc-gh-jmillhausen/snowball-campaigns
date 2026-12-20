@@ -3,7 +3,6 @@ import { getCampaign, jobs, newJob, q, STATE } from '@/lib/db';
 import { pickExamples } from '@/lib/examples';
 import { userHistory } from '@/lib/history';
 import { hasErrors, lintCampaign } from '@/lib/lint';
-import { ownersOutsideBook } from '@/lib/book-rules';
 import { typeProblems } from '@/lib/campaign-types';
 import { isCampaignId, lockedSteps, validate } from '@/lib/spec';
 
@@ -33,12 +32,6 @@ export const POST = route<P>(async ({ me, profile, params, req }) => {
     const picks = pickExamples(await userHistory(me.email), spec.id);
     if (!picks.length) throw new UserError('Nothing from this campaign has gone out yet');
     return { job_id: await newJob(me.email, 'examples', spec.id, { picks }) };
-  }
-
-  // Books come only from Salesforce, so a campaign file can't reach accounts outside yours.
-  const outside = ownersOutsideBook(spec.audience?.owners, p.book);
-  if (outside.length && ask.kind !== 'test_result') {
-    throw new UserError(`${outside.join(' and ')} ${outside.length === 1 ? "isn't" : "aren't"} in your book. Only accounts Salesforce assigns you can be emailed.`);
   }
 
   if (ask.kind === 'audience') {
