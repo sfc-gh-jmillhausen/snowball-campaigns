@@ -143,8 +143,9 @@ silently ignored.
      offer to pick hands-on roles only.
    - More people than their daily limit: say it goes out over a few weekdays.
 3. Address checks: in web app mode, skip this; the app checks every address when the user prepares
-   the first email. Without the app, run `snowball-campaigns verify <id>` (spends credits once per
-   address per 90 days) and say how many were kept and dropped.
+   the first email (results are kept in the app, so no address is paid for twice on any Mac). Without
+   the app, run `snowball-campaigns verify <id>` (spends credits once per address per 90 days) and say
+   how many were kept and dropped.
 
 Guardrails are hard blocks with no override: Salesforce opt-outs and deleted records, Snowflake
 employees, personal/disposable addresses, active or bounced Outreach sequences, the user's
