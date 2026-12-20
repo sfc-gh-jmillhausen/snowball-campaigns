@@ -202,7 +202,7 @@ const WHY = [
 
 function Why() {
   return (
-    <div style={{ maxWidth: 720 }}>
+    <div>
       <p className="why-lead">
         Tell Cortex Code what you want to send. It writes personal emails for the right people in your book.
       </p>
@@ -221,7 +221,7 @@ function Why() {
 function How({ i }: { i: number }) {
   const h = HOW[i];
   return (
-    <div className="panel" style={{ maxWidth: 720 }}>
+    <div className="panel">
       <h3>{h.title}</h3>
       <p className="muted" style={{ margin: 0 }}>{h.body}</p>
       {'examples' in h && h.examples && (
