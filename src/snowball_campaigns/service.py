@@ -11,7 +11,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import __version__, audience, deliverability, guardrails, pages, people, sequence, verify
+from . import __version__, audience, deliverability, guardrails, launch, pages, people, sequence, verify
 from . import board as boards
 from . import spec as specs
 from .batch import send_batch, test_batch
@@ -35,13 +35,16 @@ def _audience(cid):
 # profile ---------------------------------------------------------------------
 
 def init(book=None, first_name=None, tests=None, verification_cache=None, signature_html=None, signature_text=None,
-         campaign_gap_days=None, max_followups=None, daily_cap=None, **fields):
+         campaign_gap_days=None, max_followups=None, daily_cap=None, never_accounts=None, **fields):
     p = load_profile(required=False)
     for field in PROFILE_FIELDS:
         if fields.get(field) is not None:
             p[field] = fields[field]
     if book is not None:
         p["book"] = [b.strip() for b in book.split(";") if b.strip()]
+    if never_accounts is not None:
+        # Accounts the user (or their AE) never wants emailed: left out of every campaign from this Mac.
+        p["never_accounts"] = [a.strip() for a in never_accounts.split(";") if a.strip()]
     if first_name:
         p["first_name"] = first_name
     elif p.get("name") and not p.get("first_name"):
@@ -119,6 +122,11 @@ def doctor():
                        "detail": {k: st.get(k) for k in ("enabled", "pause_reason") if k in st}})
     except KitError as err:
         check("safe-email-send installed and configured", False, str(err))
+    if p.get("state_schema"):
+        # With the Snowball app, approved sends only go out if the app connection is running on this Mac.
+        bridge = launch.status()
+        check("connected to the Snowball app (runs in the background)", bridge["installed"] and bridge["running"],
+              "snowball-campaigns sender once, then snowball-campaigns sender install")
     for name, service in p["keychain"].items():
         if name == "glockapps" and "glockapps" not in p["required_tests"]:
             continue
@@ -187,6 +195,10 @@ def save_campaign(cid, patch):
     return {"saved": True, "problems": specs.validate(s, p, need_copy=False), "lint": _lint_items(s, p)}
 
 
+# Invite-only hospitality, matched on the (often truncated) name and the registration link.
+HOSPITALITY = "'%suite%', '%tailgate%', '%dinner%', '%lunch%', '%happy hour%', '%happy-hour%', '%retreat%', '%wine%', '%tasting%', '%shopping%', '%skiing%', '%cat-ski%', '%executive experience%', '%executive-experience%', '%executive event%', '%executive-event%', '% vs %', '%-vs-%', '% v %', '%-v-%', '%invite only%', '%invite-only%'"
+
+
 def ideas_sql(days=60, geo="NoAM"):
     p = load_profile()
     owners = ", ".join(audience.lit(o) for o in p["book"])
@@ -198,6 +210,12 @@ WHERE IS_SALESFORCE_CAMPAIGN_EVENT_OR_WEBINAR AND NOT COALESCE(IS_SALESFORCE_CAM
   -- Same filters as the app's Ideas page: no single-customer (Enablement), partner or user-group sessions.
   AND COALESCE(SALESFORCE_CAMPAIGN_SUBTYPE, '') NOT ILIKE '%enablement%'
   AND NOT SALESFORCE_CAMPAIGN_NAME ILIKE ANY ('%SPN %', '%user group%', '%partner%')
+  -- Invite-only hospitality (suites, games, dinners, retreats) is a personal invite, not a campaign.
+  AND NOT SALESFORCE_CAMPAIGN_NAME ILIKE ANY ({HOSPITALITY})
+  AND NOT SALESFORCE_CAMPAIGN_REGISTRATION_PAGE_URL ILIKE ANY ({HOSPITALITY})
+  -- A LinkedIn post or a page dated before today isn't a registration page for this event.
+  AND SALESFORCE_CAMPAIGN_REGISTRATION_PAGE_URL NOT ILIKE '%linkedin.com%'
+  AND COALESCE(TRY_TO_DATE(REGEXP_SUBSTR(SALESFORCE_CAMPAIGN_REGISTRATION_PAGE_URL, '20[0-9]{{2}}-[0-9]{{2}}-[0-9]{{2}}')), CURRENT_DATE()) >= CURRENT_DATE()
   AND SALESFORCE_CAMPAIGN_GEO = {audience.lit(geo)}
   AND SALESFORCE_CAMPAIGN_START_DATE_AT BETWEEN DATEADD(day, 7, CURRENT_DATE()) AND DATEADD(day, {int(days)}, CURRENT_DATE())
   AND SALESFORCE_CAMPAIGN_REGISTRATION_PAGE_URL ILIKE 'https://%'
@@ -211,15 +229,20 @@ WHERE ACCOUNT_OWNER IN ({owners}) AND EMAIL IS NOT NULL AND NOT COALESCE(IS_DELE
 GROUP BY ALL ORDER BY PEOPLE DESC LIMIT 60""",
             # Customer accounts nobody has contacted (Salesforce Last Contacted) in 60+ days, quietest first:
             # the same signal as the app's Accounts to re-engage.
-            "quiet_sql": f"""SELECT p.ACCOUNT_ID, ANY_VALUE(p.ACCOUNT_NAME) AS ACCOUNT_NAME, COUNT(DISTINCT p.PERSON_ID) AS PEOPLE,
+            # EMAILABLE leaves out opt-outs and personal addresses, so a pick isn't a 3-person campaign.
+            "quiet_sql": f"""SELECT p.ACCOUNT_ID, ANY_VALUE(p.ACCOUNT_NAME) AS ACCOUNT_NAME,
+  COUNT(DISTINCT IFF(NOT COALESCE(p.HAS_OPTED_OUT_OF_EMAIL, FALSE) AND NOT COALESCE(p.SALES_EMAIL_OPT_OUT, FALSE)
+    AND NOT COALESCE(p.IS_FREE_EMAIL, FALSE) AND NOT COALESCE(p.IS_DISPOSABLE_EMAIL, FALSE), p.PERSON_ID, NULL)) AS EMAILABLE,
+  COUNT(DISTINCT IFF(p.SENIORITY IN ('Manager', 'Director / Head of', 'VP', 'CxO / Founder'), p.PERSON_ID, NULL)) AS LEADERS,
   TO_CHAR(MAX(c.LAST_CONTACTED_DATE_C)::DATE, 'YYYY-MM-DD') AS LAST_CONTACTED
 FROM {audience.TABLE} p
 LEFT JOIN FIVETRAN.SALESFORCE.CONTACT c ON c.ID = p.PERSON_ID AND NOT COALESCE(c.IS_DELETED, FALSE)
-WHERE p.ACCOUNT_OWNER IN ({owners}) AND p.EMAIL IS NOT NULL
+WHERE p.ACCOUNT_OWNER IN ({owners}) AND p.EMAIL IS NOT NULL AND NOT COALESCE(p.IS_DELETED, FALSE)
   AND p.ACCOUNT_CLEAN_TYPE IN ({", ".join(audience.lit(x) for x in audience.SEGMENT_TYPES["customer"])})
 GROUP BY 1
-HAVING MAX(c.LAST_CONTACTED_DATE_C) IS NULL OR MAX(c.LAST_CONTACTED_DATE_C) < DATEADD(day, -60, CURRENT_DATE())
-ORDER BY MAX(c.LAST_CONTACTED_DATE_C) NULLS FIRST LIMIT 40"""}
+HAVING (MAX(c.LAST_CONTACTED_DATE_C) IS NULL OR MAX(c.LAST_CONTACTED_DATE_C) < DATEADD(day, -60, CURRENT_DATE()))
+  AND EMAILABLE >= 3
+ORDER BY MAX(c.LAST_CONTACTED_DATE_C) NULLS FIRST, EMAILABLE DESC LIMIT 40"""}
 
 
 # audience --------------------------------------------------------------------
@@ -234,7 +257,9 @@ def _load_audience(s, p, rows):
     specs.write_json(s["id"], "audience.json", {"loaded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                                                  "source_rows": len(rows), "included": inc, "excluded": exc,
                                                  "warnings": warn})
-    return {**guardrails.summary(inc, exc), "warnings": warn[:10], "next": "snowball-campaigns verify " + s["id"]}
+    # With the app, addresses are checked when the user prepares the first email, so the next step is the copy check.
+    nxt = f"snowball-campaigns lint {s['id']}" if p.get("state_schema") else f"snowball-campaigns verify {s['id']}"
+    return {**guardrails.summary(inc, exc), "warnings": warn[:10], "next": nxt}
 
 
 def audience_load(cid, file):

@@ -21,12 +21,13 @@ copy a ready request into chat. If the user came from there, build from that req
 2. `snowball-campaigns ideas-sql --days 60` prints three queries. Run the ones that fit what the user
    asked for (all three when they have no preference) with the Snowflake SQL tool:
    - `events_sql`: upcoming public events and webinars with registration links. Customer-only,
-     partner and user-group sessions are already left out. Prefer events in the book's cities and
-     webinars matching the book's roles. Skip any whose link points to a past date or isn't an event
-     page (a LinkedIn post, a generic events list).
+     partner, user-group and invite-only hospitality (suites, games, dinners, retreats) events, LinkedIn
+     posts and stale links are already left out. Prefer events in the book's cities and webinars
+     matching the book's roles. Open the page you'd use to confirm the date and get the start time.
    - `book_sql`: accounts in the book with people, leads, builders, leaders and emailable counts.
-   - `quiet_sql`: customer accounts nobody has contacted in 60+ days (Salesforce last contact),
-     quietest first: Check-in ideas. If it fails for access, say the app's Accounts to re-engage has them.
+   - `quiet_sql`: customer accounts nobody has contacted in 60+ days (Salesforce last contact), with
+     how many people there can be emailed (at least 3) and how many are leaders, quietest first:
+     Check-in ideas. If it fails for access, say the app's Accounts to re-engage has them.
 3. New features: when the user wants a Product update, point them at the app's Ideas, New features
    (each feature with the accounts already running what it builds on). In chat, search the Snowflake
    documentation (the docs search tool, "release notes <month> <year>") for the last 30 days and pick

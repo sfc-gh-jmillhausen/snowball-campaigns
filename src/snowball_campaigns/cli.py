@@ -26,7 +26,7 @@ def parser():
     a.add_argument("--no-open", action="store_true")
     i = sub.add_parser("init", help="Create or update your profile (no network)")
     for flag in ("name", "first-name", "email", "role", "book", "timezone", "intro", "signature-html", "signature-text",
-                 "mail-tester-user", "glockapps-project-id", "tests", "snowflake-connection", "footer-address",
+                 "mail-tester-user", "glockapps-project-id", "tests", "snowflake-connection", "footer-address", "never-accounts",
                  "verification-cache", "sender-cmd", "state-schema", "snowflake-warehouse"):
         i.add_argument(f"--{flag}")
     for flag in ("campaign-gap-days", "max-followups", "daily-cap"):

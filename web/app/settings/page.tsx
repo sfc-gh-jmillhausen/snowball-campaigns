@@ -19,7 +19,7 @@ type MeData = {
 };
 
 const TEST_PROMPT = 'Use the snowball-campaigns-send skill to run a mail-tester check on the first email of my latest Snowball campaign, then tell me the score and what to fix.';
-const PRACTICE_PROMPT = 'Use the snowball-campaigns-setup skill for its guided practice campaign. Create a fictional example for my own inbox only, show me the exact preview, and ask separately before approving and before sending. Do not send to customer contacts.';
+const PRACTICE_PROMPT = 'Use the snowball-campaigns-setup skill for its guided practice email. Write a made-up example for my own inbox only, show me exactly how it looks, and send it only if I say yes to that preview. Never send to customer contacts.';
 
 export default function Settings() {
   const qc = useQueryClient();

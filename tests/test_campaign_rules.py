@@ -48,8 +48,8 @@ def hist():
 def test_exclude_accounts_by_id_or_name_in_sql_and_guardrails(profile):
     s = camp(profile)
     s["audience"]["exclude_accounts"] = ["001B", "Contoso Ltd"]
-    sql = audience.build_sql(s)
-    assert "NOT (ACCOUNT_ID IN ('001B', 'Contoso Ltd') OR LOWER(ACCOUNT_NAME) IN ('001b', 'contoso ltd'))" in sql
+    # Not filtered in the query, so the left-out people are reported with a reason.
+    assert "001B" not in audience.build_sql(s)
     rows = [row(1), row(2, "001B", "Northwind"), row(3, "001C", "Contoso Ltd")]
     inc, exc, _ = guardrails.evaluate(rows, s, profile, hist(), NOW)
     assert [p["email"] for p in inc] == ["p1@example.com"]
@@ -116,3 +116,11 @@ def test_type_definitions_match_campaign_file_fields():
             else:
                 assert path in types["checks"], path
         assert isinstance(t["max_followups"], int)
+
+
+def test_never_accounts_apply_to_every_campaign(profile):
+    profile["never_accounts"] = ["Northwind"]
+    s = camp(profile)
+    inc, exc, _ = guardrails.evaluate([row(1), row(2, "001B", "Northwind")], s, profile, hist(), NOW)
+    assert [p["email"] for p in inc] == ["p1@example.com"]
+    assert exc[0]["reason"] == "Account you never email"

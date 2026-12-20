@@ -38,9 +38,11 @@ default, say what you picked in the brief, and move on.
    that is Content share. Re-engaging quiet accounts is a Check-in; an event that already happened is an
    Event follow-up, never an Event invite.
 2. **The details:** everything the type's "Must have" column lists. For a Product update or Content
-   share, find the public link yourself and confirm it. For "quiet accounts" with no names, run the
-   `quiet_sql` query from `snowball-campaigns ideas-sql` (Salesforce last contact, 60+ days) and offer
-   the top few; if it fails for access, point them at the app's Ideas, Accounts to re-engage.
+   share, find the public link yourself and confirm it. For an event, open its registration page to
+   get the start time, time zone and where it is, and check the page is for this date. For "quiet
+   accounts" with no names, run the `quiet_sql` query from `snowball-campaigns ideas-sql` (no Salesforce
+   contact in 60+ days, with how many people there can be emailed) and offer the top few; if it fails
+   for access, point them at the app's Ideas, Accounts to re-engage.
 3. **Why now and the ask:** propose both (the ask is the type's default; why now comes from the idea,
    the release date or the event) and let them change it in the brief. One ask only.
 4. **Who:** ask as its own round, in plain words:
@@ -48,14 +50,21 @@ default, say what you picked in the brief, and move on.
    - Which roles, as one multi-select: technical leaders (VP, Director, Head of Data or Engineering),
      business leaders (CxO, VP or Director outside tech), hands-on technical people (engineers,
      architects, analysts), hands-on business people. Each pick gets its own version of the email.
-   - Any accounts to focus on or leave out (by name is fine).
+     If they say "you pick", choose what fits the campaign (both technical and business for a check-in,
+     technical for a hands-on lab) and say so in the brief. A new campaign starts with technical only.
+   - Any accounts to focus on or leave out (by name is fine). If an account should never get Snowball
+     email (an AE asked), also save it for every campaign:
+     `snowball-campaigns init --never-accounts "<all of them, separated by ;>"` (it replaces the list,
+     so include ones already in the profile).
    - Only if their book has more than one owner: everyone's accounts, or only some owners'.
    Don't ask about Salesforce leads (default: contacts only; add leads only if they ask for people
    who aren't contacts yet) or people per account (default 25, most senior first; change only if asked).
 5. **Follow-ups and timing:** none, or up to the type's limit, at least 3 business days apart, each
    adding something (a reminder, a new link). For events, nothing on or after the event day. Say plainly:
    "Follow-ups send on their own once you approve the first email, unless someone replies or you stop
-   them." Ask when the first email should go out.
+   them." Ask when the first email should go out. The app doesn't hold an approved email until that
+   date, so tell them to click Review & approve on that day (they can prepare it earlier). For an event,
+   start early enough that the first email and any reminder land before the event, at their daily limit.
 6. **Voice:** ask once, only if their profile has no `intro` and they have no earlier campaign: "Do
    you have a past email I should match, or should I keep it short and friendly?" Reuse an earlier
    campaign's copy as the style guide when they have one. Save what you learn:
@@ -125,8 +134,14 @@ silently ignored.
    `snowball-campaigns audience-load <id> <result file>`.
 2. Tell the user, in words: how many people at how many accounts are in, and the main reasons others
    were left out, with counts (the reasons are already in plain words; group small ones as "other").
-   Mention each BDR heads-up as "Jane Doe is the BDR at Acme; worth a quick note to them." Check that
-   accounts they asked to leave out appear as "Account you asked to leave out".
+   Mention each BDR heads-up as "Jane Doe is the BDR at Acme; worth a quick note to them." Accounts
+   they asked to leave out show as "Account you asked to leave out" (or "Account you never email");
+   confirm that to them. Then sanity-check the result:
+   - Under about 10 people: say so and offer to add accounts or roles before going on.
+   - A version that nobody gets (`by_variant` has no one for it): drop it and say why.
+   - Many cut by the per-account limit for a hands-on event: the limit keeps the most senior first, so
+     offer to pick hands-on roles only.
+   - More people than their daily limit: say it goes out over a few weekdays.
 3. Address checks: in web app mode, skip this; the app checks every address when the user prepares
    the first email. Without the app, run `snowball-campaigns verify <id>` (spends credits once per
    address per 90 days) and say how many were kept and dropped.
@@ -147,7 +162,8 @@ with the unsubscribe line and postal address. Don't write those. `{account}` bec
 Writing rules (the copy check enforces most; fix the copy instead of arguing with it):
 - Under ~120 words. One reason to care, one ask. First line about them, not us.
 - Intro line on first contact: "I'm <role> on the Snowflake account team that works with {account}."
-  Use their role in plain words ("the Solutions Engineer", "your Account Executive") from the profile.
+  Use their role in plain words with "the" ("the Solutions Engineer", "the Account Executive") from the
+  profile, never "your Account Executive".
 - No em or en dashes. No "we noticed / we see your". Never mention usage, credits, spend, queries,
   consumption, contract, renewal, churn, telemetry or health score.
 - No internal words: roadmap, PrPr, PuPr, internal links (Slack, Jira, Seismic, Compass). Say
@@ -163,14 +179,15 @@ thread as "Re: <subject>", only to people with no reply, bounce, auto-reply or u
 or two sentences and add something new. A `default` follow-up version covers everyone.
 
 ## 4. Check, publish and hand off
-1. `snowball-campaigns lint <id>`: fix every problem in `spec_problems` and each failed check; mention
-   anything under `warnings` to the user in words (for example "the invite has no start time yet").
+1. `snowball-campaigns lint <id>`: fix every problem in `spec_problems` and each failed check. Fix
+   copy warnings (a long subject) yourself; tell the user in words about missing details under
+   `warnings` (for example "the invite has no start time yet").
 2. **Web app:** say "I'll put it in the Snowball app for you to review. Nothing sends until you approve
    it there." Then `snowball-campaigns publish <id>`. If it reports `still_needed` or `worth_adding`,
-   say those in words. Point the user at the campaign in the app: Details shows the brief, every email
-   and version, and who's in or left out and why; Board will track replies and meetings. Changes come
-   back to you in chat. To send, they click Prepare the first email, then Review & approve (approving
-   schedules the follow-ups).
+   say those in words. Then walk them through the campaign in the app (this is the rest of the tour):
+   Details shows the brief, every email and version, and who's in or left out and why; Board will
+   track replies and meetings. Changes come back to you in chat. To send, they click Prepare the first
+   email, then Review & approve on the day it should go out (approving schedules the follow-ups).
    **Without the app:** `snowball-campaigns readout <id>` writes a shareable page of who gets what and
    why; then use snowball-campaigns-send.
 3. Iterate on copy and audience until they're happy.

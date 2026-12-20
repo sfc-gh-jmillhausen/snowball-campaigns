@@ -38,6 +38,7 @@ def evaluate(rows, spec, profile, history, now):
     per_acct = Counter()
     seen = set()
     left_out = {x.strip().lower() for x in a.get("exclude_accounts") or [] if x.strip()}
+    never = {x.strip().lower() for x in profile.get("never_accounts") or [] if x.strip()}
     # Leaders first so the per-account cap keeps the most senior people.
     rows = sorted(rows, key=lambda r: (r.get("ACCOUNT_ID") or "", persona(r)[0] != "leader", r.get("PERSON_ID") or ""))
     for r in rows:
@@ -45,8 +46,10 @@ def evaluate(rows, spec, profile, history, now):
         tier, side = persona(r)
         person = person_from_row(r)
         reason = _block(r, email, tier, side, a, history, gap, now, spec["id"], seen)
-        if left_out and ((r.get("ACCOUNT_ID") or "").lower() in left_out
-                         or (r.get("ACCOUNT_NAME") or "").strip().lower() in left_out):
+        acct = {(r.get("ACCOUNT_ID") or "").lower(), (r.get("ACCOUNT_NAME") or "").strip().lower()}
+        if acct & never:
+            reason = "Account you never email"
+        elif acct & left_out:
             reason = "Account you asked to leave out"
         if reason is None and not person["first"]:
             reason = "No first name for the greeting"

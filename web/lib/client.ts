@@ -53,11 +53,11 @@ export function connectPrompt(c: ConnectInfo): string {
   const book = (c.book ?? []).filter(Boolean);
   return `Set up Snowball on this Mac and connect my Gmail, then show me around and help me make my first campaign.
 
-For Cortex Code (use the snowball-campaigns-setup skill, web app mode):
+For Cortex Code:
+- First get the kit: clone ${KIT_REPO} to ~/snowball-campaigns (or pull if it's there) and run \`sh ~/snowball-campaigns/scripts/install.sh\`. Then read ~/snowball-campaigns/skills/snowball-campaigns-setup/SKILL.md and follow its web app mode (on a new Mac the skill isn't loaded until after this install).
 - Me: ${c.name ? `${c.name}, ` : ''}${c.email}${c.role ? `, role ${c.role}` : ''}${c.timezone ? `, time zone ${c.timezone}` : ''}
 - My book in the app: ${book.length ? book.join('; ') : 'not set yet (ask me to pick it in the app first)'}
 - App: ${c.appUrl ?? ''}  State schema: ${c.stateSchema}  Snowhouse connection: the SFCOGSOPS-SNOWHOUSE one
-- Kit: ${KIT_REPO} (clone to ~/snowball-campaigns, or pull if it's there), then run \`sh ~/snowball-campaigns/scripts/install.sh\`
 Run every command yourself and keep the technical details out of what you tell me. For my Gmail app password, open the Mac window for me to paste into; never ask me to use Terminal or paste it in chat. Email checks use the team's key from the app.`;
 }
 

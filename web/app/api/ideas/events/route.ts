@@ -12,6 +12,8 @@ const ACCOUNTS = 'SALES.RAVEN.D_SALESFORCE_ACCOUNT_CUSTOMERS';
  * a city where people in your book work, and webinars (open to anyone). An event aimed at one
  * industry shows only if you have accounts in it. Each comes with the reason it fits.
  */
+const HOSPITALITY = "'%suite%', '%tailgate%', '%dinner%', '%lunch%', '%happy hour%', '%happy-hour%', '%retreat%', '%wine%', '%tasting%', '%shopping%', '%skiing%', '%cat-ski%', '%executive experience%', '%executive-experience%', '%executive event%', '%executive-event%', '% vs %', '%-vs-%', '% v %', '%-v-%', '%invite only%', '%invite-only%'";
+
 export const GET = route(async ({ profile, req }) => {
   const p = needProfile(profile);
   const geo = new URL(req.url).searchParams.get('geo') ?? 'NoAM';
@@ -32,7 +34,13 @@ export const GET = route(async ({ profile, req }) => {
           AND SALESFORCE_CAMPAIGN_START_DATE_AT BETWEEN DATEADD(day, 7, CURRENT_DATE()) AND DATEADD(day, 60, CURRENT_DATE())
           AND SALESFORCE_CAMPAIGN_REGISTRATION_PAGE_URL ILIKE 'https://%'
           -- Partner-only and single-customer sessions aren't for a seller's book.
-          AND NOT SALESFORCE_CAMPAIGN_NAME ILIKE ANY ('%SPN %', '%user group%', '%partner%')),
+          AND NOT SALESFORCE_CAMPAIGN_NAME ILIKE ANY ('%SPN %', '%user group%', '%partner%')
+          -- Invite-only hospitality (suites, games, dinners, retreats) is a personal invite, not a campaign.
+          -- Same list as the kit's ideas-sql, on the (often truncated) name and the link.
+          AND NOT SALESFORCE_CAMPAIGN_NAME ILIKE ANY (${HOSPITALITY})
+          AND NOT SALESFORCE_CAMPAIGN_REGISTRATION_PAGE_URL ILIKE ANY (${HOSPITALITY})
+          AND SALESFORCE_CAMPAIGN_REGISTRATION_PAGE_URL NOT ILIKE '%linkedin.com%'
+          AND COALESCE(TRY_TO_DATE(REGEXP_SUBSTR(SALESFORCE_CAMPAIGN_REGISTRATION_PAGE_URL, '20[0-9]{2}-[0-9]{2}-[0-9]{2}')), CURRENT_DATE()) >= CURRENT_DATE()),
      cities AS (
        SELECT LOWER(CITY) AS CITY, ANY_VALUE(CITY) AS LABEL, COUNT(*) AS PEOPLE, COUNT(DISTINCT ACCOUNT_ID) AS ACCTS
          FROM ${PEOPLE} WHERE ACCOUNT_OWNER IN (${book}) AND EMAIL IS NOT NULL AND LENGTH(CITY) >= 4
