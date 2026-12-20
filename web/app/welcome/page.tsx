@@ -204,8 +204,7 @@ function Why() {
   return (
     <div style={{ maxWidth: 720 }}>
       <p className="why-lead">
-        Tell Cortex Code what you want to send. It writes personal emails for the right people in your book, you approve
-        them here, and they go out from your Gmail.
+        Tell Cortex Code what you want to send. It writes personal emails for the right people in your book.
       </p>
       <div className="why-grid">
       {WHY.map((w) => (
