@@ -126,3 +126,22 @@ def test_kit_only_leaves_out_the_app_code_and_stays_clean(tmp_path):
     # A trimmed copy reads as clean, so the daily update still runs on it.
     assert run("status", "--porcelain", "--untracked-files=no").stdout == ""
     subprocess.run(["sh", str(script), str(repo)], check=True)  # safe to run again
+
+
+def test_kit_only_never_trims_a_copy_with_app_work(tmp_path):
+    repo = tmp_path / "full"
+    for f in ("src/a.py", "web/app.ts", "sql/schema.sql"):
+        (repo / f).parent.mkdir(parents=True, exist_ok=True)
+        (repo / f).write_text("x\n")
+    run = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True, text=True)
+    run("init", "-q", "-b", "main")
+    run("-c", "user.email=a@example.com", "-c", "user.name=A", "add", "-A")
+    run("-c", "user.email=a@example.com", "-c", "user.name=A", "commit", "-q", "-m", "init")
+    script = Path(__file__).resolve().parents[1] / "scripts" / "kit-only.sh"
+    (repo / "web/app.ts").write_text("edited\n")  # unsaved app work
+    subprocess.run(["sh", str(script), str(repo)], check=True, capture_output=True)
+    assert (repo / "web/app.ts").read_text() == "edited\n" and (repo / "sql/schema.sql").exists()
+    run("checkout", "--", "web/app.ts")
+    (repo / "web/node_modules").mkdir()  # the app's packages are installed here
+    subprocess.run(["sh", str(script), str(repo)], check=True, capture_output=True)
+    assert (repo / "web/app.ts").exists() and (repo / "sql/schema.sql").exists()
