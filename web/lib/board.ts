@@ -24,7 +24,8 @@ function autoEvents(email: string, steps: Map<number, Send>, h: History, outcome
     if (ev.length === 1) ev.push(['emailed', Math.min(...fups)]);
     ev.push(['followed_up', Math.max(...fups)]);
   }
-  const replies = (h.byEmail.get(email) ?? []).flatMap((r) => ['REPLY_CANDIDATE', 'REPLY_REVIEW'].map((k) => r.event_at[k]).filter(Boolean)) as number[];
+  // Only replies to this campaign's emails: a reply to another campaign belongs on that board.
+  const replies = [...steps.values()].flatMap((r) => ['REPLY_CANDIDATE', 'REPLY_REVIEW'].map((k) => r.event_at[k]).filter(Boolean)) as number[];
   if (replies.length) ev.push(['replied', Math.max(...replies)]);
   for (const [kind, stage] of [['meeting', 'meeting'], ['registered', 'meeting'], ['opportunity', 'opportunity']] as const) {
     const hits = outcomes.filter((o) => o.email === email && o.kind === kind).map((o) => ts(o.at));
@@ -57,7 +58,7 @@ export function computeBoard(id: string, state: BoardState, aud: { included?: Au
   const cards = [...people.values()].map((p) => {
     const s = steps.get(p.email) ?? new Map<number, Send>();
     const ev = autoEvents(p.email, s, h, outcomes);
-    const o = h.outcome(p.email);
+    const o = h.outcome(p.email, id);
     const stop = o.bounced ? 'Bounced' : h.dne.has(p.email) ? 'Unsubscribed / do not email' : null;
     const [stage, since] = stop ? [STOPPED, Math.max(0, ...ev.map(([, at]) => at))] : place(ev, manual[p.email]);
     const sent = [...s].filter(([, r]) => r.sent).map(([n]) => n).sort((a, b) => a - b);

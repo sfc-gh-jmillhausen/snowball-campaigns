@@ -360,6 +360,15 @@ BEGIN
     'verify', IFF(:after = 0, (SELECT COALESCE(ARRAY_AGG(OBJECT_CONSTRUCT('email', EMAIL, 'status', STATUS, 'sub_status', SUB_STATUS,
                     'checked_at', CHECKED_AT)), ARRAY_CONSTRUCT())
                   FROM SC_VERIFY WHERE OWNER_EMAIL = :em AND CHECKED_AT >= DATEADD(day, -90, CURRENT_TIMESTAMP())), ARRAY_CONSTRUCT()),
+    -- People you're already talking to: a meeting or opportunity on any board, or a relationship you set.
+    'warm', IFF(:after = 0, (SELECT COALESCE(ARRAY_AGG(OBJECT_CONSTRUCT('email', EMAIL, 'why', WHY)), ARRAY_CONSTRUCT()) FROM (
+                  SELECT LOWER(o.value:email::STRING) AS EMAIL, o.value:kind::STRING AS WHY
+                    FROM SC_BOARD b, LATERAL FLATTEN(INPUT => b.DATA:outcomes) o
+                   WHERE b.OWNER_EMAIL = :em AND o.value:kind::STRING IN ('meeting', 'opportunity')
+                  UNION ALL
+                  SELECT LOWER(r.key), r.value::STRING
+                    FROM SC_ORG g, LATERAL FLATTEN(INPUT => g.DATA:relationship) r
+                   WHERE g.OWNER_EMAIL = :em AND r.value::STRING IN ('virtual', 'in_person', 'champion'))), ARRAY_CONSTRUCT()),
     'events', (SELECT COALESCE(ARRAY_AGG(OBJECT_CONSTRUCT('seq', SEQ, 'type', TYPE, 'message_id', MESSAGE_ID, 'at', AT, 'data', DATA))
                  WITHIN GROUP (ORDER BY SEQ), ARRAY_CONSTRUCT())
                FROM (SELECT * FROM SC_EVENT WHERE OWNER_EMAIL = :em AND SEQ > :after

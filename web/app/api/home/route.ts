@@ -4,6 +4,7 @@ import { campaignStats, userHistory, type History } from '@/lib/history';
 import { memo, SALESFORCE_TTL_MS } from '@/lib/memo';
 import { personName } from '@/lib/contacts';
 import { relationships } from '@/lib/relationships';
+import { APPROVED_BATCH, campaignStatus } from '@/lib/campaign-status';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,12 +22,14 @@ export const GET = route(async ({ me, profile, req }) => {
   const days = RANGES.includes(asked) ? asked : 0;
   const now = Date.now() / 1000;
   const since = days ? now - days * 86400 : 0;
-  const [campaigns, h, recent, rel, coverage] = await Promise.all([
+  const [campaigns, h, recent, rel, coverage, approved] = await Promise.all([
     listCampaigns(me.email),
     userHistory(me.email),
     jobs(me.email, undefined, 10),
     relationships(me.email),
     memo(`coverage:${me.email}:${days}:${book.join('|')}`, 10 * 60_000, () => accountCoverage(me.email, book, days)),
+    q(`SELECT DISTINCT CAMPAIGN_ID FROM ${STATE}.SC_BATCH WHERE OWNER_EMAIL = ? AND STATE IN (${APPROVED_BATCH.map(() => '?').join(', ')})`,
+      [me.email, ...APPROVED_BATCH]).then((rows) => new Set(rows.map((r) => String(r.CAMPAIGN_ID)))),
   ]);
   // Each person once, however many campaigns they were in: emailed in the range, and of those who replied.
   const reached = new Set<string>();
@@ -80,6 +83,7 @@ export const GET = route(async ({ me, profile, req }) => {
       id: spec.id, name: spec.name, type: spec.type, event: spec.event ?? null, updated_at,
       versions: Object.keys(spec.variants ?? {}).length, followups: spec.followups?.length ?? 0,
       stats: campaignStats(h, spec.id, since),
+      status: campaignStatus(campaignStats(h, spec.id), approved.has(spec.id)),
     })),
   };
 });

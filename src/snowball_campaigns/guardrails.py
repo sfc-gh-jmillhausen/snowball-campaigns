@@ -3,8 +3,11 @@
 Hard blocks, no override flag anywhere in the kit:
   Salesforce opt-outs, deleted records, Snowflake employees, free/disposable addresses,
   people in an active Outreach sequence or bounced there, anyone on your do-not-email
-  list, anyone who replied to or bounced one of your emails, and anyone who got a
-  first email from you in the last `campaign_gap_days` (default 28).
+  list, anyone who ever replied to or bounced one of your emails, anyone you're already
+  talking to (a meeting or opportunity logged, or a relationship you set: Met virtually,
+  Met in person, Close / champion), and anyone who got a first email from you in the last
+  `campaign_gap_days` (default 28). A reply never ages out: someone who wrote back gets a
+  personal note from you, not a bulk campaign.
 ZeroBounce runs after this (verify step) so credits are only spent on people still in.
 """
 import re
@@ -13,7 +16,7 @@ from collections import Counter
 from .audience import PLACEHOLDER, company, first_name, looks_like_system, persona, variant_key
 
 DAY = 86400
-REPLY_COOLDOWN_DAYS = 60
+REPLIED = "Replied to one of your emails (follow up personally)"
 SEQ_BLOCK = {"active": "In an active Outreach sequence", "pending": "In an active Outreach sequence",
              "bounced": "Bounced in Outreach"}
 
@@ -105,8 +108,11 @@ def history_block(email, history, gap, now, campaign_id):
         return f"Do-not-email: {history.dne[email].get('reason', 'listed')}"
     if history.bounced(email):
         return "Bounced one of your emails"
-    if history.replied(email, within_days=REPLY_COOLDOWN_DAYS):
-        return f"Replied to you in the last {REPLY_COOLDOWN_DAYS} days (follow up by hand)"
+    if history.replied(email):
+        return REPLIED
+    warm = history.warm_reason(email)
+    if warm:
+        return f"{warm} (follow up personally)"
     if any(s["campaign"] == campaign_id for s in history.sends(email)):
         return "Already in this campaign"
     last = history.last_first_email(email, exclude_campaign=campaign_id)

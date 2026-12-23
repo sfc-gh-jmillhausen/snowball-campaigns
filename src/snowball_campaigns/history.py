@@ -18,6 +18,13 @@ from .config import KitError, data_dir, write_private
 SENT_STATES = {"ACCEPTED", "UNKNOWN", "IN_FLIGHT"}  # possibly delivered: count it
 PENDING_STATES = {"QUEUED"}                          # approved and waiting to send: count it too
 REPLY = {"REPLY_CANDIDATE", "REPLY_REVIEW"}
+# People you're already talking to (the app's SC_BOARD outcomes and SC_ORG relationships), strongest
+# first. A bulk campaign never emails them: you follow up personally.
+WARM = {"champion": "You marked them Close / champion",
+        "opportunity": "Opportunity logged on one of your campaigns",
+        "meeting": "Meeting set on one of your campaigns",
+        "in_person": "You marked them Met in person",
+        "virtual": "You marked them Met virtually"}
 CONTACT = re.compile(r"^(?:manual:sfdc-)?(00[3Q][A-Za-z0-9]{12,15})$")
 
 
@@ -122,7 +129,7 @@ def from_app(profile, now=None):
         page = fetch(0)
         if page.get("error"):
             raise KitError(page["error"])
-        value = {k: page.get(k) or [] for k in ("messages", "events", "dne", "import_rules", "verify")}
+        value = {k: page.get(k) or [] for k in ("messages", "events", "dne", "import_rules", "verify", "warm")}
         value["max_seq"] = int(page.get("max_seq") or 0)
         while len(page.get("events") or []) >= HISTORY_PAGE:
             page = fetch(page["events"][-1]["seq"])
@@ -140,9 +147,14 @@ HISTORY_PAGE = 2000  # SC_AGENT_HISTORY's events page size
 
 
 class History:
-    def __init__(self, messages, events, dne, now=None, rules=()):
+    def __init__(self, messages, events, dne, now=None, rules=(), warm=()):
         self.now = now or datetime.now(timezone.utc).timestamp()
         self.dne = {k.lower(): v for k, v in dne.items()}
+        self.warm = {}
+        for w in warm:
+            email, why = (w.get("email") or "").lower(), w.get("why")
+            if email and why in WARM and (email not in self.warm or list(WARM).index(why) < list(WARM).index(self.warm[email])):
+                self.warm[email] = why
         self.by_email, self.by_id = {}, {}
         for m in messages:
             kind, campaign, step, person = parse_source(m.get("source_id"), rules)
@@ -164,6 +176,8 @@ class History:
                 self.events.setdefault(hit[0], set()).add(kind)
                 hit[1].setdefault("events", set()).add(kind)
                 at = float(e.get("at") or self.now)
+                rec_at = hit[1].setdefault("event_at", {})
+                rec_at[kind] = max(rec_at.get(kind, 0), at)
                 times = self.event_at.setdefault(hit[0], {})
                 times[kind] = max(times.get(kind, 0), at)
 
@@ -173,7 +187,7 @@ class History:
             app = from_app(profile)
             dne = {d["email"].lower(): {"reason": d.get("reason") or "Do not email"} for d in app["dne"] if d.get("email")}
             messages = [{**m, "last_attempt_at": m.get("at")} for m in app["messages"]]
-            return cls(messages, app["events"], dne, rules=app["import_rules"])
+            return cls(messages, app["events"], dne, rules=app["import_rules"], warm=app.get("warm") or ())
         messages = sender(profile, "messages").get("messages", [])
         events, after = [], 0
         while True:
@@ -187,9 +201,20 @@ class History:
     def sends(self, email):
         return self.by_email.get(email.lower(), [])
 
-    def replied(self, email, within_days=None):
-        times = self.event_at.get(email.lower(), {})
-        last = max((times[k] for k in REPLY if k in times), default=None)
+    def _event_at(self, email, kinds, campaign=None):
+        """Latest time of any of `kinds` on this person's emails; with campaign, only that campaign's emails."""
+        if campaign is None:
+            times = self.event_at.get(email.lower(), {})
+            return max((times[k] for k in kinds if k in times), default=None)
+        return max((r["event_at"][k] for r in self.sends(email) if r["campaign"] == campaign
+                    for k in kinds if k in r.get("event_at", {})), default=None)
+
+    def reply_at(self, email, campaign=None):
+        return self._event_at(email, REPLY, campaign)
+
+    def replied(self, email, within_days=None, campaign=None):
+        """A real reply (not an auto-reply). With campaign, only a reply to that campaign's emails."""
+        last = self.reply_at(email, campaign)
         if last is None:
             return False
         return within_days is None or self.now - last < within_days * 86400
@@ -197,8 +222,13 @@ class History:
     def bounced(self, email):
         return "BOUNCE_CANDIDATE" in self.events.get(email.lower(), set())
 
-    def auto_replied(self, email):
-        return "AUTO_REPLY" in self.events.get(email.lower(), set())
+    def auto_replied(self, email, campaign=None):
+        return self._event_at(email, {"AUTO_REPLY"}, campaign) is not None
+
+    def warm_reason(self, email):
+        """Why you're already talking to this person (a meeting, an opportunity, a relationship you set), or None."""
+        why = self.warm.get(email.lower())
+        return WARM[why] if why else None
 
     def last_first_email(self, email, exclude_campaign=None):
         """Latest first email (step 1, or any non-kit email) from another campaign."""

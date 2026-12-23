@@ -6,7 +6,7 @@ forward only:
   queue        in the campaign's people, nothing sent yet
   emailed      first email sent
   followed_up  any follow-up sent
-  replied      the reply watcher flagged a reply
+  replied      the reply watcher flagged a reply to one of this campaign's emails
   meeting      a meeting or registration was recorded
   opportunity  an opportunity was recorded
 A card you move stays put
@@ -31,6 +31,11 @@ def _ts(iso):
         return 0.0
 
 
+def _reply_at(steps, kinds=("REPLY_CANDIDATE", "REPLY_REVIEW")):
+    """Latest of `kinds` on this person's emails in one campaign ({step: record})."""
+    return max((r["event_at"][k] for r in steps.values() for k in kinds if k in r.get("event_at", {})), default=None)
+
+
 def _auto_events(email, steps, history, outcomes):
     """[(auto stage, at)] reached by this person, in AUTO order."""
     ev = [("queue", 0.0)]
@@ -41,8 +46,8 @@ def _auto_events(email, steps, history, outcomes):
         if len(ev) == 1:  # follow-up only (e.g. an imported follow-up to someone invited another way)
             ev.append(("emailed", min(fups)))
         ev.append(("followed_up", max(fups)))
-    times = history.event_at.get(email, {})
-    reply = max((times[k] for k in ("REPLY_CANDIDATE", "REPLY_REVIEW") if k in times), default=None)
+    # Only replies to this campaign's emails: a reply to another campaign belongs on that board.
+    reply = _reply_at(steps)
     if reply:
         ev.append(("replied", reply))
     for kind, stage in (("meeting", "meeting"), ("registered", "meeting"), ("opportunity", "opportunity")):
@@ -98,7 +103,7 @@ def compute(spec, board_state, aud, steps, history, outcomes, linkedin, now):
             "tier": p.get("tier"), "side": p.get("side"), "stage": stage, "stopped": stop,
             "since": since or None, "days": int((now - since) // 86400) if since else None,
             "last_step": sent_steps[-1] if sent_steps else None, "queued": any(not r["sent"] for r in s.values()),
-            "replied": history.replied(email), "auto_reply": history.auto_replied(email),
+            "replied": _reply_at(s) is not None, "auto_reply": _reply_at(s, ("AUTO_REPLY",)) is not None,
             "left_out": p.get("left_out"), "linkedin": li.get("status", "NONE"), "linkedin_url": li.get("url"),
             "manual": email in manual})
     order = {s["id"]: i for i, s in enumerate(stages)}
@@ -118,7 +123,11 @@ def timeline(email, steps, history, outcomes, manual_log):
                      (" sent" if r["sent"] else " queued"), "detail": r.get("subject")})
     names = {"REPLY_CANDIDATE": "Reply", "REPLY_REVIEW": "Reply (check)", "AUTO_REPLY": "Auto-reply",
              "BOUNCE_CANDIDATE": "Bounce"}
-    for kind, at in history.event_at.get(email, {}).items():
+    latest = {}
+    for r in steps.get(email, {}).values():
+        for kind, at in r.get("event_at", {}).items():
+            latest[kind] = max(latest.get(kind, 0), at)
+    for kind, at in latest.items():
         if kind in names:
             rows.append({"at": at, "what": names[kind], "detail": None})
     for o in outcomes:

@@ -151,8 +151,12 @@ silently ignored.
 
 Guardrails are hard blocks with no override: Salesforce opt-outs and deleted records, Snowflake
 employees, personal/disposable addresses, active or bounced Outreach sequences, the user's
-do-not-email list, bounces, replies in the last 60 days, and anyone who got a first email from
-this user in the last 28 days. If the user asks to include a blocked person, say no and why.
+do-not-email list, bounces, anyone who has ever replied to one of their emails (a reply never ages
+out), anyone they're already talking to (a meeting or opportunity logged on any board, or someone
+they marked Met virtually, Met in person or Close / champion), and anyone who got a first email from
+this user in the last 28 days. If the user asks to include a blocked person, say no and why. For
+people left out because they replied or you're talking to them, say how many and offer to list them:
+"These are people to follow up with personally."
 
 ## 3. Copy
 Write `variants` keyed by persona: `leader_technical`, `leader_business`, `ic_technical`,
@@ -177,16 +181,32 @@ Writing rules (the copy check enforces most; fix the copy instead of arguing wit
 - Leaders: outcome and a short question. Hands-on people: what it does and how to try it.
 - Don't promise features, dates or pricing.
 
+Subjects (the copy check warns on these too):
+- Say what's in it for them, specifically: "Store report calculations once in Snowflake", not
+  "Quick question", "Checking in", "Update" or "Touching base".
+- Under 60 characters (phones cut it off around there); 4 to 8 words is the sweet spot.
+- Never start a first email with "Re:" or "Fwd:" (the kit adds "Re:" to follow-ups itself; a
+  fake reply blocks the campaign).
+- Don't reuse a subject from one of their earlier campaigns; the app warns when one was already sent.
+
 Follow-ups (`followups`, up to the type's limit, `after_business_days` at least 3) go in the same
 thread as "Re: <subject>", only to people with no reply, bounce, auto-reply or unsubscribe. Keep each one
 or two sentences and add something new. A `default` follow-up version covers everyone.
 
-## 4. Check, publish and hand off
-1. `snowball-campaigns lint <id>`: fix every problem in `spec_problems` and each failed check. Fix
-   copy warnings (a long subject) yourself; tell the user in words about missing details under
-   `warnings` (for example "the invite has no start time yet").
-2. **Web app:** say "I'll put it in the Snowball app so you can see it. Nothing sends until you say
-   yes here." Then `snowball-campaigns publish <id>`. If it reports `still_needed` or `worth_adding`,
+## 4. Review, check, publish and hand off
+1. **Show the copy before anything goes in the app.** For the first email, offer 2 or 3 subject
+   lines with the question tool (your pick first, marked as the recommendation), then show each version
+   of the email as they'd read it: who it's for, the subject, and the body in plain text with
+   "Hi <First>!" and their sign-off. Then show each follow-up the same way. Ask: "Want any changes
+   before I put this in the app as a draft?" Change what they ask and show it again. Never put a
+   campaign in the app with copy they haven't seen here.
+2. `snowball-campaigns lint <id>`: fix every problem in `spec_problems` and each failed check. Fix
+   copy warnings (a long or generic subject) yourself and show the change; tell the user in words
+   about missing details under `warnings` (for example "the invite has no start time yet").
+3. **Web app:** say "I'll put it in the Snowball app as a draft so you can see it. Nothing is sent or
+   scheduled until you say yes here." Then `snowball-campaigns publish <id>`. The app shows it with a
+   **Draft** tag until the first email is approved; they can rename it there (double-click the name).
+   If it reports `still_needed` or `worth_adding`,
    say those in words. Then walk them through the campaign in the app. If this is their first
    campaign (or they ask), open it (`open <app address>/campaigns/<id>`, if you know the app address)
    and do Part 2 of snowball-campaigns-setup's tour, one part per reply. Otherwise, in short:
@@ -196,7 +216,8 @@ or two sentences and add something new. A `default` follow-up version covers eve
    yes (it schedules the follow-ups too). Never approve a campaign without that yes.
    **Without the app:** `snowball-campaigns readout <id>` writes a shareable page of who gets what and
    why; then use snowball-campaigns-send.
-3. Iterate on copy and audience until they're happy.
+4. Iterate on copy and audience until they're happy. After a change, run `snowball-campaigns pull <id>`
+   first (they may have renamed it in the app), then edit and publish again.
 
 ## Continue a campaign sent before the kit
 For emails already sent through safe-email-send (older Snowball campaigns, one-off sends):

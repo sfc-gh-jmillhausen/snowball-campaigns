@@ -426,8 +426,8 @@ def send_approved(sh, b, p):
                 blocked.append(why)
             elif any(x["campaign"] == s["id"] for x in h.sends(m["to"])):
                 blocked.append("Already sent in this campaign")
-        elif m["to"] in h.dne or h.replied(m["to"]) or h.bounced(m["to"]):
-            blocked.append("Replied, bounced or unsubscribed since the preview")
+        elif m["to"] in h.dne or h.replied(m["to"]) or h.bounced(m["to"]) or h.warm_reason(m["to"]):
+            blocked.append("Replied, bounced, unsubscribed or had a meeting logged since the preview")
     if blocked:
         raise KitError(f"{len(blocked)} people changed since you previewed ({blocked[0]}). Prepare a fresh batch.")
     clean = [{k: v for k, v in m.items() if k not in DISPLAY} for m in b["messages"]]
@@ -1012,6 +1012,11 @@ def publish_campaign(cid, sh=None):
     missing = specs.type_problems(local)
     sh = sh or Snowhouse(p)
     remote = (sh.call("SC_AGENT_CAMPAIGN", {"id": cid}) or {}).get("spec")
+    if remote and float(remote.get("renamed_at") or 0) > float(local.get("renamed_at") or 0):
+        # Renamed in the app since this copy was made: the app's name wins. To rename from chat,
+        # set "name" and "renamed_at" (now, epoch seconds) together.
+        local.update(name=remote.get("name") or local["name"], renamed_at=remote["renamed_at"])
+        specs.save(local)
     if remote:
         sent = {r["step"] for recs in History.load(p).campaign_steps(cid).values() for r in recs.values() if r["sent"]}
         done = max([specs.locked_steps(remote), *sent], default=0)

@@ -66,7 +66,9 @@ is scraped), and a pipeline board for each campaign.
 - Never anyone with a Salesforce email opt-out, a bounce in Outreach, or in an active Outreach sequence
 - Never Snowflake employees, personal or disposable addresses, or shared mailboxes (info@, admin@...)
 - Never anyone on your do-not-email list; an unsubscribe request adds them permanently
-- Never anyone who replied in the last 60 days
+- Never anyone who has replied to one of your emails, or who you're already talking to (a meeting or
+  opportunity logged, or someone you marked Met virtually, Met in person or Close / champion): they get a
+  personal note from you, not a campaign
 
 **How often** (these can be made stricter, never looser)
 

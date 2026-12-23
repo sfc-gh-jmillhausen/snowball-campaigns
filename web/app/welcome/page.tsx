@@ -257,7 +257,7 @@ function Connect({ data, book, onDone, busy }: { data: MeData; book: Owner[]; on
         {copied && <p className="muted small connect-note" role="status">Paste this into Cortex Code to set up your sender. You can enter the app now or come back later.</p>}
       </div>
       <div className="row connect-action">
-        <button className="primary" onClick={onDone} disabled={busy}>{connected ? 'Enter Snowball' : 'Enter app and connect later'}</button>
+        <button className="primary" onClick={onDone} disabled={busy}>{connected || copied ? 'Enter Snowball' : 'Enter app and connect later'}</button>
       </div>
       <p className="muted small connect-note">Once connected, Cortex Code can walk you through a practice email to your own inbox before your first real campaign.</p>
     </>

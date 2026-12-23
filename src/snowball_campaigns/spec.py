@@ -41,6 +41,8 @@ CAMPAIGN_TYPES = json.loads((Path(__file__).with_name("campaign_types.json")).re
 TYPE_DEFS = {t["id"]: t for t in CAMPAIGN_TYPES["types"]}
 LEGACY_TYPES = CAMPAIGN_TYPES["legacy"]
 TYPES = set(TYPE_DEFS)
+# A first email dressed up as a reply or forward. Follow-ups get "Re:" from the kit, never from the copy.
+FAKE_THREAD = re.compile(r"^\s*(re|fwd?)\s*:", re.I)
 SEGMENTS = {"customer", "prospect"}
 TIERS = {"ic", "leader"}
 SIDES = {"technical", "business"}
@@ -48,7 +50,7 @@ VARIANT_KEYS = {f"{t}_{s}" for t in TIERS for s in SIDES} | {"leader", "ic", "te
 # Every field the kit and the app read. Anything else is a typo or an invented field that would be
 # silently ignored (an account the user asked to leave out still getting the email), so it's an error.
 FIELDS = {"id", "name", "type", "theme", "cta", "links", "event", "send_on", "audience", "variants",
-          "followups", "created_at", "imported", "series"}
+          "followups", "created_at", "imported", "series", "renamed_at"}
 AUDIENCE_FIELDS = {"owners", "segments", "include_leads", "tiers", "sides", "accounts", "exclude_accounts",
                    "max_per_account"}
 EVENT_FIELDS = {"name", "date", "url", "time", "timezone", "where"}
@@ -206,6 +208,8 @@ def validate(spec, profile, *, need_copy=True):
                 continue
             if not str(v.get("subject", "")).strip():
                 p.append(f"variant {key}: subject missing")
+            elif FAKE_THREAD.match(str(v.get("subject"))):
+                p.append(f"variant {key}: the subject can't start with Re: or Fwd: (it would pass for a reply)")
             if not v.get("paragraphs"):
                 p.append(f"variant {key}: paragraphs missing")
     followups = spec.get("followups") or []

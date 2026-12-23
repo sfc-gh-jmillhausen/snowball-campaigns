@@ -5,6 +5,7 @@ import { ErrorNote, Shell, Stat } from '@/components/shell';
 import { api, createPrompt, pct, when } from '@/lib/client';
 import { copyText } from '@/lib/clipboard';
 import { typeLabel } from '@/lib/campaign-types';
+import { STATUS, type CampaignStatus } from '@/lib/campaign-status';
 import type { Profile } from '@/lib/db';
 import { keepPreviousData, type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -25,7 +26,8 @@ type Home = {
   replies: { email: string; at: number; name?: string; title?: string; account?: string; campaign: string | null }[];
   quiet: { email: string; last: number | null; relationship: string; name?: string; title?: string; account?: string }[];
   working: { job_id: string; kind: string; campaign_id: string; state: string }[];
-  campaigns: { id: string; name: string; type: string; event: { name: string; date: string } | null; versions: number; followups: number; stats: Stats }[];
+  campaigns: { id: string; name: string; type: string; event: { name: string; date: string } | null; versions: number; followups: number; stats: Stats;
+    status: CampaignStatus }[];
 };
 
 const KIND: Record<string, string> = { audience: 'Building the audience', batch: 'Preparing emails', test: 'Running a test', test_result: 'Checking test results', cancel: 'Cancelling' };
@@ -111,8 +113,14 @@ function CampaignCard({ c }: { c: Home['campaigns'][number] }) {
     <div className="card link" onClick={() => router.push(`/campaigns/${c.id}`)} role="link" tabIndex={0}
       onMouseEnter={() => prefetchCampaign(qc, c.id)} onFocus={() => prefetchCampaign(qc, c.id)}
       onKeyDown={(e) => e.key === 'Enter' && router.push(`/campaigns/${c.id}`)}>
-      <div className="row spread"><h3>{c.name}</h3><span className="pill info">{typeLabel(c.type)}</span></div>
-      <div className="muted small">{c.stats.last_sent ? `Last sent ${when(c.stats.last_sent)}` : c.versions ? 'Not sent yet' : 'Draft'}</div>
+      {/* Same layout on every card however long the name: name (two lines at most), then the tags. */}
+      <h3 className="card-title" title={c.name}>{c.name}</h3>
+      <div className="row tight card-tags">
+        <span className={STATUS[c.status].pill} title={STATUS[c.status].title}>{STATUS[c.status].label}</span>
+        <span className="pill info">{typeLabel(c.type)}</span>
+      </div>
+      <div className="muted small">{c.stats.last_sent ? `Last sent ${when(c.stats.last_sent)}`
+        : c.status === 'sending' ? 'Going out soon' : c.versions ? 'Nothing sent or scheduled' : 'No emails written yet'}</div>
       <div className="stats">
         <Stat value={c.stats.emailed.toLocaleString()} label="people" />
         <Stat value={c.stats.followed_up.toLocaleString()} label="followed up" />

@@ -80,6 +80,8 @@ def init(book=None, first_name=None, tests=None, verification_cache=None, signat
         raise KitError("Use your @snowflake.com address")
     save_profile(p)
     env = None
+    if p.get("email") and not (signature_html and signature_text) and not (config_dir() / "mail.env").exists():
+        signature_html, signature_text = _placeholder_signature(p)
     if p.get("email") and signature_html and signature_text:
         env = config_dir() / "mail.env"
         write_private(env, "\n".join([
@@ -98,6 +100,18 @@ def init(book=None, first_name=None, tests=None, verification_cache=None, signat
             "SAFE_EMAIL_VERIFICATION_MAX_AGE_DAYS=90", ""]))
     return {"profile": str(config_dir() / "profile.json"), "missing": missing, "sender_env_file": str(env) if env else None,
             "limits": p["limits"], "required_tests": p["required_tests"]}
+
+
+def _placeholder_signature(p):
+    """First setup on a Mac: name and email until `signature import` copies the real one from Gmail.
+    Written owner-only here, so setup never needs chmod (some managed Macs block it)."""
+    import html
+    paths = config_dir() / "signature.html", config_dir() / "signature.txt"
+    if not paths[0].exists():
+        write_private(paths[0], f"<div>{html.escape(p.get('name') or '')}<br>{html.escape(p['email'])}</div>\n")
+    if not paths[1].exists():
+        write_private(paths[1], f"{p.get('name') or ''}\n{p['email']}\n")
+    return paths
 
 
 def set_daily_cap(value):
@@ -222,7 +236,7 @@ HOSPITALITY = "'%suite%', '%tailgate%', '%dinner%', '%lunch%', '%happy hour%', '
 def ideas_sql(days=60, geo="NoAM"):
     p = load_profile()
     owners = ", ".join(audience.lit(o) for o in p["book"])
-    return {"events_sql": f"""SELECT SALESFORCE_CAMPAIGN_START_DATE_AT AS START_DATE, SALESFORCE_CAMPAIGN_TYPE_CATEGORY AS KIND,
+    out = {"events_sql": f"""SELECT SALESFORCE_CAMPAIGN_START_DATE_AT AS START_DATE, SALESFORCE_CAMPAIGN_TYPE_CATEGORY AS KIND,
   SALESFORCE_CAMPAIGN_NAME AS NAME, SALESFORCE_CAMPAIGN_CITY AS CITY, SALESFORCE_CAMPAIGN_PERSONA AS PERSONA,
   SALESFORCE_CAMPAIGN_REGISTRATION_PAGE_URL AS REGISTRATION_URL
 FROM SNOW_CERTIFIED.SALESFORCE_CAMPAIGN.DD_SALESFORCE_CAMPAIGN
@@ -263,6 +277,27 @@ GROUP BY 1
 HAVING (MAX(c.LAST_CONTACTED_DATE_C) IS NULL OR MAX(c.LAST_CONTACTED_DATE_C) < DATEADD(day, -60, CURRENT_DATE()))
   AND EMAILABLE >= 3
 ORDER BY MAX(c.LAST_CONTACTED_DATE_C) NULLS FIRST, EMAILABLE DESC LIMIT 40"""}
+    if p.get("state_schema"):
+        # The app's Ideas > New features in chat: release notes from the last 90 days (SC_FEATURES, refreshed
+        # weekly), each with how many accounts in the book already run what it builds on. Usage only picks
+        # who gets the idea; it never goes in an email.
+        out["features_sql"] = f"""WITH a AS (
+  SELECT SALESFORCE_ACCOUNT_ID AS ID, MAX(SALESFORCE_ACCOUNT_NAME) AS NAME FROM SALES.RAVEN.D_SALESFORCE_ACCOUNT_CUSTOMERS
+   WHERE IS_REVENUE_ACCOUNT AND SALESFORCE_OWNER_NAME IN ({owners}) GROUP BY 1),
+u AS (
+  SELECT c.SALESFORCE_ACCOUNT_ID AS ID, ANY_VALUE(a.NAME) AS NAME, c.FEATURE
+    FROM SNOW_CERTIFIED.SALESFORCE_ACCOUNT.FCT_SALESFORCE_ACCOUNT_PRODUCT_CATEGORY_CONSUMPTION c JOIN a ON a.ID = c.SALESFORCE_ACCOUNT_ID
+   WHERE c.DATE_AT >= DATEADD(day, -30, CURRENT_DATE()) AND c.CREDITS_TOTAL > 0
+   GROUP BY c.SALESFORCE_ACCOUNT_ID, c.FEATURE),
+f AS (
+  SELECT URL, TITLE, RELEASED, STATUS, CATEGORY, SUMMARY, t.value::STRING AS FEATURE
+    FROM {p["state_schema"]}.SC_FEATURES, LATERAL FLATTEN(INPUT => TELEMETRY, OUTER => TRUE) t
+   WHERE STATUS <> 'Update' AND RELEASED >= DATEADD(day, -90, CURRENT_DATE()))
+SELECT f.TITLE, f.URL, TO_CHAR(f.RELEASED, 'YYYY-MM-DD') AS RELEASED, f.STATUS, f.CATEGORY, f.SUMMARY,
+  COUNT(DISTINCT u.ID) AS ACCOUNTS, ARRAY_SLICE(ARRAY_AGG(DISTINCT u.NAME), 0, 8) AS SOME_ACCOUNTS
+FROM f LEFT JOIN u ON u.FEATURE = f.FEATURE
+GROUP BY ALL ORDER BY ACCOUNTS DESC, RELEASED DESC LIMIT 25"""
+    return out
 
 
 # audience --------------------------------------------------------------------
@@ -542,8 +577,8 @@ def _status(s, p, h):
             for x in held))}
     people = set(steps)
     return {"campaign": s["name"], "audience": len(aud["included"]), "steps": by_step,
-            "replied": sum(h.replied(m) for m in people), "bounced": sum(h.bounced(m) for m in people),
-            "auto_replies": sum(h.auto_replied(m) for m in people), "followups": nxt}
+            "replied": sum(h.replied(m, campaign=s["id"]) for m in people), "bounced": sum(h.bounced(m) for m in people),
+            "auto_replies": sum(h.auto_replied(m, campaign=s["id"]) for m in people), "followups": nxt}
 
 
 def replies(cid):
@@ -551,10 +586,12 @@ def replies(cid):
     h = History.load(p)
     people = {x["email"]: x for x in (specs.read_json(cid, "audience.json") or {}).get("included", [])}
     rows = []
-    for email in h.campaign_steps(s["id"]):
-        kinds = h.events.get(email, set())
-        times = h.event_at.get(email, {})
-        for kind in sorted(kinds & {"REPLY_CANDIDATE", "REPLY_REVIEW", "AUTO_REPLY", "BOUNCE_CANDIDATE"}):
+    for email, recs in h.campaign_steps(s["id"]).items():
+        times = {}  # this campaign's emails only; a reply to another campaign is listed there
+        for r in recs.values():
+            for kind, at in r.get("event_at", {}).items():
+                times[kind] = max(times.get(kind, 0), at)
+        for kind in sorted(set(times) & {"REPLY_CANDIDATE", "REPLY_REVIEW", "AUTO_REPLY", "BOUNCE_CANDIDATE"}):
             x = people.get(email, {})
             rows.append({"email": email, "name": f"{x.get('first', '')} {x.get('last') or ''}".strip(),
                          "account": x.get("account"), "event": kind,

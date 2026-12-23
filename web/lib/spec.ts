@@ -29,7 +29,16 @@ export type Spec = {
   created_at?: string;
   imported?: { steps_sent?: number; [k: string]: unknown };
   series?: Series | null;      // follow-up copy approved to send on schedule (set from Cortex Code; the app only clears it)
+  renamed_at?: number;         // epoch seconds of the last rename in the app; the kit keeps the app's name after it
 };
+
+export const MAX_NAME = 120;
+
+/** A campaign name as typed: spaces tidied, control characters dropped. '' when there's nothing left or it's too long. */
+export function cleanName(raw: unknown): string {
+  const name = String(raw ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  return name.length <= MAX_NAME ? name : '';
+}
 
 export { TYPE_IDS as TYPES } from '@/lib/campaign-types';
 export const SEGMENTS = ['customer', 'prospect'] as const;
@@ -73,6 +82,9 @@ export function lockedSteps(spec: Spec): number {
   return Number(spec.imported?.steps_sent ?? 0);
 }
 
+/** A first email dressed up as a reply or forward (spec.FAKE_THREAD). Follow-ups get "Re:" from the kit. */
+const FAKE_THREAD = /^\s*(re|fwd?)\s*:/i;
+
 export function validate(spec: Spec, limits: Limits, needCopy = true): string[] {
   const p: string[] = [];
   if (!TYPE_IDS.includes(normalType(spec.type))) p.push(`Pick a type: ${CAMPAIGN_TYPES.map((t) => t.label).join(', ')}`);
@@ -92,6 +104,7 @@ export function validate(spec: Spec, limits: Limits, needCopy = true): string[] 
       if (!(VARIANT_KEYS as readonly string[]).includes(key)) p.push(`Unknown version "${key}"`);
       if (v.locked) continue;
       if (!String(v.subject ?? '').trim()) p.push(`${VARIANT_LABELS[key] ?? key}: subject missing`);
+      else if (FAKE_THREAD.test(String(v.subject))) p.push(`${VARIANT_LABELS[key] ?? key}: the subject can’t start with Re: or Fwd: (it would pass for a reply)`);
       if (!v.paragraphs?.length) p.push(`${VARIANT_LABELS[key] ?? key}: body missing`);
     }
   }

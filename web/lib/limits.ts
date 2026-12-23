@@ -4,7 +4,8 @@ export const LIMITS = {
   max_followups: { def: 3, floor: 0, ceiling: 3 },
   followup_gap_business_days: { def: 3, floor: 3, ceiling: null },
   daily_cap: { def: 300, floor: 1, ceiling: 1000 },
-  max_per_account: { def: 25, floor: 1, ceiling: null },
+  // More people per account is looser, so 25 is a ceiling too: a saved 300 comes back as 25.
+  max_per_account: { def: 25, floor: 1, ceiling: 25 },
 } as const;
 
 export type LimitKey = keyof typeof LIMITS;

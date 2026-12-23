@@ -11,6 +11,10 @@ describe('limits only get stricter', () => {
   it('keeps stricter values', () => {
     expect(clampLimits({ campaign_gap_days: 35, daily_cap: 100 })).toMatchObject({ campaign_gap_days: 35, daily_cap: 100 });
   });
+  it('caps people per account at 25, since more is looser', () => {
+    expect(clampLimits({ max_per_account: 300 }).max_per_account).toBe(25);
+    expect(clampLimits({ max_per_account: 10 }).max_per_account).toBe(10);
+  });
   it('defaults junk', () => {
     expect(clampLimits({ daily_cap: 'lots' })).toMatchObject({ daily_cap: 300, max_per_account: 25 });
   });

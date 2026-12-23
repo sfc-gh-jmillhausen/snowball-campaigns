@@ -18,8 +18,8 @@ copy a ready request into chat. If the user came from there, build from that req
 
 ## Gather (read-only)
 1. `snowball-campaigns doctor` (stop and run setup if there's no profile).
-2. `snowball-campaigns ideas-sql --days 60` prints three queries. Run the ones that fit what the user
-   asked for (all three when they have no preference) with the Snowflake SQL tool:
+2. `snowball-campaigns ideas-sql --days 60` prints the idea queries. Run the ones that fit what the user
+   asked for (all of them when they have no preference) with the Snowflake SQL tool:
    - `events_sql`: upcoming public events and webinars with registration links. Customer-only,
      partner, user-group and invite-only hospitality (suites, games, dinners, retreats) events, LinkedIn
      posts and stale links are already left out. Prefer events in the book's cities and webinars
@@ -28,11 +28,15 @@ copy a ready request into chat. If the user came from there, build from that req
    - `quiet_sql`: customer accounts nobody has contacted in 60+ days (Salesforce last contact), with
      how many people there can be emailed (at least 3) and how many are leaders, quietest first:
      Check-in ideas. If it fails for access, say the app's Accounts to re-engage has them.
-3. New features: when the user wants a Product update, point them at the app's Ideas, New features
-   (each feature with the accounts already running what it builds on). In chat, search the Snowflake
+   - `features_sql` (with the app): new GA and preview features from the last 90 days, each with how
+     many accounts in the book already run what it builds on (`ACCOUNTS`, a few names in
+     `SOME_ACCOUNTS`): the same matching as the app's Ideas, New features. Lead with features that
+     match the most accounts, and say which accounts. If it fails for access, use step 3.
+3. New features without `features_sql` (no app, or it failed): point them at the app's Ideas, New
+   features. In chat, search the Snowflake
    documentation (the docs search tool, "release notes <month> <year>") for the last 30 days and pick
    GA or public preview features that fit the book's roles. Only public, linkable features; give each
-   idea its docs link.
+   idea its docs link, and say it isn't matched to their accounts yet.
 4. Product usage, when the user has access to it in Snowhouse or names a signal (a migration, an AI
    project): use it only to choose which accounts and people get an idea. Never put it in the copy:
    emails must not say "we noticed", quote or hint at their usage, spend or consumption (the copy check blocks it).

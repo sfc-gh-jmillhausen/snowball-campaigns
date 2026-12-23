@@ -32,7 +32,7 @@ Two ways to use it:
 | Follow-ups per campaign | 3 max, at least 3 business days apart, same thread, stop on reply/bounce/auto-reply |
 | Emails per mailbox | 300 per 24h by default (adjustable up to 1,000), weekdays 9 to 5 |
 | People per account per campaign | 25 (leaders first) |
-| Always blocked | Salesforce opt-outs, deleted records, active/bounced Outreach sequences, unsubscribes, bounces, replies in the last 60 days, personal/disposable addresses, Snowflake employees |
+| Always blocked | Salesforce opt-outs, deleted records, active/bounced Outreach sequences, unsubscribes, bounces, anyone who ever replied, anyone you're already talking to (a meeting or opportunity logged, or Met virtually / Met in person / Close / champion), personal/disposable addresses, Snowflake employees |
 | Before any send | Verified recipient address and lint pass on the current copy; mail-tester and GlockApps are optional spot checks |
 
 Emails read as personal notes: no unsubscribe line or postal address in the body. Each carries a `List-Unsubscribe` header, and anyone who replies asking to stop goes on the do-not-email list.

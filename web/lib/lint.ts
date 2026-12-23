@@ -21,6 +21,10 @@ const ACRONYMS = new Set(['AI', 'ML', 'SQL', 'BI', 'AWS', 'GCP', 'API', 'CEO', '
   'FAQ', 'PDF', 'SaaS', 'CSV', 'JSON', 'MCP', 'GPU', 'CPU', 'OK', 'Q&A', 'AM', 'PM', 'DBT', 'IAM']);
 const MAX_LINKS = 3;
 const MAX_WORDS = 180;
+const MAX_SUBJECT = 60; // phones cut the subject off around here
+// Subjects that say nothing about what's inside: anywhere in the subject, or the whole subject.
+const GENERIC = /\b(quick question|touching base|circling back|just checking in|reaching out|quick chat)\b/i;
+const VAGUE = /^(hi|hello|hey|update|quick update|news|checking in|following up)\W*$/i;
 
 function pyRepr(s: string): string {
   return s.includes("'") && !s.includes('"') ? `"${s}"` : `'${s.replace(/'/g, "\\'")}'`;
@@ -51,7 +55,10 @@ export function checkMessage(subject: string, text: string, html: string): LintI
   const letters = subject.replace(/[^A-Za-z]/g, '');
   if (subject.includes('!') || (letters && subject === subject.toUpperCase() && subject.length > 4))
     out.push(['error', 'subject: no exclamation marks or ALL CAPS']);
-  if (subject.length > 70) out.push(['warn', `subject is ${subject.length} characters; keep it under 70`]);
+  if (subject.length > MAX_SUBJECT) out.push(['warn', `subject is ${subject.length} characters; phones cut it off around ${MAX_SUBJECT}`]);
+  const topic = subject.replace(/^(\s*re:\s*)+/i, '');
+  const g = topic.match(GENERIC) ?? topic.match(VAGUE);
+  if (g) out.push(['warn', `subject: generic (${pyRepr(g[0].trim())}); say what's in it for them`]);
   const caps = (text.match(/\b[A-Z]{3,}\b/g) ?? []).filter((w) => !ACRONYMS.has(w));
   if (caps.length > 2) out.push(['warn', `ALL CAPS words: ${[...new Set(caps)].sort().slice(0, 5).join(', ')}`]);
   const bangs = text.split('!').length - 2;

@@ -163,6 +163,27 @@ def test_publish_sends_new_campaigns_and_keeps_app_approvals(tmp_path, monkeypat
     assert agent.publish_campaign(s["id"], sh)["new"] is False
 
 
+def test_publish_keeps_a_name_changed_in_the_app(tmp_path, monkeypatch):
+    import copy
+    from snowball_campaigns import spec as specs
+    s, p = _series_campaign(tmp_path, monkeypatch)
+    monkeypatch.setattr(agent, "load_profile", lambda: p)
+    monkeypatch.setattr(agent.History, "load", staticmethod(lambda p: type("H", (), {"campaign_steps": lambda self, cid: {}})()))
+    specs.save(s)
+    remote = {**copy.deepcopy(s), "name": "Renamed in the app", "renamed_at": 1797960000}
+    sh = FakeSh(remote)
+    agent.publish_campaign(s["id"], sh)
+    assert sh.pushed[0]["campaign_updates"][0]["name"] == "Renamed in the app"
+    assert specs.load(s["id"])["name"] == "Renamed in the app"  # the local copy follows
+    # A rename from chat after that (name and renamed_at together) wins the next time.
+    local = specs.load(s["id"])
+    local.update(name="Renamed in chat", renamed_at=1797970000)
+    specs.save(local)
+    sh = FakeSh(remote)
+    agent.publish_campaign(s["id"], sh)
+    assert sh.pushed[0]["campaign_updates"][0]["name"] == "Renamed in chat"
+
+
 def test_publish_refuses_changes_to_a_step_that_went_out(tmp_path, monkeypatch):
     import copy
     import pytest

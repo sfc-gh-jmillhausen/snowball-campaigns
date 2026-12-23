@@ -1,7 +1,8 @@
 """Follow-up rules: max 3 per campaign, at least 3 business days apart, same thread.
 
 A person gets step N only if they got step N-1, the gap has passed, and since then
-there was no reply, bounce, auto-reply, unsubscribe or do-not-email entry.
+there was no reply, bounce, auto-reply, unsubscribe or do-not-email entry, and nobody logged a
+meeting or opportunity with them or marked them as someone you've met.
 """
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -47,6 +48,8 @@ def followup_candidates(spec, step, history, profile, now, audience):
             why = "Replied"
         elif history.bounced(email):
             why = "Bounced"
+        elif history.warm_reason(email):
+            why = f"{history.warm_reason(email)}; follow up personally"
         elif history.auto_replied(email):
             why = "Auto-reply (out of office or left); check by hand"
         else:

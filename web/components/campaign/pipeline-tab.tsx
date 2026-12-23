@@ -7,6 +7,7 @@ import { api } from '@/lib/client';
 import type { Card } from '@/lib/board';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
+import { PersonDrawerByEmail } from '@/components/person-drawer';
 
 const PAGE = 50;
 
@@ -23,6 +24,10 @@ export function PipelineTab({ id }: { id: string }) {
   const [side, setSide] = useState('');
   const [term, setTerm] = useState('');
   const [more, setMore] = useState<Record<string, number>>({});
+  // Click a card to open the person (the same drawer as Relationships); tick its box, or ⌘/Ctrl/Shift-click,
+  // to select several and move them together.
+  const [open, setOpen] = useState<{ email: string; name: string } | null>(null);
+  const toggle = (email: string) => setPicked((p) => { const n = new Set(p); if (n.has(email)) n.delete(email); else n.add(email); return n; });
   const move = useMutation({
     mutationFn: ({ emails, stage }: { emails: string[]; stage: string }) => api(`/api/campaigns/${id}/board`, { body: { emails, stage } }),
     // Move the cards right away; the save and the reload happen behind it.
@@ -48,6 +53,14 @@ export function PipelineTab({ id }: { id: string }) {
     for (const c of cards ?? []) if (c.account) m.set(c.account, (m.get(c.account) ?? 0) + 1);
     return [...m].sort((a, b) => a[0].localeCompare(b[0])).map(([name, n]) => ({ id: name, name, n }));
   }, [cards]);
+  // Name the "everyone" choice by who's actually here, so a technical-only campaign doesn't read
+  // "Technical and business"; a filter with only one kind of person has nothing to choose.
+  const kinds = useMemo(() => ({
+    tiers: new Set((cards ?? []).map((c) => c.tier).filter(Boolean)),
+    sides: new Set((cards ?? []).map((c) => c.side).filter(Boolean)),
+  }), [cards]);
+  const allTiers = kinds.tiers.size === 1 ? (kinds.tiers.has('leader') ? 'Leaders' : 'Individual contributors') : 'All levels';
+  const allSides = kinds.sides.size === 1 ? (kinds.sides.has('technical') ? 'Technical' : 'Business') : 'Technical and business';
   const shown = useMemo(() => (cards ?? []).filter((c) => (!picks.length || picks.includes(c.account))
     && (!tier || c.tier === tier) && (!side || c.side === side)
     && (!term || `${c.name} ${c.title ?? ''} ${c.account} ${c.email}`.toLowerCase().includes(term.toLowerCase()))), [cards, picks, tier, side, term]);
@@ -64,13 +77,13 @@ export function PipelineTab({ id }: { id: string }) {
       <div className="filters-bar">
         <div className="row tight">
           <MultiSelect label="Accounts" all={`All accounts (${accounts.length})`} options={accounts} value={picks} onChange={setAccounts} />
-          <select aria-label="Level" value={tier} onChange={(e) => setTier(e.target.value)}>
-            <option value="">All levels</option>
+          <select aria-label="Level" value={tier} disabled={kinds.tiers.size < 2 && !tier} onChange={(e) => setTier(e.target.value)}>
+            <option value="">{allTiers}</option>
             <option value="leader">Leaders</option>
             <option value="ic">Individual contributors</option>
           </select>
-          <select aria-label="Technical or business" value={side} onChange={(e) => setSide(e.target.value)}>
-            <option value="">Technical and business</option>
+          <select aria-label="Technical or business" value={side} disabled={kinds.sides.size < 2 && !side} onChange={(e) => setSide(e.target.value)}>
+            <option value="">{allSides}</option>
             <option value="technical">Technical</option>
             <option value="business">Business</option>
           </select>
@@ -80,6 +93,9 @@ export function PipelineTab({ id }: { id: string }) {
           )}
         </div>
       </div>
+      {picked.size === 0 && (
+        <p className="muted small board-hint">Click someone for their details. Tick the box on a card (or ⌘-click) to select several and move them.</p>
+      )}
       {picked.size > 0 && (
         <div className="bulk row">
           <span>{picked.size} selected, move to</span>
@@ -91,7 +107,7 @@ export function PipelineTab({ id }: { id: string }) {
         </div>
       )}
       <ErrorNote error={move.error} />
-      <div className="board">
+      <div className={`board ${picked.size ? 'picking' : ''}`}>
         {cols.map((s) => {
           const droppable = s.id !== 'stopped' && data.stages.some((x) => x.id === s.id);
           return (
@@ -110,7 +126,8 @@ export function PipelineTab({ id }: { id: string }) {
               {shown.filter((c) => c.stage === s.id).slice(0, more[s.id] ?? PAGE).map((c) => {
                 const on = picked.has(c.email);
                 return (
-                  <div key={c.email} className={`bcard ${dragging?.includes(c.email) ? 'dragging' : ''}`} role="button" tabIndex={0} aria-pressed={on}
+                  <div key={c.email} className={`bcard ${on ? 'picked' : ''} ${dragging?.includes(c.email) ? 'dragging' : ''}`} role="button" tabIndex={0}
+                    aria-label={`${c.name}: open details`}
                     style={on ? { borderColor: 'var(--accent)', boxShadow: '0 0 0 2px #bfe6f7' } : undefined}
                     draggable onDragStart={(e) => {
                       e.dataTransfer.setData('text/plain', c.email);
@@ -118,7 +135,14 @@ export function PipelineTab({ id }: { id: string }) {
                       setDragging(on ? [...picked] : [c.email]);
                     }}
                     onDragEnd={() => { setDragging(null); setOver(null); }}
-                    onClick={() => setPicked((p) => { const n = new Set(p); if (n.has(c.email)) n.delete(c.email); else n.add(c.email); return n; })}>
+                    onClick={(e) => (e.metaKey || e.ctrlKey || e.shiftKey ? toggle(c.email) : setOpen({ email: c.email, name: c.name }))}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === 'Enter') setOpen({ email: c.email, name: c.name });
+                      if (e.key === ' ') { e.preventDefault(); toggle(c.email); }
+                    }}>
+                    <input type="checkbox" className="bcard-check" checked={on} aria-label={`Select ${c.name}`}
+                      onClick={(e) => e.stopPropagation()} onChange={() => toggle(c.email)} />
                     <b className="ellip" style={{ display: 'block' }}>{c.name}</b>
                     <div className="small muted ellip">{c.title}{c.title && c.account ? ' | ' : ''}{c.account}</div>
                     <div className="row tight" style={{ marginTop: 4 }}>
@@ -141,6 +165,7 @@ export function PipelineTab({ id }: { id: string }) {
           );
         })}
       </div>
+      {open && <PersonDrawerByEmail email={open.email} name={open.name} onClose={() => setOpen(null)} />}
     </>
   );
 }

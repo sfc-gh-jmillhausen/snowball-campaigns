@@ -2,6 +2,7 @@
 
 import { ErrorNote } from '@/components/shell';
 import { OPEN, type Detail } from '@/components/campaign/types';
+import { APPROVED_BATCH } from '@/lib/campaign-status';
 import { api, changePrompt, followupsPrompt, sendPrompt, when } from '@/lib/client';
 import { copyText } from '@/lib/clipboard';
 import { addBusinessDays } from '@/lib/series';
@@ -36,6 +37,8 @@ export function Schedule({ d, go, part }: { d: Detail; go: (tab: string) => void
   // Follow-ups that haven't gone to anyone yet and aren't approved (e.g. after Stop).
   const unscheduled = steps.some((n) => d.followup_approval[String(n)] === 'none' && !d.stats.by_step[String(n)]?.sent);
   const sentFirst = d.stats.by_step['1']?.sent ?? 0;
+  // Approved in Cortex Code and on its way: no longer a draft, even before the first one lands.
+  const firstGoing = !sentFirst && (d.stats.queued > 0 || campaignBatches.some((b) => b.step === 1 && APPROVED_BATCH.includes(b.state)));
 
   const status = (n: number): string => {
     const st = d.stats.by_step[String(n)];
@@ -65,8 +68,10 @@ export function Schedule({ d, go, part }: { d: Detail; go: (tab: string) => void
       <button className="go" onClick={() => go('details')}>Review it</button>{' '}
       {ask('followups', followupsPrompt(d.spec.name, d.spec.id))}</>
   );
+  else if (firstGoing) action = <>Approved: the first emails go out from your Gmail on weekdays, 9 to 5, up to your daily limit.</>;
   else if (!sentFirst || moreFirst > 0) action = (
-    <>{sentFirst ? `${moreFirst} more people are waiting (daily limit).` : 'Everything is ready.'}{' '}
+    <>{sentFirst ? `${moreFirst} more people are waiting (daily limit).`
+      : <><b>Draft:</b> nothing sent or scheduled. When you&apos;re ready to send,</>}{' '}
       {ask('send', sendPrompt(d.spec.name, d.spec.id))}
       <span className="muted small"> Cortex Code shows you every email and sends only when you say yes.</span></>
   );

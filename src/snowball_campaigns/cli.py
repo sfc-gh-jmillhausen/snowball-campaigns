@@ -146,7 +146,11 @@ def dispatch(a):
         if a.action == "run":
             return agent.run()
         if a.action == "once":
-            out = agent.once(agent.Snowhouse(service.load_profile()), agent.load_state(), {})
+            # Progress on stderr (stdout stays one JSON line): a browser sign-in can sit for minutes unseen.
+            print("Signing in to Snowhouse. If a browser tab opened, finish signing in there.", file=sys.stderr, flush=True)
+            sh = agent.Snowhouse(service.load_profile())
+            print("Signed in. Checking in with the Snowball app and syncing your history...", file=sys.stderr, flush=True)
+            out = agent.once(sh, agent.load_state(), {})
             agent.clear_sign_in()  # signed in here, so the background sender can stop waiting
             return {k: (len(v) if isinstance(v, list) else v) for k, v in out.items()}
         if a.action == "migrate":

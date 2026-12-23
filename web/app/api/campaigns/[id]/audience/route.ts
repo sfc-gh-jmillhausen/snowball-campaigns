@@ -32,7 +32,9 @@ export const GET = route<{ id: string }>(async ({ me, params }) => {
     // The audience build stores its own result; fall back to it when the sender hasn't synced one.
     const status = (c?.STATUS as string | undefined) ?? p.zerobounce;
     const age = c ? Number(c.AGE) : p.zerobounce ? 0 : null;
-    const o = h.outcome(email);
+    // Progress is about this campaign; how well you know them is about every campaign.
+    const o = h.outcome(email, params.id);
+    const ever = h.outcome(email);
     const mine = [...(steps.get(email)?.values() ?? [])];
     const sentSteps = mine.filter((s) => s.sent).map((s) => s.step);
     const last = (h.byEmail.get(email) ?? []).filter((s) => s.sent).reduce((m, s) => Math.max(m, s.at), 0);
@@ -40,7 +42,7 @@ export const GET = route<{ id: string }>(async ({ me, params }) => {
       : sentSteps.length ? (Math.max(...sentSteps) === 1 ? 'First email sent' : `Follow-up ${Math.max(...sentSteps) - 1} sent`)
       : mine.some((s) => !s.sent) ? 'Queued' : 'Not emailed yet';
     return { ...p, version_label: label(p), email_check: emailCheck(status, age),
-      relationship: REL[rel.of(email, o.replied)], progress, last_emailed: last || null };
+      relationship: REL[rel.of(email, ever.replied)], progress, last_emailed: last || null };
   });
   return { audience: { ...data, included }, loaded_at: rows[0].LOADED_AT };
 });

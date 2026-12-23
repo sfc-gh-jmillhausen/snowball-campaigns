@@ -25,6 +25,10 @@ ACRONYMS = {"AI", "ML", "SQL", "BI", "AWS", "GCP", "API", "CEO", "CTO", "CIO", "
             "FAQ", "PDF", "SaaS", "CSV", "JSON", "MCP", "GPU", "CPU", "OK", "Q&A", "AM", "PM", "DBT", "IAM"}
 MAX_LINKS = 3
 MAX_WORDS = 180
+MAX_SUBJECT = 60  # phones cut the subject off around here
+# Subjects that say nothing about what's inside: anywhere in the subject, or the whole subject.
+GENERIC = re.compile(r"\b(quick question|touching base|circling back|just checking in|reaching out|quick chat)\b", re.I)
+VAGUE = re.compile(r"^(hi|hello|hey|update|quick update|news|checking in|following up)\W*$", re.I)
 
 
 def check_message(subject, text, html_body):
@@ -50,8 +54,12 @@ def check_message(subject, text, html_body):
             out.append(("error", f"link shorteners hurt deliverability: {url}"))
     if "!" in subject or (subject.isupper() and len(subject) > 4):
         out.append(("error", "subject: no exclamation marks or ALL CAPS"))
-    if len(subject) > 70:
-        out.append(("warn", f"subject is {len(subject)} characters; keep it under 70"))
+    if len(subject) > MAX_SUBJECT:
+        out.append(("warn", f"subject is {len(subject)} characters; phones cut it off around {MAX_SUBJECT}"))
+    topic = re.sub(r"^(\s*re:\s*)+", "", subject, flags=re.I)
+    m = GENERIC.search(topic) or VAGUE.match(topic)
+    if m:
+        out.append(("warn", f"subject: generic ({m.group(0).strip()!r}); say what's in it for them"))
     caps = [w for w in re.findall(r"\b[A-Z]{3,}\b", text) if w not in ACRONYMS]
     if len(caps) > 2:
         out.append(("warn", f"ALL CAPS words: {', '.join(sorted(set(caps))[:5])}"))

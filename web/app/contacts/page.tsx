@@ -5,9 +5,10 @@ import { Loader } from '@/components/loader';
 import { MultiSelect } from '@/components/multi-select';
 import { ErrorNote, Shell } from '@/components/shell';
 import {
-  ACTIVITY, activityOf, contactHref, type Activity, EmailHistory, Highlights, LastContactedEditor, LI, LinkedInEditor, Notes, PersonHead,
-  REL_LABEL, REL_TONE, RelationshipEditor, STAGE_LABEL, useContacts, type Contact, type Edit,
+  ACTIVITY, activityOf, contactHref, type Activity, LI, PersonHead,
+  REL_LABEL, REL_TONE, STAGE_LABEL, useContacts, type Contact,
 } from '@/components/contact';
+import { PersonDrawer } from '@/components/person-drawer';
 import { when } from '@/lib/client';
 import { LEVELS, RELATIONSHIPS, type Relationship, type Stage } from '@/lib/contacts';
 import Link from 'next/link';
@@ -93,7 +94,7 @@ export default function ContactsPage() {
             : <List people={shown} onOpen={setOpen} />}
         </>
       )}
-      {person && <Panel c={person} onClose={() => setOpen(null)} onEdit={(b) => edit.mutate({ email: person.email, ...b })} />}
+      {person && <PersonDrawer c={person} onClose={() => setOpen(null)} onEdit={(b) => edit.mutate({ email: person.email, ...b })} />}
     </Shell>
   );
 }
@@ -172,43 +173,4 @@ function List({ people, onOpen }: { people: Contact[]; onOpen: (email: string) =
     { key: 'last', label: 'Last contacted', filter: 'none', value: (c) => (c.last_contacted ? when(c.last_contacted) : 'Never') },
   ];
   return <FilterTable rows={people} cols={cols} rowKey={(c) => c.email} onRow={(c) => onOpen(c.email)} />;
-}
-
-/** Everything about one person, editable. Saves to your Snowball notes; nothing goes to Salesforce.
- *  Drag the left edge to resize; the width is remembered on this browser. */
-function Panel({ c, onClose, onEdit }: { c: Contact; onClose: () => void; onEdit: (b: Omit<Edit, 'email'>) => void }) {
-  const [width, setWidth] = useState(460);
-  useEffect(() => { const w = Number(localStorage.getItem('sc-drawer-width')); if (w >= 360 && w <= 1000) setWidth(w); }, []);
-  useEffect(() => { const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc); }, [onClose]);
-  const resize = (e: React.PointerEvent) => {
-    e.preventDefault();
-    const move = (ev: PointerEvent) => setWidth(Math.round(Math.min(Math.max(window.innerWidth - ev.clientX, 360), Math.min(1000, window.innerWidth - 40))));
-    const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      document.body.classList.remove('resizing');
-      setWidth((w) => { localStorage.setItem('sc-drawer-width', String(w)); return w; });
-    };
-    document.body.classList.add('resizing');
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  };
-  return (
-    <>
-      <div className="drawer-scrim" onClick={onClose} />
-      <aside className="drawer" aria-label={c.name} style={{ width }}>
-        <div className="drawer-handle" role="separator" aria-orientation="vertical" aria-label="Resize panel" title="Drag to resize" onPointerDown={resize} />
-        <header className="drawer-head">
-          <PersonHead c={c} full />
-          <button className="icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)">×</button>
-        </header>
-        <Highlights c={c} calls={null} compact />
-        <Notes key={c.email} c={c} onEdit={onEdit} />
-        <RelationshipEditor c={c} onEdit={onEdit} />
-        <LinkedInEditor c={c} onEdit={onEdit} />
-        <LastContactedEditor c={c} onEdit={onEdit} />
-        <EmailHistory c={c} />
-      </aside>
-    </>
-  );
 }

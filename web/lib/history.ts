@@ -87,9 +87,14 @@ export class History {
     return out;
   }
 
-  outcome(email: string): { replied: boolean; bounced: boolean; auto: boolean } {
-    const ev = new Set((this.byEmail.get(email) ?? []).flatMap((r) => [...r.events]));
-    return { replied: [...REPLY].some((k) => ev.has(k)), bounced: ev.has('BOUNCE_CANDIDATE'), auto: ev.has('AUTO_REPLY') };
+  /** Replied and auto-replied: with `campaign`, only to that campaign's emails (a reply to another
+   *  campaign belongs on that one). Bounced is about the address, so it counts from any email. */
+  outcome(email: string, campaign?: string): { replied: boolean; bounced: boolean; auto: boolean } {
+    const all = this.byEmail.get(email) ?? [];
+    const mine = campaign === undefined ? all : all.filter((r) => r.campaign === campaign);
+    const ev = new Set(mine.flatMap((r) => [...r.events]));
+    const bounced = all.some((r) => r.events.has('BOUNCE_CANDIDATE'));
+    return { replied: [...REPLY].some((k) => ev.has(k)), bounced, auto: ev.has('AUTO_REPLY') };
   }
 }
 
@@ -119,7 +124,7 @@ export function campaignStats(h: History, id: string, since = 0): CampaignStats 
     if (sentAny) s.emailed++;
     else s.queued++;
     if ([...recs.keys()].some((n) => n > 1 && recs.get(n)!.sent)) s.followed_up++;
-    const o = h.outcome(email);
+    const o = h.outcome(email, id);
     if (o.replied) s.replied++;
     if (o.bounced) s.bounced++;
   }

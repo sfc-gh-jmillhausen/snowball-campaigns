@@ -73,10 +73,7 @@ Number these steps for yourself only; never show step numbers.
    If a Mac window asks for the login password to let Python use a saved Snowflake sign-in
    ("com.snowflake.connector.python"), tell them to click Deny: Snowball keeps its own sign-in and doesn't
    need that one (another Snowflake tool saved it).
-2. **Profile.** First write placeholder signature files (private, `chmod 600`):
-   `~/.config/snowball-campaigns/signature.txt` with their name and email on two lines, and
-   `~/.config/snowball-campaigns/signature.html` with `<div>Name<br>email</div>`. The real one comes in step 4.
-   Find the Snowhouse connection with `snowball-campaigns connections` (its `snowhouse` name; it reads
+2. **Profile.** Find the Snowhouse connection with `snowball-campaigns connections` (its `snowhouse` name; it reads
    the saved settings, no sign-in). If there's none, stop and say: "This Mac doesn't have a Snowhouse
    connection yet. Ask the Snowball app owner to help you add one, then tell me."
    If it signs in with the browser (`authenticator = "oauth_authorization_code"`) and lacks
@@ -86,9 +83,10 @@ Number these steps for yourself only; never show step numbers.
    ```sh
    snowball-campaigns init --name "First Last" --email <email> --role <role from the prompt: SE or AE> \
      --timezone <time zone from the prompt> --book "<book from the prompt, owners separated by ;>" \
-     --snowflake-connection <connection name> --app-url <the app's address from the prompt> \
-     --signature-html ~/.config/snowball-campaigns/signature.html --signature-text ~/.config/snowball-campaigns/signature.txt
+     --snowflake-connection <connection name> --app-url <the app's address from the prompt>
    ```
+   On a first setup `init` writes a private placeholder signature (name and email) itself; the real one
+   comes in step 4. Don't write signature files or run `chmod` yourself (some managed Macs block it).
    The kit already knows where the app keeps its data; the connection is all `init` needs to link this Mac to it.
    Ignore any "State schema" in the prompt (older app versions sent one, sometimes blank).
    If the prompt says the book isn't set yet, tell the user: "First, open the Snowball app and confirm
@@ -125,7 +123,11 @@ Number these steps for yourself only; never show step numbers.
    snowball-campaigns sender install   # keeps it running in the background, starts at login
    snowball-campaigns sender status
    ```
-   Say "Connecting you to the Snowball app (a browser window may open to sign you in to Snowflake)."
+   Say "Connecting you to the Snowball app. A browser tab may open to sign you in to Snowflake; finish
+   signing in there and come back." Run `once` in the background and check its output every 15 seconds
+   or so: it prints "Signing in" while it waits for the browser and "Signed in" once it's through. If
+   it's still waiting after 30 seconds, say once: "Still waiting on the Snowflake sign-in. Look for a
+   browser tab (it may be behind this window)." Never leave the user with nothing on screen while it waits.
    If `once` fails with a grant error, the user can't do anything about it: tell them "Your Snowflake
    access isn't set up for the Snowball app yet. Send the app owner this: 'Please give my Snowhouse role
    access to the Snowball app.'" and stop there.
@@ -196,7 +198,8 @@ for them (`open <app address from the prompt>`).
 **Part 1: the tabs.** One part per reply, a few short plain bullets each, then wait for them ("next"
 or a question) before the next part:
 
-- **Campaigns (home):** your campaigns at the top, each with people reached, follow-ups and replies.
+- **Campaigns (home):** your campaigns at the top, each with a Draft, Sending or Sent tag, people
+  reached, follow-ups and replies to that campaign.
   Below, Results for the date range you pick: people reached, replies, reply rate, champions (people
   you've marked Close / champion) and accounts emailed, plus Recent replies and people who've Gone quiet.
   New campaign only copies a request to paste here: campaigns are made in chat, never in the app.
@@ -217,9 +220,12 @@ the campaign for them (`open <app address>/campaigns/<id>`) and walk through it,
 waiting for them between parts:
 
 - **Details:** the brief, every email and version (who gets which and why), and who's in or left out
-  and why. Want a change? Tell me here and it updates in the app.
+  and why. It stays a **Draft** (nothing sent or scheduled) until you say yes here. Double-click the
+  name to rename it. Want any other change? Tell me here and it updates in the app.
 - **Board:** where everyone is: In queue, Emailed, Followed up, Replied, Meeting set, Opportunity.
-  The first four move on their own; drag someone to Meeting set or Opportunity when it happens.
+  The first four move on their own (Replied only for replies to this campaign); drag someone to Meeting
+  set or Opportunity when it happens. Anyone who replied to any of your emails, or who you're meeting or
+  have marked as met, is never put in a new campaign: follow up with them personally.
 - **Sending:** there's no send button in the app. When you're ready, ask me here: I show you who gets
   it and the exact emails, and send only when you say yes. It goes from your own Gmail on weekdays,
   9 to 5, while your Mac is on and awake, up to your daily limit (a 1,000-person campaign takes a few

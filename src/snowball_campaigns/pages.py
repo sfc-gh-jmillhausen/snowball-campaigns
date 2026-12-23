@@ -89,9 +89,9 @@ def results(campaigns, profile, opps=None):
     for c in campaigns:
         spec, steps, h = c["spec"], c["steps"], c["history"]
         people = set(steps)
-        replied = {m for m in people if h.replied(m)}
+        replied = {m for m in people if h.replied(m, campaign=spec["id"])}
         bounced = {m for m in people if h.bounced(m)}
-        auto = {m for m in people if h.auto_replied(m)}
+        auto = {m for m in people if h.auto_replied(m, campaign=spec["id"])}
         unsub = {m for m in people if m in h.dne and "unsubscribe" in h.dne[m].get("reason", "").lower()}
         sent = {s: sum(1 for x in steps.values() if s in x and x[s]["sent"]) for s in range(1, 5)}
         outcomes = Counter(o["kind"] for o in c.get("outcomes", []))

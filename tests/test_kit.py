@@ -70,6 +70,11 @@ def test_limits_can_only_get_stricter(profile):
     assert lim == {**lim, "campaign_gap_days": 21, "max_followups": 3, "daily_cap": 1000, "followup_gap_business_days": 3}
     profile["limits"].update({"campaign_gap_days": 35, "daily_cap": 100})
     assert config.limits(profile)["campaign_gap_days"] == 35 and config.limits(profile)["daily_cap"] == 100
+    # More people per account is looser: a 300 saved in the app (or anywhere) comes back as 25.
+    profile["limits"]["max_per_account"] = 300
+    assert config.limits(profile)["max_per_account"] == 25
+    profile["limits"]["max_per_account"] = 10
+    assert config.limits(profile)["max_per_account"] == 10
 
 
 def test_spec_rejects_more_than_three_followups_and_short_gaps(profile, camp):
@@ -114,20 +119,59 @@ def test_followup_of_another_campaign_does_not_reset_gap(profile, camp):
     assert len(inc) == 1
 
 
-def test_dne_bounce_and_recent_reply_block(profile, camp):
+def test_dne_bounce_and_any_reply_block(profile, camp):
     m2 = msg("p2@example.com", "snowball:old:2", NOW - 90 * DAY, mid="<b@x>")
     m3 = msg("p3@example.com", "snowball:old:3", NOW - 90 * DAY, mid="<c@x>")
     m4 = msg("p4@example.com", "snowball:old:4", NOW - 200 * DAY, mid="<d@x>")
+    m5 = msg("p5@example.com", "snowball:old:5", NOW - 200 * DAY, mid="<e@x>")
     ev = [{"type": "BOUNCE_CANDIDATE", "message_id": "<b@x>", "at": NOW - 89 * DAY},
           {"type": "REPLY_CANDIDATE", "message_id": "<c@x>", "at": NOW - 10 * DAY},
-          {"type": "REPLY_CANDIDATE", "message_id": "<d@x>", "at": NOW - 150 * DAY}]
-    h = hist([m2, m3, m4], ev, {"p1@example.com": {"reason": "Replied unsubscribe"}})
-    inc, exc, _ = guardrails.evaluate([row(1), row(2), row(3), row(4)], camp, profile, h, NOW)
+          {"type": "REPLY_CANDIDATE", "message_id": "<d@x>", "at": NOW - 150 * DAY},
+          {"type": "AUTO_REPLY", "message_id": "<e@x>", "at": NOW - 150 * DAY}]
+    h = hist([m2, m3, m4, m5], ev, {"p1@example.com": {"reason": "Replied unsubscribe"}})
+    inc, exc, _ = guardrails.evaluate([row(1), row(2), row(3), row(4), row(5)], camp, profile, h, NOW)
     reasons = {x["email"]: x["reason"] for x in exc}
     assert reasons["p1@example.com"].startswith("Do-not-email")
     assert reasons["p2@example.com"] == "Bounced one of your emails"
-    assert reasons["p3@example.com"].startswith("Replied to you in the last 60 days")
-    assert [p["email"] for p in inc] == ["p4@example.com"]  # old reply, past the cooldown
+    # A reply never ages out: they get a personal note, not a bulk campaign.
+    assert reasons["p3@example.com"] == guardrails.REPLIED
+    assert reasons["p4@example.com"] == guardrails.REPLIED
+    assert [p["email"] for p in inc] == ["p5@example.com"]  # an out-of-office isn't a conversation
+
+
+def test_people_you_are_talking_to_are_left_out(profile, camp):
+    warm = [{"email": "P1@example.com", "why": "meeting"}, {"email": "p1@example.com", "why": "champion"},
+            {"email": "p2@example.com", "why": "opportunity"}, {"email": "p3@example.com", "why": "virtual"},
+            {"email": "p4@example.com", "why": "registered"}]
+    h = history.History([], [], {}, now=NOW, warm=warm)
+    inc, exc, _ = guardrails.evaluate([row(1), row(2), row(3), row(4)], camp, profile, h, NOW)
+    reasons = {x["email"]: x["reason"] for x in exc}
+    assert reasons["p1@example.com"] == "You marked them Close / champion (follow up personally)"  # strongest wins
+    assert reasons["p2@example.com"] == "Opportunity logged on one of your campaigns (follow up personally)"
+    assert reasons["p3@example.com"] == "You marked them Met virtually (follow up personally)"
+    assert [p["email"] for p in inc] == ["p4@example.com"]  # registering for an event isn't a conversation
+
+
+def test_replies_count_only_on_their_own_campaign(profile, camp):
+    from snowball_campaigns import board
+    other = msg("p1@example.com", "camp:2026-10-other:1:003X0001", NOW - 90 * DAY, mid="<o@x>")
+    mine = msg("p1@example.com", f"camp:{camp['id']}:1:003X0001", NOW - 5 * DAY, mid="<m@x>")
+    h = hist([other, mine], [{"type": "REPLY_CANDIDATE", "message_id": "<o@x>", "at": NOW - 89 * DAY}])
+    assert h.replied("p1@example.com") and not h.replied("p1@example.com", campaign=camp["id"])
+    assert h.replied("p1@example.com", campaign="2026-10-other")
+    aud = {"included": [{"email": "p1@example.com", "first": "Pat"}]}
+    card = board.compute(camp, {}, aud, h.campaign_steps(camp["id"]), h, [], {}, NOW)["cards"][0]
+    assert card["stage"] == "emailed" and card["replied"] is False
+    h2 = hist([other, mine], [{"type": "REPLY_CANDIDATE", "message_id": "<m@x>", "at": NOW - 4 * DAY}])
+    card = board.compute(camp, {}, aud, h2.campaign_steps(camp["id"]), h2, [], {}, NOW)["cards"][0]
+    assert card["stage"] == "replied" and card["replied"] is True
+
+
+def test_followups_hold_for_someone_you_are_meeting(profile, camp):
+    sent = msg("p1@example.com", f"camp:{camp['id']}:1:003X0001", NOW - 10 * DAY, mid="<s@x>")
+    h = history.History([sent], [], {}, now=NOW, warm=[{"email": "p1@example.com", "why": "meeting"}])
+    el, held = sequence.followup_candidates(camp, 2, h, profile, NOW, [{"email": "p1@example.com"}])
+    assert not el and held[0]["reason"].startswith("Meeting set on one of your campaigns")
 
 
 def test_persona_variant_and_account_cap(profile, camp):
@@ -343,3 +387,25 @@ def test_init_without_a_connection_stays_local():
     from snowball_campaigns import service
     service.init(name="Pat Example", email="pat.example@snowflake.com", book="Avery Owner")
     assert not config.load_profile().get("state_schema")
+
+
+def test_first_init_writes_a_private_placeholder_signature():
+    from snowball_campaigns import service
+    out = service.init(name="Pat <Example>", email="pat.example@snowflake.com", book="Avery Owner")
+    html_path, text_path = config.config_dir() / "signature.html", config.config_dir() / "signature.txt"
+    assert out["sender_env_file"] and html_path.read_text() == "<div>Pat &lt;Example&gt;<br>pat.example@snowflake.com</div>\n"
+    assert text_path.read_text() == "Pat <Example>\npat.example@snowflake.com\n"
+    assert all(p.stat().st_mode & 0o777 == 0o600 for p in (html_path, text_path))
+    # Later runs (a new intro, say) leave the signature and the sender settings alone.
+    html_path.write_text("<div>real</div>")
+    assert service.init(intro="Short and friendly.")["sender_env_file"] is None
+    assert html_path.read_text() == "<div>real</div>"
+
+
+def test_feature_ideas_come_with_the_app():
+    from snowball_campaigns import service
+    service.init(name="Pat Example", email="pat.example@snowflake.com", book="Avery Owner")
+    assert "features_sql" not in service.ideas_sql()
+    service.init(snowflake_connection="snowhouse")
+    sql = service.ideas_sql()["features_sql"]
+    assert f"{config.APP_STATE_SCHEMA}.SC_FEATURES" in sql and "'Avery Owner'" in sql
