@@ -115,7 +115,8 @@ These hold customer names and emails. Never commit them, paste them into Slack, 
   tests, batch building, readout and results pages; `service.py` holds every action, used by both the
   CLI (`cli.py`) and the app (`app/server.py`, stdlib HTTP server bound to 127.0.0.1 with a session token,
   plus `app/static/`, plain JS, no build step)
-- `skills/`: the Cortex Code skills (setup, ideas, build, send, results, people)
+- `skills/`: the Cortex Code skills (setup, ideas, build, send, results, people, and reset, which wipes a
+  Mac for an onboarding test: `snowball-campaigns reset` lists what goes, `--confirm RESET` removes it)
 - `vendor/safe-email-send/`: the approval-gated Gmail sender (SMTP + read-only IMAP reply watch)
 - `tests/`: `uv run pytest` (offline; includes a scan that fails if personal or customer data lands in the repo)
 

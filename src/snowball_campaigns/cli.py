@@ -133,6 +133,11 @@ def parser():
     sub.add_parser("cancel", help="Cancel a queued batch approved on this Mac").add_argument("batch")
     sd = sub.add_parser("sender", help="Connect this Mac's sender to the Snowball app in Snowhouse")
     sd.add_argument("action", choices=["install", "uninstall", "run", "once", "status", "migrate"])
+    rs = sub.add_parser("reset", help="Wipe Snowball from this Mac to try setup again (lists only, unless --confirm RESET)")
+    rs.add_argument("--confirm")
+    rs.add_argument("--keep-install", action="store_true", help="keep the kit download and tools; wipe settings, Gmail and the connection")
+    rs.add_argument("--keys", action="store_true", help="also remove ZeroBounce/GlockApps keys saved on this Mac")
+    rs.add_argument("--force", action="store_true", help="wipe even with approved emails still waiting to send")
     return root
 
 
@@ -156,6 +161,9 @@ def dispatch(a):
         if a.action == "migrate":
             return agent.migrate()
         return getattr(launch, a.action)()
+    if c == "reset":
+        from . import reset
+        return reset.run(confirm=a.confirm, keep_install=a.keep_install, keys=a.keys, force=a.force)
     if c == "types":
         from . import spec as specs
         return {"types": specs.CAMPAIGN_TYPES["types"], "rule": "Use only these types."}
