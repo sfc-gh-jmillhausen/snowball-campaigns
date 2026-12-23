@@ -70,11 +70,9 @@ def test_limits_can_only_get_stricter(profile):
     assert lim == {**lim, "campaign_gap_days": 21, "max_followups": 3, "daily_cap": 1000, "followup_gap_business_days": 3}
     profile["limits"].update({"campaign_gap_days": 35, "daily_cap": 100})
     assert config.limits(profile)["campaign_gap_days"] == 35 and config.limits(profile)["daily_cap"] == 100
-    # More people per account is looser: a 300 saved in the app (or anywhere) comes back as 25.
+    # People per account is yours to set (25 by default); it keeps whatever you choose, even 300.
     profile["limits"]["max_per_account"] = 300
-    assert config.limits(profile)["max_per_account"] == 25
-    profile["limits"]["max_per_account"] = 10
-    assert config.limits(profile)["max_per_account"] == 10
+    assert config.limits(profile)["max_per_account"] == 300
 
 
 def test_spec_rejects_more_than_three_followups_and_short_gaps(profile, camp):

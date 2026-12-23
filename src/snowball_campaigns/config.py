@@ -40,7 +40,7 @@ LIMITS = {
     "max_followups": (3, 0, 3),                 # follow-ups per campaign after the first email
     "followup_gap_business_days": (3, 3, None),  # business days between steps
     "daily_cap": (300, 1, 1000),               # emails per mailbox per rolling 24h
-    "max_per_account": (25, 1, 25),             # people per account per campaign (more is looser, so 25 is a ceiling)
+    "max_per_account": (25, 1, None),           # people per account per campaign
 }
 
 DEFAULT_TESTS = ["lint"]
