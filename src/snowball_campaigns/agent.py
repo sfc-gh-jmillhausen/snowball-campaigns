@@ -40,7 +40,7 @@ LEDGER_SECONDS = 60
 SYNC_SECONDS = 300
 TEST_WAIT_SECONDS = 1800
 CHUNK = 400
-DISPLAY = ("name", "account", "variant")
+DISPLAY = ("name", "account", "variant", "account_id")
 
 
 def now_iso():
@@ -231,6 +231,8 @@ def mirror_spec(spec):
 def job_audience(sh, job, p):
     s = job["payload"]["spec"]
     mirror_spec(s)
+    if s.get("account_variants"):
+        raise KitError("Account-aware audience must be reviewed and built locally with its private evidence")
     rows = audience.normalize_rows(sh.rows(audience.build_sql(s)))
     h = History.load(p)
     inc, exc, warn = guardrails.evaluate(rows, s, p, h, time.time())
@@ -242,7 +244,8 @@ def job_audience(sh, job, p):
             keep.append({**x, "zerobounce": r.get("status")})
         else:
             dropped.append({**x, "reason": f"ZeroBounce {r.get('status', 'unchecked')}"})
-    aud = {"loaded_at": now_iso(), "source_rows": len(rows), "included": keep, "excluded": exc + dropped, "warnings": warn}
+    aud = {"fingerprint": guardrails.audience_fingerprint(s), "loaded_at": now_iso(),
+           "source_rows": len(rows), "included": keep, "excluded": exc + dropped, "warnings": warn}
     specs.write_json(s["id"], "audience.json", aud)
     summary = guardrails.summary(keep, exc + dropped)
     summary["verified"] = dict(sorted({st: sum(1 for x in keep if x.get("zerobounce") == st)
@@ -255,6 +258,8 @@ def job_audience(sh, job, p):
 def job_batch(sh, job, p):
     s, step = job["payload"]["spec"], int(job["payload"].get("step") or 1)
     mirror_spec(s)
+    if s.get("account_variants") and step == 1:
+        raise KitError("Account-aware sends require a reviewed preview in Cortex Code; the app cannot queue them")
     if not specs.read_json(s["id"], "audience.json"):
         raise KitError("Build the audience again on this Mac first")
     out = service.build_batch(s["id"], step)
@@ -285,7 +290,8 @@ def app_batch(s, step, out):
     for m in batch["messages"]:
         x = people.get(m["to"], {})
         messages.append({**m, "name": f"{x.get('first') or ''} {x.get('last') or ''}".strip(),
-                         "account": x.get("account") or "", "variant": x.get("variant") or ""})
+                         "account": x.get("account") or "", "variant": x.get("variant") or "",
+                         "account_id": x.get("account_id")})
     batch_id = hashlib.sha256(f"{s['id']}:{step}:{out['batch']}".encode()).hexdigest()[:32]
     detail = {"held": out.get("held", 0), "held_by_reason": out.get("held_by_reason", {}),
               "left_for_next_wave": out.get("left_for_next_wave", 0)}
@@ -414,14 +420,26 @@ def send_approved(sh, b, p):
     """Re-check, then hand an approved batch to safe-email-send. Anything changed means no send."""
     if digest(b["messages"]) != b["digest"]:
         raise KitError("The approved emails don't match what was previewed")
-    ensure_worker(p)
     s = specs.load(b["campaign_id"])
+    if s.get("account_variants") and b["step"] == 1:
+        expected = specs.read_json(s["id"], "audience.json") or {}
+        if expected.get("fingerprint") != guardrails.audience_fingerprint(s):
+            raise KitError("Account-aware copy or audience changed; rebuild and preview before approving")
     h = History.load(p)
     now = time.time()
     blocked = []
+    people = {x["email"]: x for x in (specs.read_json(s["id"], "audience.json") or {}).get("included", [])}
     for m in b["messages"]:
         if b["step"] == 1:
             why = guardrails.history_block(m["to"], h, p["limits"]["campaign_gap_days"], now, s["id"])
+            person = people.get(m["to"], {})
+            if s.get("account_variants") and (not person or person.get("variant") != m.get("variant")
+                                              or person.get("account_id") != m.get("account_id")):
+                why = "Account or recipient changed since the preview"
+            if s.get("account_variants") and not why and m.get("variant", "").startswith("account_"):
+                from .account_evidence import verified
+                if not verified(s["id"], m.get("account_id"), (s.get("links") or [{}])[0].get("url")):
+                    why = "Account-specific email needs verified local evidence"
             if why and why != "Already in this campaign":
                 blocked.append(why)
             elif any(x["campaign"] == s["id"] for x in h.sends(m["to"])):
@@ -430,6 +448,15 @@ def send_approved(sh, b, p):
             blocked.append("Replied, bounced, unsubscribed or had a meeting logged since the preview")
     if blocked:
         raise KitError(f"{len(blocked)} people changed since you previewed ({blocked[0]}). Prepare a fresh batch.")
+    if b["step"] == 1 and s.get("account_variants"):
+        cfg = Path.home() / ".config" / "safe-email-send" / "config.json"
+        try:
+            configured = json.loads(cfg.read_text())
+        except (OSError, ValueError):
+            raise KitError("Sender configuration is missing; run the connection check before approving") from None
+        if configured.get("address", "").lower() != (p.get("email") or "").lower():
+            raise KitError("Sender email does not match this campaign owner; fix the sender before approving")
+    ensure_worker(p)
     clean = [{k: v for k, v in m.items() if k not in DISPLAY} for m in b["messages"]]
     batch = {"scope": "campaign", "messages": clean,
              "eligibility": _eligibility(s, b["step"], clean, p, now)}
@@ -987,7 +1014,10 @@ def migrate():
 
 def _step_copy(spec, step):
     if step == 1:
-        return {k: {"subject": v.get("subject"), "paragraphs": v.get("paragraphs")} for k, v in (spec.get("variants") or {}).items()}
+        return {"versions": {k: {"subject": v.get("subject"), "paragraphs": v.get("paragraphs")}
+                             for k, v in (spec.get("variants") or {}).items()},
+                "account_variants": spec.get("account_variants") or {}, "links": spec.get("links") or [],
+                "email_links": spec.get("email_links", True)}
     f = (spec.get("followups") or [])[step - 2] if len(spec.get("followups") or []) >= step - 1 else None
     return {"after": f and f.get("after_business_days"), "variants": f and f.get("variants")}
 
@@ -1004,9 +1034,19 @@ def pull_campaign(cid, sh=None):
 def publish_campaign(cid, sh=None):
     p = load_profile()
     local = specs.load(cid)
-    problems = specs.validate(local, p, need_copy=False)
+    problems = specs.validate(local, p, need_copy=bool(local.get("account_variants")))
     if problems:
         raise KitError("Fix before publishing: " + "; ".join(problems))
+    if local.get("account_variants"):
+        from .account_evidence import verified
+        source = (local.get("links") or [{}])[0].get("url")
+        missing_evidence = [account_id for account_id in local["account_variants"] if not verified(cid, account_id, source)]
+        if missing_evidence:
+            raise KitError(f"Account-aware draft needs current evidence for {len(missing_evidence)} account(s); "
+                           "review those accounts before publishing")
+        aud = specs.read_json(cid, "audience.json") or {}
+        if aud.get("fingerprint") != guardrails.audience_fingerprint(local):
+            raise KitError("Build the account-aware audience under current guardrails before publishing")
     # A draft may still miss its link or date: the app shows what's missing and `prepare` won't build
     # a send until it's filled, so never invent a stand-in link to get past this.
     missing = specs.type_problems(local)
@@ -1020,6 +1060,8 @@ def publish_campaign(cid, sh=None):
     if remote:
         sent = {r["step"] for recs in History.load(p).campaign_steps(cid).values() for r in recs.values() if r["sent"]}
         done = max([specs.locked_steps(remote), *sent], default=0)
+        if done >= 1 and (local.get("account_variants") or {}) != (remote.get("account_variants") or {}):
+            raise KitError("Account-specific routing cannot change after the first email went out")
         for step in range(1, done + 1):
             if _step_copy(local, step) != _step_copy(remote, step):
                 name = "the first email" if step == 1 else f"follow-up {step - 1}"

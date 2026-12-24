@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { clampLimits } from '@/lib/limits';
-import { newSpec, slug, validate } from '@/lib/spec';
+import { newSpec, slug, validate, variantFor } from '@/lib/spec';
 import { parseSource } from '@/lib/history';
 
 describe('limits only get stricter', () => {
@@ -20,6 +20,28 @@ describe('limits only get stricter', () => {
 });
 
 describe('spec', () => {
+  it('maps an account to a specific version before persona fallback', () => {
+    const spec = newSpec('Feature', 'update', ['Avery Owner'], clampLimits({}));
+    spec.variants = {
+      ic_technical: { subject: 'Role copy', paragraphs: ['Role message'] },
+      account_001000000000001AAA_ic_technical: { subject: 'Account copy', paragraphs: ['Account message'] },
+    };
+    spec.account_variants = { '001000000000001AAA': { ic_technical: 'account_001000000000001AAA_ic_technical' } };
+    spec.audience.accounts = ['001000000000001AAA'];
+    spec.audience.tiers = ['ic'];
+    spec.links = [{ label: 'Source', url: 'https://docs.snowflake.com/example' }];
+    expect(variantFor(spec, '001000000000001AAA', 'ic', 'technical')).toBe('account_001000000000001AAA_ic_technical');
+    expect(variantFor(spec, '001000000000002AAA', 'ic', 'technical')).toBeNull();
+    expect(variantFor({ ...spec, account_variants: undefined }, '001000000000002AAA', 'ic', 'technical')).toBe('ic_technical');
+    expect(validate(spec, clampLimits({}))).not.toEqual(expect.arrayContaining([expect.stringContaining('account_variants')]));
+    spec.account_variants = { 'not-an-id': { ic_technical: 'missing' } };
+    expect(validate(spec, clampLimits({})).filter((p) => p.includes('account_variants'))).toHaveLength(4);
+  });
+  it('rejects links embedded in a source-only product update', () => {
+    const spec = newSpec('News', 'update', ['Avery Owner'], clampLimits({}));
+    spec.variants = { default: { subject: 'Product update', paragraphs: ['See https://docs.snowflake.com/updates'] } };
+    expect(validate(spec, clampLimits({}))).toContain('Everyone else: source-only product updates cannot include links in the email');
+  });
   it('slugs like the Python kit', () => {
     expect(slug('Dec 9 Holidata, LA!', new Date(2026, 11, 3))).toBe('2026-12-dec-9-holidata-la');
   });

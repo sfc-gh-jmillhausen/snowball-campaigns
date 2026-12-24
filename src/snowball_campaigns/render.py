@@ -1,7 +1,8 @@
 """Turn campaign copy into the exact email each person gets.
 
 Every email: "Hi <First>!", the variant's paragraphs ([label](https://...) links allowed,
-{account} becomes the person's company), the campaign links and the sender's first name. No
+{account} becomes the person's company), event/content links and the sender's first name. Product
+update links document the claim for review, not a reason to put a link in a personal email. No
 unsubscribe line or postal address: these read as personal emails. The sender (safe-email-send)
 appends the full signature.
 Follow-ups reuse the first email's subject as "Re: ..." and thread under it.
@@ -45,8 +46,12 @@ def render(spec, step, key, first, profile, extra_line=None, account="Example Co
     paras = [f"Hi {first}!", *body]
     text = [MD_LINK.sub(lambda m: f"{m.group(1)} ({m.group(2)})", p) for p in paras]
     htm = [f"<p>{_md_html(p)}</p>" for p in paras]
-    if step == 1:
-        for link in spec.get("links") or []:
+    # Older campaigns had no email_links field and included links; preserve their approved copy.
+    if step == 1 and spec.get("email_links", True):
+        links = spec.get("links") or []
+        if spec.get("type") == "event" and not links and (spec.get("event") or {}).get("url"):
+            links = [{"label": "Register", "url": spec["event"]["url"]}]
+        for link in links:
             text.append(f"{link['label']}: {link['url']}")
             htm.append(f'<p><a href="{html.escape(link["url"], quote=True)}">{html.escape(link["label"])}</a></p>')
     sign = profile.get("first_name") or (profile.get("name") or "").split(" ")[0]

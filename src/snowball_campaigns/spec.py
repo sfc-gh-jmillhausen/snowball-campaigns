@@ -47,9 +47,15 @@ SEGMENTS = {"customer", "prospect"}
 TIERS = {"ic", "leader"}
 SIDES = {"technical", "business"}
 VARIANT_KEYS = {f"{t}_{s}" for t in TIERS for s in SIDES} | {"leader", "ic", "technical", "business", "default"}
+ACCOUNT_ID = re.compile(r"001[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?")
+ACCOUNT_VARIANT = re.compile(r"account_001[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?_(?:leader_technical|leader_business|ic_technical|ic_business|leader|ic|technical|business|default)")
+
+
+def valid_variant(key):
+    return key in VARIANT_KEYS or bool(ACCOUNT_VARIANT.fullmatch(key))
 # Every field the kit and the app read. Anything else is a typo or an invented field that would be
 # silently ignored (an account the user asked to leave out still getting the email), so it's an error.
-FIELDS = {"id", "name", "type", "theme", "cta", "links", "event", "send_on", "audience", "variants",
+FIELDS = {"id", "name", "type", "theme", "cta", "links", "email_links", "event", "send_on", "audience", "variants", "account_variants",
           "followups", "created_at", "imported", "series", "renamed_at"}
 AUDIENCE_FIELDS = {"owners", "segments", "include_leads", "tiers", "sides", "accounts", "exclude_accounts",
                    "max_per_account"}
@@ -86,6 +92,7 @@ def new(name, kind, profile, month=None):
         raise KitError(f"Campaign {cid} already exists")
     spec = {
         "id": cid, "name": name, "type": kind, "theme": "", "cta": "", "links": [],
+        "email_links": kind != "update",
         "audience": {"owners": list(profile.get("book") or []), "segments": ["customer"], "include_leads": False,
                      "tiers": ["ic", "leader"], "sides": ["technical"], "accounts": [],
                      "max_per_account": profile["limits"]["max_per_account"]},
@@ -146,6 +153,21 @@ def max_followups(spec, profile):
     return min(int(t.get("max_followups", 3)), int(profile["limits"]["max_followups"]))
 
 
+def variant_for(spec, account_id, tier, side):
+    """Account-specific copy wins when explicitly mapped; legacy persona fallback is unchanged."""
+    from .audience import variant_key
+
+    mapping = spec.get("account_variants") or {}
+    mapped = mapping.get(account_id or "") if isinstance(mapping, dict) else None
+    if mapped:
+        for key in (f"{tier}_{side}", tier, side, "default"):
+            if key in mapped:
+                return mapped[key]
+    if mapping:
+        return None
+    return variant_key(tier, side, spec.get("variants") or {})
+
+
 def save(spec):
     write_private(campaign_dir(spec["id"]) / "campaign.json", json.dumps(spec, indent=1))
 
@@ -190,6 +212,58 @@ def validate(spec, profile, *, need_copy=True):
         p.append("audience.tiers must be ic and/or leader")
     if set(a.get("sides") or []) - SIDES or not a.get("sides"):
         p.append("audience.sides must be technical and/or business")
+    if "email_links" in spec and not isinstance(spec["email_links"], bool):
+        p.append("email_links must be true or false")
+    mapped = spec.get("account_variants")
+    if mapped is not None and not isinstance(mapped, dict):
+        p.append("account_variants must map account IDs to copy versions")
+        mapped = {}
+    mapped = mapped or {}
+    if mapped and spec.get("followups"):
+        p.append("Account-aware copy needs a separately reviewed follow-up plan; remove follow-ups for this pilot")
+    if mapped and not a.get("accounts"):
+        p.append("Account-aware copy needs explicit Salesforce account IDs in audience.accounts")
+    if mapped and set(a.get("accounts") or []) != set(mapped):
+        p.append("Account-aware pilot needs a verified email version for every selected account")
+    if mapped and len(mapped) > 5:
+        p.append("Account-aware pilot is limited to five accounts; review the copy before expanding")
+    if mapped and (spec.get("type") not in ("update", "event") or not spec.get("links")):
+        p.append("Account-aware pilot needs a product or event source link")
+    if spec.get("type") == "event" and spec.get("email_links") is False:
+        p.append("Event invitations need their registration link in the email")
+    if mapped and any(not str(version).startswith("account_") for choices in mapped.values()
+                      if isinstance(choices, dict) for version in choices.values()):
+        p.append("Account-aware pilot cannot use generic email versions")
+    if mapped:
+        selected_roles = {f"{tier}_{side}" for tier in (a.get("tiers") or []) for side in (a.get("sides") or [])}
+        for account_id, choices in mapped.items():
+            if isinstance(choices, dict):
+                for role in selected_roles:
+                    tier, side = role.split("_", 1)
+                    if not any(key in choices for key in (role, tier, side, "default")):
+                        p.append(f"account_variants: {account_id} lacks account-specific copy for {role}")
+    for account_id, choices in mapped.items():
+        if not ACCOUNT_ID.fullmatch(account_id):
+            p.append(f"account_variants: invalid Salesforce account ID {account_id!r}")
+        if not isinstance(choices, dict) or not choices or set(choices) - VARIANT_KEYS:
+            p.append(f"account_variants: invalid role mapping for {account_id}")
+            continue
+        for key, version in choices.items():
+            if not isinstance(version, str) or version not in (spec.get("variants") or {}):
+                p.append(f"account_variants: {account_id} {key} needs an existing email version")
+            elif version.startswith("account_") and not version.startswith(f"account_{account_id}_"):
+                p.append(f"account_variants: {account_id} {key} maps another account's email")
+            elif version.startswith("account_") and version != f"account_{account_id}_{key}":
+                p.append(f"account_variants: {account_id} {key} maps the wrong role")
+    mapped_keys = {version for choices in mapped.values() if isinstance(choices, dict)
+                   for version in choices.values() if isinstance(version, str)}
+    selected_accounts = set(a.get("accounts") or [])
+    for account_id in mapped:
+        if selected_accounts and account_id not in selected_accounts:
+            p.append(f"account_variants: {account_id} is outside the selected accounts")
+    for key in (spec.get("variants") or {}):
+        if key.startswith("account_") and key not in mapped_keys:
+            p.append(f"account_variants: {key} is not assigned to an account")
     for link in spec.get("links") or []:
         if not str(link.get("url", "")).startswith("https://"):
             p.append(f"link {link.get('label')!r} must be https")
@@ -202,7 +276,7 @@ def validate(spec, profile, *, need_copy=True):
         if not variants:
             p.append("no email variants written yet")
         for key, v in variants.items():
-            if key not in VARIANT_KEYS:
+            if not valid_variant(key):
                 p.append(f"unknown variant key {key!r} (use e.g. leader_technical, ic_business, default)")
             if v.get("locked"):
                 continue
@@ -212,6 +286,9 @@ def validate(spec, profile, *, need_copy=True):
                 p.append(f"variant {key}: the subject can't start with Re: or Fwd: (it would pass for a reply)")
             if not v.get("paragraphs"):
                 p.append(f"variant {key}: paragraphs missing")
+            if spec.get("type") == "update" and spec.get("email_links") is False and any(
+                    re.search(r"https?://|\]\(", str(paragraph), re.I) for paragraph in v.get("paragraphs") or []):
+                p.append(f"variant {key}: source-only product updates cannot include links in the email")
     followups = spec.get("followups") or []
     # Follow-ups that already went out (imported) never count against a lower cap.
     cap = max(max_followups(spec, profile), sum(1 for f in followups if f.get("locked")))

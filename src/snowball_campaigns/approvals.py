@@ -26,7 +26,7 @@ from .render import render
 PREVIEW_HOURS = 20  # same as the app's limit on a preview's age
 SAMPLE = 8
 # What a preview shows the user; the app's copy must match before anything is approved.
-COPY_KEYS = ("name", "type", "variants", "followups", "links", "event", "audience")
+COPY_KEYS = ("name", "type", "variants", "account_variants", "followups", "links", "email_links", "event", "audience")
 
 
 def _pending_path(cid, batch_id):
@@ -62,6 +62,10 @@ def _app_spec(sh, cid):
 
 def _same_copy(a, b):
     return {k: a.get(k) for k in COPY_KEYS} == {k: b.get(k) for k in COPY_KEYS}
+
+
+def _routing_rows(messages):
+    return sorted((m["to"], m.get("account_id"), m.get("variant")) for m in messages)
 
 
 def followup_steps(spec):
@@ -141,7 +145,9 @@ def prepare(cid, step=1, sh=None):
     followups = _followups_after(remote, step, p)
     now = time.time()
     write_private(_pending_path(cid, nb["batch_id"]),
-                  json.dumps({**nb, "followups": followups, "created_at": now}))
+                  json.dumps({**nb, "followups": followups, "created_at": now,
+                              "routing_fingerprint": agent.guardrails.audience_fingerprint(remote)
+                              if remote.get("account_variants") else None}))
     msgs = nb["messages"]
     versions = []
     for key in sorted({m["variant"] for m in msgs}):
@@ -176,6 +182,15 @@ def approve(cid, batch_id, digest, confirm, sh=None):
     p = load_profile()
     sh = sh or agent.Snowhouse(p)
     remote = _app_spec(sh, cid)
+    if b.get("routing_fingerprint") and b["routing_fingerprint"] != agent.guardrails.audience_fingerprint(remote):
+        raise KitError("The account-specific routing changed since your preview. Prepare it again and show it first.")
+    if remote.get("account_variants") and b["step"] == 1:
+        current = specs.read_json(cid, "audience.json") or {}
+        by_email = {x["email"]: x for x in current.get("included", [])}
+        expected = [(m["to"], by_email.get(m["to"], {}).get("account_id"),
+                     by_email.get(m["to"], {}).get("variant")) for m in b["messages"]]
+        if _routing_rows(b["messages"]) != sorted(expected):
+            raise KitError("The account-specific recipients changed since the preview. Prepare it again and show it first.")
     followups = _followups_after(remote, b["step"], p)
     if followups != b["followups"]:
         raise KitError("The follow-ups changed since the preview. Prepare it again and show it first.")

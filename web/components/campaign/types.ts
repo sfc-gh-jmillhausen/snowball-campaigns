@@ -26,6 +26,6 @@ export type Detail = {
 };
 
 export type AudienceSummary = { included: number; excluded: number; excluded_by_reason: Record<string, number>;
-  by_variant: Record<string, number>; accounts: number; verified?: Record<string, number> };
+  by_variant: Record<string, number>; by_account?: Record<string, string>; accounts: number; verified?: Record<string, number> };
 
 export const OPEN = ['PENDING', 'CLAIMED', 'WAITING'];

@@ -47,7 +47,7 @@ export function CopyTab({ d }: { d: Detail }) {
         <Step title="First email" note={sentNote(d, 1)}>
           {1 > d.locked_steps && keys.map((k) => (
             <Version key={k} d={d} step={1} k={k}
-              who={VARIANT_LABELS[k] ?? k} count={d.audience?.summary.by_variant?.[k]} why={spec.variants[k].why} />
+              who={versionLabel(d, k)} count={d.audience?.summary.by_variant?.[k]} why={spec.variants[k].why} />
           ))}
           {(d.stats.by_step['1']?.sent ?? 0) > 0 && <WentOut step={1} ex={ex} />}
         </Step>
@@ -92,6 +92,13 @@ function sentNote(d: Detail, step: number): string {
   return 'Not sent yet. Cortex Code shows you the exact emails before anything goes out.';
 }
 
+function versionLabel(d: Detail, key: string): string {
+  const accounts = Object.entries(d.spec.account_variants ?? {})
+    .filter(([, roles]) => Object.values(roles).includes(key))
+    .map(([id]) => d.audience?.summary.by_account?.[id] ?? id);
+  return accounts.length ? `${accounts.join(', ')} - technical team` : VARIANT_LABELS[key] ?? key;
+}
+
 function Step({ title, note, status, children }: { title: string; note: string; status?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="email-step">
@@ -104,20 +111,25 @@ function Step({ title, note, status, children }: { title: string; note: string; 
 
 /** One version: who it's for, how many, why, and the pattern email for a sample person. */
 function Version({ d, step, k, who, count, why }: { d: Detail; step: number; k: string; who: string; count?: number; why?: string }) {
+  const matched = Object.entries(d.spec.account_variants ?? {}).filter(([, roles]) => Object.values(roles).includes(k));
+  const accountId = matched.length === 1 ? matched[0][0] : null;
+  const account = accountId ? (d.audience?.summary.by_account?.[accountId] ?? accountId) : 'Example Co';
   let r: { subject: string; html: string } | null = null;
-  try { r = render(d.spec, step, k, 'Alex', { first_name: d.signer, footer_address: DEFAULT_ADDRESS }, { account: 'Example Co' }); } catch { r = null; }
+  try { r = render(d.spec, step, k, 'Alex', { first_name: d.signer, footer_address: DEFAULT_ADDRESS }, { account }); } catch { r = null; }
   const issues = (d.lint[`${step}:${k}`] ?? []).filter(([level]) => level === 'error');
+  const accountNames = matched.map(([id]) => d.audience?.summary.by_account?.[id] ?? id);
   return (
     <div className="card email-version">
       <div className="email-who">
         <b>{who}</b>
         {count !== undefined && <span className="pill info">{count} {count === 1 ? 'person' : 'people'}</span>}
         {why && <div className="muted small">{why}</div>}
+        {accountNames.length > 0 && <div className="muted small">For selected accounts: {accountNames.join(', ')}</div>}
         {issues.length > 0 && <ul className="lint">{issues.map(([, m], i) => <li key={i} className="error">{m}</li>)}</ul>}
       </div>
       {r ? (
         <div className="mail">
-          <div className="mail-head"><div className="subject" style={{ margin: 0 }}>{r.subject}</div><div className="muted small">To Alex at Example Co</div></div>
+          <div className="mail-head"><div className="subject" style={{ margin: 0 }}>{r.subject}</div><div className="muted small">To Alex at {account}</div></div>
           {/* Rendered by lib/render.ts, which escapes every value. */}
           <div className="mail-body" dangerouslySetInnerHTML={{ __html: r.html }} />
         </div>
@@ -138,7 +150,10 @@ function Brief({ spec }: { spec: Spec }) {
   if (ev?.url) rows.push(['Registration', <a key="reg" href={ev.url} target="_blank" rel="noreferrer">{ev.url}</a>]);
   if (spec.send_on) rows.push(['First email', `From ${new Date(`${spec.send_on}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`]);
   if (spec.audience?.exclude_accounts?.length) rows.push(['Left out', spec.audience.exclude_accounts.join(', ')]);
-  if (spec.links?.length) rows.push(['Links', <ul key="links" className="tight-list">{spec.links.map((l) => <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer">{l.label}</a></li>)}</ul>]);
+  if (spec.links?.length) rows.push([
+    spec.type === 'update' && spec.email_links === false ? 'Source (not in email)' : 'Links',
+    <ul key="links" className="tight-list">{spec.links.map((l) => <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer">{l.label}</a></li>)}</ul>,
+  ]);
   return (
     <table className="brief"><tbody>{rows.map(([label, value]) => <tr key={label}><th>{label}</th><td>{value}</td></tr>)}</tbody></table>
   );

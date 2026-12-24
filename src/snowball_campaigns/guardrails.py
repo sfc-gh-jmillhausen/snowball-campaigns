@@ -11,14 +11,23 @@ Hard blocks, no override flag anywhere in the kit:
 ZeroBounce runs after this (verify step) so credits are only spent on people still in.
 """
 import re
+import hashlib
+import json
 from collections import Counter
 
-from .audience import PLACEHOLDER, company, first_name, looks_like_system, persona, variant_key
+from .audience import PLACEHOLDER, company, first_name, looks_like_system, persona
+from .spec import variant_for
 
 DAY = 86400
 REPLIED = "Replied to one of your emails (follow up personally)"
 SEQ_BLOCK = {"active": "In an active Outreach sequence", "pending": "In an active Outreach sequence",
              "bounced": "Bounced in Outreach"}
+
+
+def audience_fingerprint(spec):
+    """A change to recipients or version routing invalidates a previously selected audience."""
+    fields = {key: spec.get(key) for key in ("audience", "account_variants", "variants")}
+    return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def person_from_row(r, email=None):
@@ -57,9 +66,13 @@ def evaluate(rows, spec, profile, history, now):
         if reason is None and not person["first"]:
             reason = "No first name for the greeting"
         if reason is None and variants:
-            person["variant"] = variant_key(tier, side, variants)
+            person["variant"] = variant_for(spec, r.get("ACCOUNT_ID"), tier, side)
             if person["variant"] is None:
                 reason = f"No email variant for {tier}/{side}"
+        if reason is None and person.get("variant", "").startswith("account_"):
+            from .account_evidence import verified
+            if not verified(spec["id"], r["ACCOUNT_ID"], (spec.get("links") or [{}])[0].get("url")):
+                reason = "Account-specific email needs verified local evidence"
         if reason is None and per_acct[r["ACCOUNT_ID"]] >= per_account:
             reason = f"Over {per_account} people at this account (most senior kept)"
         if reason:
@@ -143,4 +156,5 @@ def summary(included, excluded):
     return {"included": len(included), "excluded": len(excluded),
             "excluded_by_reason": dict(reasons.most_common()),
             "by_variant": dict(by_variant.most_common()),
+            "by_account": {p["account_id"]: p["account"] for p in included if p.get("account_id")},
             "accounts": len({p["account_id"] for p in included})}

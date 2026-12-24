@@ -309,7 +309,8 @@ def audience_sql(cid, pad=False):
 def _load_audience(s, p, rows):
     h = History.load(p)
     inc, exc, warn = guardrails.evaluate(rows, s, p, h, time.time())
-    specs.write_json(s["id"], "audience.json", {"loaded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    specs.write_json(s["id"], "audience.json", {"fingerprint": guardrails.audience_fingerprint(s),
+                                                 "loaded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                                                  "source_rows": len(rows), "included": inc, "excluded": exc,
                                                  "warnings": warn})
     # With the app, addresses are checked when the user prepares the first email, so the next step is the copy check.
@@ -473,6 +474,8 @@ def build_batch(cid, step=1, max_=None):
     if problems:
         raise KitError("Campaign file problems: " + "; ".join(problems))
     aud = _audience(cid)
+    if s.get("account_variants") and aud.get("fingerprint") != guardrails.audience_fingerprint(s):
+        raise KitError("Account-aware copy or audience changed; rebuild the audience before sending")
     h = History.load(p)
     now = time.time()
     # The daily limit counts every send in the last 24 hours (from the app, so other Macs count too).
@@ -489,6 +492,10 @@ def build_batch(cid, step=1, max_=None):
             if any(st["campaign"] == s["id"] for st in h.sends(x["email"])):
                 continue  # already queued or sent in this campaign (an earlier wave)
             why = guardrails.history_block(x["email"], h, p["limits"]["campaign_gap_days"], now, s["id"])
+            if not why and x.get("variant", "").startswith("account_"):
+                from .account_evidence import verified
+                if not verified(cid, x.get("account_id"), (s.get("links") or [{}])[0].get("url")):
+                    why = "Account-specific email needs verified local evidence"
             if why:
                 held.append({**x, "reason": why})
             else:

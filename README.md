@@ -103,7 +103,13 @@ the same threads. Results, replies and the 28-day gap all count them.
 ## Where your data lives
 
 - `~/.config/snowball-campaigns/`: profile, signature, sender settings
+- `~/.config/snowball-campaigns/account-context-roots.json` and `account-context-index.json`:
+  optional, per-Mac account research paths and file metadata (no file contents). Setup asks each person
+  which local folders they want indexed; research refreshes the index on demand.
 - `~/.local/share/snowball-campaigns/`: campaigns, audiences, readouts, verification cache, do-not-email list
+  and a private, dated `account-evidence.json` for account-aware campaign pilots. Evidence is never
+  published to the app. The kit requires it to be current when selecting an audience and again
+  before queueing account-specific copy; the Gmail worker does not reread these files after approval.
 - `~/.local/share/safe-email-send/`: the sender's queue and history
 - Keychain: Gmail app password, ZeroBounce and GlockApps keys
 
@@ -115,7 +121,7 @@ These hold customer names and emails. Never commit them, paste them into Slack, 
   tests, batch building, readout and results pages; `service.py` holds every action, used by both the
   CLI (`cli.py`) and the app (`app/server.py`, stdlib HTTP server bound to 127.0.0.1 with a session token,
   plus `app/static/`, plain JS, no build step)
-- `skills/`: the Cortex Code skills (setup, ideas, build, send, results, people, and reset, which wipes a
+- `skills/`: the Cortex Code skills (setup, ideas, build, feature/event research, send, results, people, and reset, which wipes a
   Mac for an onboarding test: `snowball-campaigns reset` lists what goes, `--confirm RESET` removes it)
 - `vendor/safe-email-send/`: the approval-gated Gmail sender (SMTP + read-only IMAP reply watch)
 - `tests/`: `uv run pytest` (offline; includes a scan that fails if personal or customer data lands in the repo)

@@ -58,7 +58,7 @@
       "recommended": [
         "theme"
       ],
-      "default_cta": "Reply or grab a 15-minute walkthrough",
+      "default_cta": "Reply with a relevant thought",
       "followups": "Up to 3 short nudges that add something new.",
       "max_followups": 3
     },

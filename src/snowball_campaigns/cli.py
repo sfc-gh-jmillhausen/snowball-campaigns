@@ -43,6 +43,9 @@ def parser():
     ideas = sub.add_parser("ideas-sql", help="SQL for upcoming events and a snapshot of your book")
     ideas.add_argument("--days", type=int, default=60)
     ideas.add_argument("--geo", default="NoAM")
+    context = sub.add_parser("account-context", help="Index authorized local account files by account ID (paths only)")
+    context.add_argument("action", choices=["configure", "refresh", "candidates"])
+    context.add_argument("values", nargs="*", help="configure: folders; candidates: one Salesforce account ID")
     for name, help_ in (("audience-sql", "Print the audience SQL"), ("verify", "ZeroBounce the included people"),
                         ("lint", "Copy and spam checks on every step/version"), ("readout", "HTML: who gets what, why, exact email"),
                         ("status", "Sent, replies, follow-ups due"), ("audience", "Run the audience query on Snowhouse"),
@@ -143,6 +146,17 @@ def parser():
 
 def dispatch(a):
     c = a.command
+    if c == "account-context":
+        from . import account_context
+        if a.action == "configure":
+            return account_context.configure(a.values)
+        if a.values and (a.action != "candidates" or len(a.values) != 1):
+            raise KitError("Only candidates takes one account ID")
+        if a.action == "candidates":
+            if not a.values:
+                raise KitError("Give the Salesforce account ID")
+            return account_context.candidates(a.values[0])
+        return account_context.refresh()
     if c == "app":
         from .app.server import serve
         return serve(port=a.port, open_browser=not a.no_open)

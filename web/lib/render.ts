@@ -51,8 +51,11 @@ export function render(
   const paras = [`Hi ${first}!`, ...body];
   const text = paras.map((p) => p.replace(MD_LINK, (_m, label, url) => `${label} (${url})`));
   const htm = paras.map((p) => `<p>${mdHtml(p)}</p>`);
-  if (step === 1) {
-    for (const link of spec.links ?? []) {
+  // Missing means the legacy behavior: don't silently change already-approved messages.
+  if (step === 1 && spec.email_links !== false) {
+    const links = spec.links?.length ? spec.links : spec.type === 'event' && spec.event?.url
+      ? [{ label: 'Register', url: spec.event.url }] : [];
+    for (const link of links) {
       text.push(`${link.label}: ${link.url}`);
       htm.push(`<p><a href="${escapeHtml(link.url)}">${escapeHtml(link.label)}</a></p>`);
     }

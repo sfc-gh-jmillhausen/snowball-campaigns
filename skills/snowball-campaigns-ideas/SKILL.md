@@ -40,8 +40,17 @@ copy a ready request into chat. If the user came from there, build from that req
 4. Product usage, when the user has access to it in Snowhouse or names a signal (a migration, an AI
    project): use it only to choose which accounts and people get an idea. Never put it in the copy:
    emails must not say "we noticed", quote or hint at their usage, spend or consumption (the copy check blocks it).
+5. Before calling an idea a match for an account, use snowball-campaigns-feature-research for
+   product updates or snowball-campaigns-event-research for event invites/follow-ups. An Ideas
+   telemetry match is only a shortlist. Say when account-specific evidence is missing; do not
+   promise personalized copy for every account in a broad match list.
 
 ## Rules for ideas
+- An idea is a reason to research, not an email template. Every chosen idea goes through the Build
+  skill's account and person check and heads-up voice before copy is shown or published. Avoid
+  carrying feature-release or marketing language from an Ideas card into the opening line. Never
+  claim the sender saw a recipient's activity based on telemetry; if relationship context is not
+  verified for that person, make the opener tentative and direct.
 - Each idea has one clear reason to send now: an event date, a launch, a quarter start, or for a
   Check-in, how long it's been since anyone was in touch.
 - Respect limits: anyone emailed by this user in the last 28 days drops out automatically, so say

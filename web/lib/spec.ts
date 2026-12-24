@@ -12,6 +12,7 @@ export type Spec = {
   theme?: string;
   cta?: string;
   links?: { label: string; url: string }[];
+  email_links?: boolean;         // false: source links stay in the brief; absent: legacy email behavior
   event?: { name: string; date: string; url: string; time?: string; timezone?: string; where?: string };
   send_on?: string;             // when the user wants the first email to go out (YYYY-MM-DD)
   audience: {
@@ -25,6 +26,7 @@ export type Spec = {
     max_per_account: number;
   };
   variants: Record<string, Variant>;
+  account_variants?: Record<string, Record<string, string>>; // Salesforce account ID -> role key -> email version
   followups: Followup[];
   created_at?: string;
   imported?: { steps_sent?: number; [k: string]: unknown };
@@ -48,6 +50,21 @@ export const VARIANT_KEYS = [
   'leader_technical', 'leader_business', 'ic_technical', 'ic_business',
   'leader', 'ic', 'technical', 'business', 'default',
 ] as const;
+const ACCOUNT_ID = /^001[A-Za-z0-9]{12}([A-Za-z0-9]{3})?$/;
+const ACCOUNT_VARIANT = /^account_001[A-Za-z0-9]{12}([A-Za-z0-9]{3})?_(leader_technical|leader_business|ic_technical|ic_business|leader|ic|technical|business|default)$/;
+const validVariant = (key: string) => (VARIANT_KEYS as readonly string[]).includes(key) || ACCOUNT_VARIANT.test(key);
+
+export function variantFor(spec: Spec, accountId: string | null | undefined, tier: string, side: string): string | null {
+  const mapped = spec.account_variants?.[accountId ?? ''];
+  for (const key of [`${tier}_${side}`, tier, side, 'default']) {
+    if (mapped?.[key]) return mapped[key];
+  }
+  if (Object.keys(spec.account_variants ?? {}).length) return null;
+  for (const key of [`${tier}_${side}`, tier, side, 'default']) {
+    if (spec.variants?.[key]) return key;
+  }
+  return null;
+}
 
 export const VARIANT_LABELS: Record<string, string> = {
   leader_technical: 'Technical leaders', leader_business: 'Business leaders',
@@ -67,7 +84,7 @@ export function isCampaignId(id: string): boolean {
 
 export function newSpec(name: string, type: Spec['type'], book: string[], limits: Limits): Spec {
   const spec: Spec = {
-    id: slug(name), name, type, theme: '', cta: '', links: [],
+    id: slug(name), name, type, theme: '', cta: '', links: [], email_links: type !== 'update',
     audience: {
       owners: [...book], segments: ['customer'], include_leads: false,
       tiers: ['ic', 'leader'], sides: ['technical'], accounts: [], max_per_account: limits.max_per_account,
@@ -88,12 +105,64 @@ const FAKE_THREAD = /^\s*(re|fwd?)\s*:/i;
 export function validate(spec: Spec, limits: Limits, needCopy = true): string[] {
   const p: string[] = [];
   if (!TYPE_IDS.includes(normalType(spec.type))) p.push(`Pick a type: ${CAMPAIGN_TYPES.map((t) => t.label).join(', ')}`);
+  const mapped: Record<string, Record<string, string>> = spec.account_variants &&
+    typeof spec.account_variants === 'object' && !Array.isArray(spec.account_variants) ? spec.account_variants : {};
+  if (spec.account_variants !== undefined && spec.account_variants !== mapped)
+    p.push('account_variants must map account IDs to copy versions');
   const a = spec.audience ?? ({} as Spec['audience']);
   if (!a.owners?.length) p.push('Pick whose accounts this goes to');
   if (!a.segments?.length || a.segments.some((s) => !(SEGMENTS as readonly string[]).includes(s)))
     p.push('Pick customers, prospects or both');
   if (!a.tiers?.length || a.tiers.some((s) => !(TIERS as readonly string[]).includes(s))) p.push('Pick leaders, ICs or both');
   if (!a.sides?.length || a.sides.some((s) => !(SIDES as readonly string[]).includes(s))) p.push('Pick technical, business or both');
+  if (spec.email_links !== undefined && typeof spec.email_links !== 'boolean') p.push('email_links must be true or false');
+  if (spec.account_variants !== undefined) {
+    for (const [accountId, choices] of Object.entries(mapped)) {
+      if (!ACCOUNT_ID.test(accountId)) p.push(`account_variants: invalid Salesforce account ID "${accountId}"`);
+      if (!choices || typeof choices !== 'object' || Array.isArray(choices) || !Object.keys(choices).length ||
+          Object.keys(choices).some((key) => !(VARIANT_KEYS as readonly string[]).includes(key))) {
+        p.push(`account_variants: invalid role mapping for ${accountId}`);
+        continue;
+      }
+      for (const [key, version] of Object.entries(choices)) {
+        if (typeof version !== 'string' || !(version in (spec.variants ?? {})))
+          p.push(`account_variants: ${accountId} ${key} needs an existing email version`);
+        else if (version.startsWith('account_') && !version.startsWith(`account_${accountId}_`))
+          p.push(`account_variants: ${accountId} ${key} maps another account's email`);
+        else if (version.startsWith('account_') && version !== `account_${accountId}_${key}`)
+          p.push(`account_variants: ${accountId} ${key} maps the wrong role`);
+      }
+    }
+  }
+  if (Object.keys(mapped).length && spec.followups?.length)
+    p.push('Account-aware copy needs a separately reviewed follow-up plan; remove follow-ups for this pilot');
+  if (Object.keys(mapped).length && !a.accounts?.length)
+    p.push('Account-aware copy needs explicit Salesforce account IDs in audience.accounts');
+  if (Object.keys(mapped).length &&
+      (a.accounts?.length !== Object.keys(mapped).length ||
+       a.accounts.some((id) => !(id in mapped))))
+    p.push('Account-aware pilot needs a verified email version for every selected account');
+  if (Object.keys(mapped).length > 5)
+    p.push('Account-aware pilot is limited to five accounts; review the copy before expanding');
+  if (Object.keys(mapped).length &&
+      (!['update', 'event'].includes(spec.type) || !spec.links?.length))
+    p.push('Account-aware pilot needs a product or event source link');
+  if (spec.type === 'event' && spec.email_links === false)
+    p.push('Event invitations need their registration link in the email');
+  if (Object.values(mapped).some((choices) =>
+    Object.values(choices ?? {}).some((version) => !String(version).startsWith('account_'))))
+    p.push('Account-aware pilot cannot use generic email versions');
+  for (const [accountId, choices] of Object.entries(mapped))
+    for (const tier of a.tiers ?? []) for (const side of a.sides ?? [])
+      if (![`${tier}_${side}`, tier, side, 'default'].some((key) => key in (choices ?? {})))
+        p.push(`account_variants: ${accountId} lacks account-specific copy for ${tier}_${side}`);
+  const mappedKeys = new Set(Object.values(mapped).flatMap((choices) =>
+    choices && typeof choices === 'object' && !Array.isArray(choices) ? Object.values(choices) : []));
+  for (const accountId of Object.keys(mapped))
+    if (a.accounts?.length && !a.accounts.includes(accountId))
+      p.push(`account_variants: ${accountId} is outside the selected accounts`);
+  for (const key of Object.keys(spec.variants ?? {}))
+    if (key.startsWith('account_') && !mappedKeys.has(key)) p.push(`account_variants: ${key} is not assigned to an account`);
   for (const link of spec.links ?? []) if (!String(link.url ?? '').startsWith('https://')) p.push(`Link "${link.label}" must start with https://`);
   if (spec.type === 'event' && !lockedSteps(spec) && (!spec.event?.name || !spec.event?.date))
     p.push('Add the event name and date');
@@ -101,11 +170,14 @@ export function validate(spec: Spec, limits: Limits, needCopy = true): string[] 
     const variants = spec.variants ?? {};
     if (!Object.keys(variants).length) p.push('Write the first email');
     for (const [key, v] of Object.entries(variants)) {
-      if (!(VARIANT_KEYS as readonly string[]).includes(key)) p.push(`Unknown version "${key}"`);
+      if (!validVariant(key)) p.push(`Unknown version "${key}"`);
       if (v.locked) continue;
       if (!String(v.subject ?? '').trim()) p.push(`${VARIANT_LABELS[key] ?? key}: subject missing`);
       else if (FAKE_THREAD.test(String(v.subject))) p.push(`${VARIANT_LABELS[key] ?? key}: the subject can’t start with Re: or Fwd: (it would pass for a reply)`);
       if (!v.paragraphs?.length) p.push(`${VARIANT_LABELS[key] ?? key}: body missing`);
+      if (spec.type === 'update' && spec.email_links === false &&
+          v.paragraphs?.some((paragraph) => /https?:\/\/|\]\(/i.test(paragraph)))
+        p.push(`${VARIANT_LABELS[key] ?? key}: source-only product updates cannot include links in the email`);
     }
   }
   const followups = spec.followups ?? [];

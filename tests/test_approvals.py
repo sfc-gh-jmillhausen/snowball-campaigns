@@ -67,6 +67,14 @@ def test_prepare_refuses_when_this_mac_and_the_app_differ(tmp_path, monkeypatch)
         approvals.prepare(s["id"], sh=FakeSh(remote))
 
 
+def test_prepare_refuses_changed_account_routing(tmp_path, monkeypatch):
+    s, p, _ = _campaign(tmp_path, monkeypatch)
+    remote = copy.deepcopy(s)
+    remote["account_variants"] = {"001000000000001AAA": {"ic_technical": "default"}}
+    with pytest.raises(KitError, match="differs from the app"):
+        approvals.prepare(s["id"], sh=FakeSh(remote))
+
+
 def test_approve_needs_confirm_and_the_previewed_digest(tmp_path, monkeypatch):
     s, p, sent = _campaign(tmp_path, monkeypatch)
     sh = FakeSh(copy.deepcopy(s))

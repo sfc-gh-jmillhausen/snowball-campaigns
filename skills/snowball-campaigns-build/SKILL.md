@@ -30,7 +30,7 @@ default, say what you picked in the brief, and move on.
    |---|---|---|---|---|
    | Event invite (`event`) | In-person, virtual or webinar event on a date | event name, date, registration link; also start time, time zone and where (venue or Virtual) | Register | up to 3, none on or after the event day |
    | Event follow-up (`event_followup`) | After an event: thanks for coming, or sorry we missed you | event name (and date), plus the recording, slides or next-step link, or a clear ask | Reply, or grab 15 minutes to go deeper | up to 1 |
-   | Product update (`update`) | Public news: a release, GA feature or docs page | the public link (docs.snowflake.com, snowflake.com, blog) | Reply or grab a 15-minute walkthrough | up to 3 |
+   | Product update (`update`) | Public news: a release, GA feature or docs page | the public link (docs.snowflake.com, snowflake.com, blog), as evidence in the brief, not the email | Reply with a relevant thought | up to 3 |
    | Content share (`content`) | A public customer story, blog, guide or benchmark | the link, and one line on why it matters to them | Reply | up to 2 |
    | Check-in (`checkin`) | A short personal note to reconnect with someone you haven't been in touch with | one line on why you're reaching out now | Reply | up to 1 |
    | Meeting request (`meeting`) | A direct ask for time: QBR, roadmap session, architecture review | what the meeting is, and a booking link or proposed times | Book 15 to 30 minutes | up to 2 |
@@ -39,13 +39,18 @@ default, say what you picked in the brief, and move on.
    that is Content share. Re-engaging quiet accounts is a Check-in; an event that already happened is an
    Event follow-up, never an Event invite.
 2. **The details:** everything the type's "Must have" column lists. For a Product update or Content
-   share, find the public link yourself and confirm it. For an event, open its registration page to
+   share, find the public link yourself and confirm it. For a Product update keep it in `links` as
+   evidence in the app's brief; set `email_links: false` so the renderer does not insert it into the
+   message. Older published campaigns without this field retain their prior copy. Content shares and
+   event invitations are different: their purpose requires a recipient-facing link. For an event, open its registration page to
    get the start time, time zone and where it is, and check the page is for this date. For "quiet
    accounts" with no names, run the `quiet_sql` query from `snowball-campaigns ideas-sql` (no Salesforce
    contact in 60+ days, with how many people there can be emailed) and offer the top few; if it fails
    for access, point them at the app's Ideas, Accounts to re-engage.
-3. **Why now and the ask:** propose both (the ask is the type's default; why now comes from the idea,
-   the release date or the event) and let them change it in the brief. One ask only.
+3. **Why now and the ask:** propose both (why now comes from the idea, release date or event) and
+   let them change it in the brief. One ask only. The type's default ask is a starting point, never
+   a sentence to paste into every email. Ask for a reply unless the recipient actually needs to
+   register or the user specifically chose a meeting request.
 4. **Who:** ask as its own round, in plain words:
    - Customers, prospects (churned, inactive or new accounts), or both. Default: customers.
    - Which roles, as one multi-select: technical leaders (VP, Director, Head of Data or Engineering),
@@ -68,7 +73,8 @@ default, say what you picked in the brief, and move on.
    start early enough that the first email and any reminder land before the event, at their daily limit.
 6. **Voice:** ask once, only if their profile has no `intro` and they have no earlier campaign: "Do
    you have a past email I should match, or should I keep it short and friendly?" Reuse an earlier
-   campaign's copy as the style guide when they have one. Save what you learn:
+   campaign's copy as the style guide when they have one. Ask for a real past message when possible;
+   "short and friendly" alone is not a writing sample. Save what you learn:
    `snowball-campaigns init --intro "<one line on how they write>"`.
 
 Then show the brief as a short table: type and name, what (date, time and link for events), why now,
@@ -101,7 +107,7 @@ silently ignored.
 ```json
 {"id": "set by new", "name": "...", "type": "event",
  "theme": "one line: what this is and why now", "cta": "Register",
- "links": [{"label": "Register", "url": "https://..."}],
+ "links": [{"label": "Register", "url": "https://..."}], "email_links": true,
  "event": {"name": "...", "date": "2027-01-23", "url": "https://...", "time": "10:00",
            "timezone": "America/Los_Angeles", "where": "Venue, city | Virtual"},
  "send_on": "2027-01-04",
@@ -110,10 +116,14 @@ silently ignored.
               "max_per_account": 25},
  "variants": {"leader_technical": {"subject": "...", "paragraphs": ["..."], "why": "who it's for"},
               "default": {"subject": "...", "paragraphs": ["..."], "why": "everyone else"}},
+ "account_variants": {"<exact Salesforce account ID>": {"ic_technical": "account_<same ID>_ic_technical"}},
  "followups": [{"after_business_days": 3, "variants": {"default": {"paragraphs": ["..."]}}}]}
 ```
 
 - `theme`, `cta` (the type's default ask unless they want another), `links` (https, max 3 in an email).
+  `email_links` is false by default on new Product updates: sources stay visible in the brief only.
+  Set it true only when the user explicitly wants that link in the email. Never set it on a previously
+  approved or sent campaign without checking how it changes its rendered copy.
 - `event` for invites: `url` is the registration link. Fill `time`, `timezone` and `where` when known;
   the copy check warns when they're missing.
 - `send_on`: the first send date they gave (YYYY-MM-DD). The app shows it in the brief.
@@ -127,6 +137,17 @@ silently ignored.
 - `max_per_account`: default 25, most senior kept first.
 - Each version in `variants` gets a `why`: one line on who it's for (e.g. "Manager and up in engineering
   and data"). The app shows it next to the email.
+- `account_variants` is optional. Map exact Salesforce account IDs to role-key -> email-version-name
+  assignments. The account-specific version name is `account_<ID>_<role key>` and must exist in
+  `variants` with its own subject, paragraphs and why. Once present, every selected account
+  and role needs its own mapped version; unmapped accounts do not silently receive generic copy.
+  Older campaigns without mappings keep their persona/default selection. Start with at most five
+  accounts and no follow-ups. Don't add a mapping based only on telemetry, and don't invent account
+  IDs. Keep research notes and raw usage in the local evidence record, not this shared spec. Show
+  each mapped account's reason and exact copy before publishing.
+  For a reviewed pilot, use no follow-ups; keep `audience.accounts` equal to the mapped account IDs
+  and cover every chosen role per account. The sender holds mapped people when their private evidence
+  has expired or its source changed and requires a rebuilt audience after routing or copy changes.
 
 ## 2. Audience
 1. `snowball-campaigns audience <id>` runs the audience query on Snowhouse and applies the guardrails.
@@ -159,26 +180,70 @@ people left out because they replied or you're talking to them, say how many and
 "These are people to follow up with personally."
 
 ## 3. Copy
+Before writing account-specific Product update copy, run snowball-campaigns-feature-research. For
+event invitations or follow-ups, run snowball-campaigns-event-research. Show the account shortlist,
+evidence and exclusions before the email text; never treat a product-usage match as verified context.
+If the user selects a small pilot, scope `audience.accounts` to its exact Salesforce account IDs.
+The local account index is configured once per Mac during setup (optional) and refreshed before
+research, not copied from another person's Mac. If there is no account-specific evidence, don't
+call a generic email personalized.
+
 Write `variants` keyed by persona: `leader_technical`, `leader_business`, `ic_technical`,
 `ic_business`, or broader `leader`, `ic`, `technical`, `business`, and `default` as the fallback.
 Each: `subject`, `paragraphs` (list of strings), `why`. Match the voice from intake (`intro` in their profile).
 
-The kit adds "Hi <First>!", the campaign links, the user's first name, and their signature.
+The kit adds "Hi <First>!", the user's first name, and their signature. It includes campaign links
+for events and content shares, but **not** for Product updates: their source link stays in the app
+brief. For other types, only save a link when it belongs in the recipient's message.
 Don't write those, and never add an unsubscribe line or postal address: these are personal emails. `{account}` becomes the company name.
 
 Writing rules (the copy check enforces most; fix the copy instead of arguing with it):
-- Under ~120 words. One reason to care, one ask. First line about them, not us.
-- Intro line on first contact: "I'm <role> on the Snowflake account team that works with {account}."
-  Use their role in plain words with "the" ("the Solutions Engineer", "the Account Executive") from the
-  profile, never "your Account Executive".
+- The default voice for **every** campaign is a quick, helpful heads-up, not an announcement:
+  one real, recipient-relevant detail, a short note on why this may matter, then one easy ask.
+  Start with the work or prior conversation when it is verified for that recipient. If only the
+  account's work is known, use a natural, tentative opener rather than claiming you saw the person
+  do something. Never lead with "Snowflake now lets you", "Exciting news", or a feature definition.
+- Apply that structure by type: event invites open with the relevant work and why this particular
+  event fits, then the verified time/place and one registration link; event follow-ups refer to actual
+  attendance or no-show before offering a useful next step; content shares lead with the reason the
+  material matters to this recipient; check-ins lead with a real prior thread or a simple reason to
+  reconnect; meeting requests say what the meeting is *for*, grounded in a known conversation, not
+  an automatic 15-minute pitch. If no account or person context is credible, say so in the brief and
+  write a modest heads-up rather than manufacturing familiarity.
+- Aim for 40 to 80 words in one or two connected paragraphs, one point and one easy reply question.
+  Don't stack a hypothetical, a job-title introduction, a feature announcement, a repeated technical
+  explanation, a meeting pitch and a dangling source link in the same email.
+- Lead with a natural reason for the note, not a manufactured account insight. Only refer to the
+  recipient's work or the company's initiatives when verified, and never imply access to their usage.
+- For account-aware copy, first check whether the *recipient* is someone the sender actually knows.
+  Use dated contact notes or a prior exchange with that person to open with shared context, then one
+  short sentence on the feature and a simple question. Do not start with "Snowflake now lets you..."
+  or a canned announcement. Account telemetry only suggests fit; an account note is not evidence of
+  every contact's project or relationship. "Saw you doing X" needs a real, attributable observation,
+  not an inference from usage. When the relationship is real enough to have replied or met, keep that
+  person out of bulk campaigns and recommend a personal one-to-one note instead.
+  A named relationship in Snowball does not, by itself, prove the contact is working on the
+  account's reporting use case. If no relevant person-level context is available, don't simulate
+  a personal history in an account-wide email; say which account context is known and invite a
+  specific reply without pretending to have observed their work.
+- Don't introduce yourself by title or recite the account-team relationship when the recipient may
+  already know you. If an introduction is genuinely needed for a cold contact, make it one short,
+  natural clause; do not assume every email is first contact.
+- For hands-on individual contributors, **no 15-minute meeting ask by default**. Ask a relevant,
+  answerable question or offer a useful example if they want one. A meeting ask belongs only where
+  the user explicitly wants it or when writing to leaders for a meeting-request campaign.
+- Don't add a product/docs link just to prove a claim. Product updates keep their source in the brief,
+  not the email. Event registration and content-sharing links must serve the recipient's requested action.
+- Do not treat a link-free email as guaranteed deliverable: test the actual message before sending.
 - No em or en dashes. No "we noticed / we see your". Never mention usage, credits, spend, queries,
   consumption, contract, renewal, churn, telemetry or health score.
 - No internal words: roadmap, PrPr, PuPr, internal links (Slack, Jira, Seismic, Compass). Say
   "preview" in plain words for preview features.
 - No negative framing (hard, difficult, pain, struggle), no hype, no exclamation marks after the
   greeting, no ALL CAPS, no spam words (free, guarantee, act now, click here, limited time, urgent).
-- Max 3 links, full https URLs to public pages (docs.snowflake.com, snowflake.com, event pages). No shorteners.
-- Leaders: outcome and a short question. Hands-on people: what it does and how to try it.
+- When the email genuinely needs a link, use the minimum number (up to 3), full https URLs to public
+  pages (docs.snowflake.com, snowflake.com, event pages). No shorteners.
+- Leaders: outcome and a short question. Hands-on people: one practical implication and a light reply ask.
 - Don't promise features, dates or pricing.
 
 Subjects (the copy check warns on these too):

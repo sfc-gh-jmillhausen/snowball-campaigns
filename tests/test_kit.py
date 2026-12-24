@@ -190,6 +190,65 @@ def test_business_side_excluded_unless_chosen(profile, camp):
     assert inc[0]["variant"] == "default"
 
 
+def test_account_version_wins_for_matching_account_only(profile, camp):
+    key = "account_001000000000001AAA_ic_technical"
+    other_key = "account_001000000000002AAA_ic_technical"
+    camp["audience"]["tiers"] = ["ic"]
+    camp["variants"][key] = {"subject": "Account-specific", "paragraphs": ["A relevant example."]}
+    camp["variants"][other_key] = {"subject": "Other account", "paragraphs": ["A different example."]}
+    camp["account_variants"] = {"001000000000001AAA": {"ic_technical": key},
+                                "001000000000002AAA": {"ic_technical": other_key}}
+    camp["followups"] = []
+    camp["audience"]["accounts"] = ["001000000000001AAA", "001000000000002AAA"]
+    camp["links"] = [{"label": "Source", "url": "https://docs.snowflake.com/example"}]
+    one = row(1, ACCOUNT_ID="001000000000001AAA")
+    two = row(2, ACCOUNT_ID="001000000000002AAA")
+    from snowball_campaigns import account_evidence
+    import json
+    from datetime import date
+    from snowball_campaigns.config import write_private
+    write_private(account_evidence.path(camp["id"]), json.dumps([{"account_id": one["ACCOUNT_ID"],
+        "confidence": "verified", "kind": "feature", "as_of": date.today().isoformat(),
+        "source_as_of": date.today().isoformat(), "source_snapshots": {},
+        "public_source": "https://docs.snowflake.com/example", "fit": "Verified report work",
+        "other_source": {"system": "salesforce_use_case", "reference": "sample-use-case-1",
+                         "last_modified_at": date.today().isoformat()}, "local_sources": []}]))
+    included, excluded, _ = guardrails.evaluate([one, two], camp, profile, hist(), NOW)
+    assert {p["email"]: p["variant"] for p in included} == {"p1@example.com": key}
+    assert excluded[0]["email"] == "p2@example.com" and "evidence" in excluded[0]["reason"]
+    from snowball_campaigns.spec import variant_for
+    assert variant_for(camp, two["ACCOUNT_ID"], "ic", "technical") == other_key
+    assert not specs.validate(camp, profile)
+    assert any("invalid Salesforce account ID" in p for p in specs.validate(
+        {**camp, "account_variants": {"Example Co": {"default": key}}}, profile))
+
+
+def test_account_specific_copy_without_evidence_is_held(profile, camp):
+    key = "account_001000000000001AAA_ic_technical"
+    camp["variants"][key] = {"subject": "Account-specific", "paragraphs": ["A relevant example."]}
+    camp["account_variants"] = {"001000000000001AAA": {"ic_technical": key}}
+    camp["followups"] = []
+    camp["audience"]["accounts"] = ["001000000000001AAA"]
+    included, excluded, _ = guardrails.evaluate([row(1, ACCOUNT_ID="001000000000001AAA")],
+                                                camp, profile, hist(), NOW)
+    assert not included
+    assert excluded[0]["reason"] == "Account-specific email needs verified local evidence"
+
+
+def test_account_pilot_requires_copy_for_each_selected_role(profile, camp):
+    key = "account_001000000000001AAA_ic_technical"
+    camp["audience"]["tiers"] = ["ic"]
+    camp["variants"][key] = {"subject": "Account-specific", "paragraphs": ["A relevant example."]}
+    camp["account_variants"] = {"001000000000001AAA": {"ic_technical": key}}
+    camp["followups"] = []
+    camp["links"] = [{"label": "Source", "url": "https://docs.snowflake.com/example"}]
+    camp["audience"]["accounts"] = ["001000000000001AAA"]
+    assert not any("account_variants" in issue for issue in specs.validate(camp, profile))
+    camp["audience"]["tiers"] = ["ic", "leader"]
+    assert any("lacks account-specific copy for leader_technical" in issue
+               for issue in specs.validate(camp, profile))
+
+
 def test_bdr_is_a_warning_not_a_block(profile, camp):
     inc, _, warn = guardrails.evaluate([row(1, ACCOUNT_SDR_NAME="Sam BDR")], camp, profile, hist(), NOW)
     assert len(inc) == 1 and "Sam BDR" in warn[0]
@@ -241,6 +300,44 @@ def test_render_has_greeting_signoff_no_footer_and_thread_subject(profile, camp)
     assert "unsubscribe" not in text.lower() and config.DEFAULT_ADDRESS not in text
     s2, _, _ = render(camp, 2, "leader_technical", "Alex", profile)
     assert s2 == "Re: A quick Snowflake update"
+
+
+def test_product_update_source_link_stays_out_of_email(profile, camp):
+    camp["links"] = [{"label": "Release notes", "url": "https://docs.snowflake.com/en/release-notes/example"}]
+    camp["type"] = "update"
+    camp["email_links"] = False
+    _, text, body = render(camp, 1, "default", "Alex", profile)
+    assert "https://" not in text and "href=" not in body
+    camp["variants"]["default"]["paragraphs"].append("See https://docs.snowflake.com/updates")
+    assert any("source-only" in issue for issue in specs.validate(camp, profile))
+    camp["variants"]["default"]["paragraphs"].pop()
+    del camp["email_links"]  # previously approved copy still renders exactly as it did
+    _, text, body = render(camp, 1, "default", "Alex", profile)
+    assert "Release notes: https://" in text and "href=" in body
+    camp["type"] = "event"
+    _, text, body = render(camp, 1, "default", "Alex", profile)
+    assert "Release notes: https://" in text and "href=" in body
+
+
+def test_new_product_update_keeps_sources_out_but_event_keeps_registration(profile):
+    update = specs.new("Source-only product update", "update", profile)
+    assert update["email_links"] is False
+    event = specs.new("Event registration", "event", profile)
+    assert event["email_links"] is True
+    event["email_links"] = False
+    assert "Event invitations need their registration link in the email" in specs.validate(event, profile)
+
+
+def test_event_registration_url_is_rendered_without_duplicate_links(profile, camp):
+    event = {**camp, "type": "event", "event": {"url": "https://events.snowflake.com/example"}, "links": [],
+             "email_links": True}
+    _, text, html = render(event, 1, "default", "Alex", profile)
+    assert text.count("https://events.snowflake.com/example") == 1
+    assert html.count("href=") == 1
+    event["links"] = [{"label": "Register", "url": "https://events.snowflake.com/example"}]
+    _, text, html = render(event, 1, "default", "Alex", profile)
+    assert text.count("https://events.snowflake.com/example") == 1
+    assert html.count("href=") == 1
 
 
 def test_lint_catches_rules_and_spam():

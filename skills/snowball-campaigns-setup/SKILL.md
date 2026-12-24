@@ -134,6 +134,13 @@ Number these steps for yourself only; never show step numbers.
 6. **Readiness.** `snowball-campaigns doctor` must show `"ok": true` (it includes the app connection
    running in the background). Fix each failed check with its `fix` text without involving the user.
    Check that the profile's book matches the book in the prompt (the first sync can replace it).
+   Offer optional local account context: "Do you keep account notes in a folder on this Mac that you
+   want Snowball to use when researching campaign ideas?" If yes, ask which exact folder or folders
+   (do not assume this Mac's paths apply to another person) and run
+   `snowball-campaigns account-context configure <folder> ...`. Report missing folders without
+   searching wider. The one-time index stores account-ID-matched file paths and modification times,
+   not file contents; it refreshes before each account research and on request. If no, continue setup
+   normally. Never scan an entire home folder, backups, raw exports or another person's files.
 7. **Older local campaigns** (only if `snowball-campaigns list` showed campaigns before this setup):
    `snowball-campaigns sender migrate` copies them, their audiences, the do-not-email list and the send
    history to the app. Campaigns already in the app are not overwritten.

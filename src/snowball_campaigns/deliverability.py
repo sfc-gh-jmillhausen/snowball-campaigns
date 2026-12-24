@@ -28,7 +28,10 @@ GLOCK_GROUPS = ["5", "59", "42", "63", "3", "17", "50", "64", "65", "54"]
 def content_hash(spec, step, key, profile):
     subject, text, body = render(spec, step, key, "Alex", profile)
     sig = [profile.get("email"), profile.get("first_name"), profile.get("footer_address")]
-    return hashlib.sha256(json.dumps([subject, text, body, sig]).encode()).hexdigest()[:16]
+    data = [subject, text, body, sig]
+    if spec.get("account_variants"):
+        data.append(json.dumps(spec["account_variants"], sort_keys=True, separators=(",", ":")))
+    return hashlib.sha256(json.dumps(data).encode()).hexdigest()[:16]
 
 
 def _tests(spec):

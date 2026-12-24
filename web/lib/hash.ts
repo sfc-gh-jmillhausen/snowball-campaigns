@@ -32,6 +32,13 @@ export function pyJsonList(items: (string | null | undefined)[]): string {
 export function contentHash(spec: Spec, step: number, key: string, profile: RenderProfile & { email?: string | null }): string {
   const r = render(spec, step, key, 'Alex', profile);
   const sig = pyJsonList([profile.email ?? null, profile.first_name ?? null, profile.footer_address ?? null]);
-  const outer = pyJsonList([r.subject, r.text, r.html]).slice(0, -1) + ', ' + sig + ']';
+  let outer = pyJsonList([r.subject, r.text, r.html]).slice(0, -1) + ', ' + sig;
+  if (Object.keys(spec.account_variants ?? {}).length) {
+    const ascii = (left: string, right: string) => left < right ? -1 : left > right ? 1 : 0;
+    const sorted = Object.fromEntries(Object.entries(spec.account_variants!).sort(([a], [b]) => ascii(a, b))
+      .map(([account, roles]) => [account, Object.fromEntries(Object.entries(roles).sort(([a], [b]) => ascii(a, b)))]));
+    outer += ', ' + pyJsonList([JSON.stringify(sorted)]).slice(1, -1);
+  }
+  outer += ']';
   return createHash('sha256').update(outer, 'utf8').digest('hex').slice(0, 16);
 }

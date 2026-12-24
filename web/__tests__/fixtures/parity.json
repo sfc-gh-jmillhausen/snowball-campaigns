@@ -1178,6 +1178,1077 @@
     ]
    ],
    "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-product-news",
+    "name": "Product news",
+    "type": "update",
+    "email_links": false,
+    "links": [
+     {
+      "label": "Release notes",
+      "url": "https://docs.snowflake.com/en/release-notes/example"
+     }
+    ],
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "default": {
+      "subject": "A useful change for reporting",
+      "paragraphs": [
+       "A new way to reuse a calculation across reports.",
+       "Would an example help?"
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "default",
+   "first": "Alex",
+   "account": "Example Co",
+   "subject": "A useful change for reporting",
+   "text": "Hi Alex!\n\nA new way to reuse a calculation across reports.\n\nWould an example help?\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>A new way to reuse a calculation across reports.</p><p>Would an example help?</p><p>Avery</p></div>",
+   "lint": [],
+   "hash": "a5fbaa44ab216e2c"
+  },
+  {
+   "spec": {
+    "id": "2026-12-product-news",
+    "name": "Product news",
+    "type": "update",
+    "email_links": false,
+    "links": [
+     {
+      "label": "Release notes",
+      "url": "https://docs.snowflake.com/en/release-notes/example"
+     }
+    ],
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "default": {
+      "subject": "A useful change for reporting",
+      "paragraphs": [
+       "A new way to reuse a calculation across reports.",
+       "Would an example help?"
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "default",
+   "first": "Sam",
+   "account": null,
+   "subject": "A useful change for reporting",
+   "text": "Hi Sam!\n\nA new way to reuse a calculation across reports.\n\nWould an example help?\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>A new way to reuse a calculation across reports.</p><p>Would an example help?</p><p>Avery</p></div>",
+   "lint": [],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-product-news",
+    "name": "Product news",
+    "type": "update",
+    "email_links": false,
+    "links": [
+     {
+      "label": "Release notes",
+      "url": "https://docs.snowflake.com/en/release-notes/example"
+     }
+    ],
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "default": {
+      "subject": "A useful change for reporting",
+      "paragraphs": [
+       "A new way to reuse a calculation across reports.",
+       "Would an example help?"
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "default",
+   "first": "Lee",
+   "account": "Klickly",
+   "subject": "A useful change for reporting",
+   "text": "Hi Lee!\n\nA new way to reuse a calculation across reports.\n\nWould an example help?\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>A new way to reuse a calculation across reports.</p><p>Would an example help?</p><p>Avery</p></div>",
+   "lint": [],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-event-registration-only",
+    "name": "Event registration",
+    "type": "event",
+    "email_links": true,
+    "links": [],
+    "event": {
+     "name": "Workshop",
+     "date": "2027-01-20",
+     "url": "https://events.snowflake.com/workshop"
+    },
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "default": {
+      "subject": "Workshop invite",
+      "paragraphs": [
+       "Would you like to join us?"
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "default",
+   "first": "Alex",
+   "account": "Example Co",
+   "subject": "Workshop invite",
+   "text": "Hi Alex!\n\nWould you like to join us?\n\nRegister: https://events.snowflake.com/workshop\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>Would you like to join us?</p><p><a href=\"https://events.snowflake.com/workshop\">Register</a></p><p>Avery</p></div>",
+   "lint": [],
+   "hash": "09d85e4a36c79cdd"
+  },
+  {
+   "spec": {
+    "id": "2026-12-event-registration-only",
+    "name": "Event registration",
+    "type": "event",
+    "email_links": true,
+    "links": [],
+    "event": {
+     "name": "Workshop",
+     "date": "2027-01-20",
+     "url": "https://events.snowflake.com/workshop"
+    },
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "default": {
+      "subject": "Workshop invite",
+      "paragraphs": [
+       "Would you like to join us?"
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "default",
+   "first": "Sam",
+   "account": null,
+   "subject": "Workshop invite",
+   "text": "Hi Sam!\n\nWould you like to join us?\n\nRegister: https://events.snowflake.com/workshop\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>Would you like to join us?</p><p><a href=\"https://events.snowflake.com/workshop\">Register</a></p><p>Avery</p></div>",
+   "lint": [],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-event-registration-only",
+    "name": "Event registration",
+    "type": "event",
+    "email_links": true,
+    "links": [],
+    "event": {
+     "name": "Workshop",
+     "date": "2027-01-20",
+     "url": "https://events.snowflake.com/workshop"
+    },
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "variants": {
+     "default": {
+      "subject": "Workshop invite",
+      "paragraphs": [
+       "Would you like to join us?"
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "default",
+   "first": "Lee",
+   "account": "Klickly",
+   "subject": "Workshop invite",
+   "text": "Hi Lee!\n\nWould you like to join us?\n\nRegister: https://events.snowflake.com/workshop\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>Would you like to join us?</p><p><a href=\"https://events.snowflake.com/workshop\">Register</a></p><p>Avery</p></div>",
+   "lint": [],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-account-pilot",
+    "name": "Two accounts",
+    "type": "update",
+    "email_links": false,
+    "links": [
+     {
+      "label": "Release notes",
+      "url": "https://docs.snowflake.com/en/release-notes/example"
+     }
+    ],
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [
+      "001000000000001AAA",
+      "001000000000002AAA"
+     ],
+     "max_per_account": 25
+    },
+    "account_variants": {
+     "001000000000001AAA": {
+      "ic_technical": "account_001000000000001AAA_ic_technical"
+     },
+     "001000000000002AAA": {
+      "ic_technical": "account_001000000000002AAA_ic_technical"
+     }
+    },
+    "variants": {
+     "account_001000000000001AAA_ic_technical": {
+      "subject": "Reporting at one account",
+      "paragraphs": [
+       "One specific workflow."
+      ]
+     },
+     "account_001000000000002AAA_ic_technical": {
+      "subject": "Reporting at another account",
+      "paragraphs": [
+       "A different workflow."
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "account_001000000000001AAA_ic_technical",
+   "first": "Alex",
+   "account": "Example Co",
+   "subject": "Reporting at one account",
+   "text": "Hi Alex!\n\nOne specific workflow.\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>One specific workflow.</p><p>Avery</p></div>",
+   "lint": [],
+   "hash": "45cf72902ed0eec3"
+  },
+  {
+   "spec": {
+    "id": "2026-12-account-pilot",
+    "name": "Two accounts",
+    "type": "update",
+    "email_links": false,
+    "links": [
+     {
+      "label": "Release notes",
+      "url": "https://docs.snowflake.com/en/release-notes/example"
+     }
+    ],
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [
+      "001000000000001AAA",
+      "001000000000002AAA"
+     ],
+     "max_per_account": 25
+    },
+    "account_variants": {
+     "001000000000001AAA": {
+      "ic_technical": "account_001000000000001AAA_ic_technical"
+     },
+     "001000000000002AAA": {
+      "ic_technical": "account_001000000000002AAA_ic_technical"
+     }
+    },
+    "variants": {
+     "account_001000000000001AAA_ic_technical": {
+      "subject": "Reporting at one account",
+      "paragraphs": [
+       "One specific workflow."
+      ]
+     },
+     "account_001000000000002AAA_ic_technical": {
+      "subject": "Reporting at another account",
+      "paragraphs": [
+       "A different workflow."
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "account_001000000000001AAA_ic_technical",
+   "first": "Sam",
+   "account": null,
+   "subject": "Reporting at one account",
+   "text": "Hi Sam!\n\nOne specific workflow.\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>One specific workflow.</p><p>Avery</p></div>",
+   "lint": [],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-account-pilot",
+    "name": "Two accounts",
+    "type": "update",
+    "email_links": false,
+    "links": [
+     {
+      "label": "Release notes",
+      "url": "https://docs.snowflake.com/en/release-notes/example"
+     }
+    ],
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [
+      "001000000000001AAA",
+      "001000000000002AAA"
+     ],
+     "max_per_account": 25
+    },
+    "account_variants": {
+     "001000000000001AAA": {
+      "ic_technical": "account_001000000000001AAA_ic_technical"
+     },
+     "001000000000002AAA": {
+      "ic_technical": "account_001000000000002AAA_ic_technical"
+     }
+    },
+    "variants": {
+     "account_001000000000001AAA_ic_technical": {
+      "subject": "Reporting at one account",
+      "paragraphs": [
+       "One specific workflow."
+      ]
+     },
+     "account_001000000000002AAA_ic_technical": {
+      "subject": "Reporting at another account",
+      "paragraphs": [
+       "A different workflow."
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "account_001000000000001AAA_ic_technical",
+   "first": "Lee",
+   "account": "Klickly",
+   "subject": "Reporting at one account",
+   "text": "Hi Lee!\n\nOne specific workflow.\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>One specific workflow.</p><p>Avery</p></div>",
+   "lint": [],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-account-pilot",
+    "name": "Two accounts",
+    "type": "update",
+    "email_links": false,
+    "links": [
+     {
+      "label": "Release notes",
+      "url": "https://docs.snowflake.com/en/release-notes/example"
+     }
+    ],
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [
+      "001000000000001AAA",
+      "001000000000002AAA"
+     ],
+     "max_per_account": 25
+    },
+    "account_variants": {
+     "001000000000001AAA": {
+      "ic_technical": "account_001000000000001AAA_ic_technical"
+     },
+     "001000000000002AAA": {
+      "ic_technical": "account_001000000000002AAA_ic_technical"
+     }
+    },
+    "variants": {
+     "account_001000000000001AAA_ic_technical": {
+      "subject": "Reporting at one account",
+      "paragraphs": [
+       "One specific workflow."
+      ]
+     },
+     "account_001000000000002AAA_ic_technical": {
+      "subject": "Reporting at another account",
+      "paragraphs": [
+       "A different workflow."
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "account_001000000000002AAA_ic_technical",
+   "first": "Alex",
+   "account": "Example Co",
+   "subject": "Reporting at another account",
+   "text": "Hi Alex!\n\nA different workflow.\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>A different workflow.</p><p>Avery</p></div>",
+   "lint": [],
+   "hash": "503fee6eedf0a700"
+  },
+  {
+   "spec": {
+    "id": "2026-12-account-pilot",
+    "name": "Two accounts",
+    "type": "update",
+    "email_links": false,
+    "links": [
+     {
+      "label": "Release notes",
+      "url": "https://docs.snowflake.com/en/release-notes/example"
+     }
+    ],
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [
+      "001000000000001AAA",
+      "001000000000002AAA"
+     ],
+     "max_per_account": 25
+    },
+    "account_variants": {
+     "001000000000001AAA": {
+      "ic_technical": "account_001000000000001AAA_ic_technical"
+     },
+     "001000000000002AAA": {
+      "ic_technical": "account_001000000000002AAA_ic_technical"
+     }
+    },
+    "variants": {
+     "account_001000000000001AAA_ic_technical": {
+      "subject": "Reporting at one account",
+      "paragraphs": [
+       "One specific workflow."
+      ]
+     },
+     "account_001000000000002AAA_ic_technical": {
+      "subject": "Reporting at another account",
+      "paragraphs": [
+       "A different workflow."
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "account_001000000000002AAA_ic_technical",
+   "first": "Sam",
+   "account": null,
+   "subject": "Reporting at another account",
+   "text": "Hi Sam!\n\nA different workflow.\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>A different workflow.</p><p>Avery</p></div>",
+   "lint": [],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-account-pilot",
+    "name": "Two accounts",
+    "type": "update",
+    "email_links": false,
+    "links": [
+     {
+      "label": "Release notes",
+      "url": "https://docs.snowflake.com/en/release-notes/example"
+     }
+    ],
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [
+      "001000000000001AAA",
+      "001000000000002AAA"
+     ],
+     "max_per_account": 25
+    },
+    "account_variants": {
+     "001000000000001AAA": {
+      "ic_technical": "account_001000000000001AAA_ic_technical"
+     },
+     "001000000000002AAA": {
+      "ic_technical": "account_001000000000002AAA_ic_technical"
+     }
+    },
+    "variants": {
+     "account_001000000000001AAA_ic_technical": {
+      "subject": "Reporting at one account",
+      "paragraphs": [
+       "One specific workflow."
+      ]
+     },
+     "account_001000000000002AAA_ic_technical": {
+      "subject": "Reporting at another account",
+      "paragraphs": [
+       "A different workflow."
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "account_001000000000002AAA_ic_technical",
+   "first": "Lee",
+   "account": "Klickly",
+   "subject": "Reporting at another account",
+   "text": "Hi Lee!\n\nA different workflow.\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>A different workflow.</p><p>Avery</p></div>",
+   "lint": [],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-account-case-order",
+    "name": "Case order",
+    "type": "update",
+    "email_links": false,
+    "links": [
+     {
+      "label": "Source",
+      "url": "https://docs.snowflake.com/en/release-notes/example"
+     }
+    ],
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "account_variants": {
+     "001000000000001aAA": {
+      "ic_technical": "account_001000000000001aAA_ic_technical"
+     },
+     "001000000000001AAA": {
+      "ic_technical": "account_001000000000001AAA_ic_technical"
+     }
+    },
+    "variants": {
+     "account_001000000000001aAA_ic_technical": {
+      "subject": "Lowercase",
+      "paragraphs": [
+       "Case order check."
+      ]
+     },
+     "account_001000000000001AAA_ic_technical": {
+      "subject": "Uppercase",
+      "paragraphs": [
+       "Case order check."
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "account_001000000000001aAA_ic_technical",
+   "first": "Alex",
+   "account": "Example Co",
+   "subject": "Lowercase",
+   "text": "Hi Alex!\n\nCase order check.\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>Case order check.</p><p>Avery</p></div>",
+   "lint": [],
+   "hash": "0f99bec39db457fd"
+  },
+  {
+   "spec": {
+    "id": "2026-12-account-case-order",
+    "name": "Case order",
+    "type": "update",
+    "email_links": false,
+    "links": [
+     {
+      "label": "Source",
+      "url": "https://docs.snowflake.com/en/release-notes/example"
+     }
+    ],
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "account_variants": {
+     "001000000000001aAA": {
+      "ic_technical": "account_001000000000001aAA_ic_technical"
+     },
+     "001000000000001AAA": {
+      "ic_technical": "account_001000000000001AAA_ic_technical"
+     }
+    },
+    "variants": {
+     "account_001000000000001aAA_ic_technical": {
+      "subject": "Lowercase",
+      "paragraphs": [
+       "Case order check."
+      ]
+     },
+     "account_001000000000001AAA_ic_technical": {
+      "subject": "Uppercase",
+      "paragraphs": [
+       "Case order check."
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "account_001000000000001aAA_ic_technical",
+   "first": "Sam",
+   "account": null,
+   "subject": "Lowercase",
+   "text": "Hi Sam!\n\nCase order check.\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>Case order check.</p><p>Avery</p></div>",
+   "lint": [],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-account-case-order",
+    "name": "Case order",
+    "type": "update",
+    "email_links": false,
+    "links": [
+     {
+      "label": "Source",
+      "url": "https://docs.snowflake.com/en/release-notes/example"
+     }
+    ],
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "account_variants": {
+     "001000000000001aAA": {
+      "ic_technical": "account_001000000000001aAA_ic_technical"
+     },
+     "001000000000001AAA": {
+      "ic_technical": "account_001000000000001AAA_ic_technical"
+     }
+    },
+    "variants": {
+     "account_001000000000001aAA_ic_technical": {
+      "subject": "Lowercase",
+      "paragraphs": [
+       "Case order check."
+      ]
+     },
+     "account_001000000000001AAA_ic_technical": {
+      "subject": "Uppercase",
+      "paragraphs": [
+       "Case order check."
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "account_001000000000001aAA_ic_technical",
+   "first": "Lee",
+   "account": "Klickly",
+   "subject": "Lowercase",
+   "text": "Hi Lee!\n\nCase order check.\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>Case order check.</p><p>Avery</p></div>",
+   "lint": [],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-account-case-order",
+    "name": "Case order",
+    "type": "update",
+    "email_links": false,
+    "links": [
+     {
+      "label": "Source",
+      "url": "https://docs.snowflake.com/en/release-notes/example"
+     }
+    ],
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "account_variants": {
+     "001000000000001aAA": {
+      "ic_technical": "account_001000000000001aAA_ic_technical"
+     },
+     "001000000000001AAA": {
+      "ic_technical": "account_001000000000001AAA_ic_technical"
+     }
+    },
+    "variants": {
+     "account_001000000000001aAA_ic_technical": {
+      "subject": "Lowercase",
+      "paragraphs": [
+       "Case order check."
+      ]
+     },
+     "account_001000000000001AAA_ic_technical": {
+      "subject": "Uppercase",
+      "paragraphs": [
+       "Case order check."
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "account_001000000000001AAA_ic_technical",
+   "first": "Alex",
+   "account": "Example Co",
+   "subject": "Uppercase",
+   "text": "Hi Alex!\n\nCase order check.\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Alex!</p><p>Case order check.</p><p>Avery</p></div>",
+   "lint": [],
+   "hash": "f1502895b2dbcf3e"
+  },
+  {
+   "spec": {
+    "id": "2026-12-account-case-order",
+    "name": "Case order",
+    "type": "update",
+    "email_links": false,
+    "links": [
+     {
+      "label": "Source",
+      "url": "https://docs.snowflake.com/en/release-notes/example"
+     }
+    ],
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "account_variants": {
+     "001000000000001aAA": {
+      "ic_technical": "account_001000000000001aAA_ic_technical"
+     },
+     "001000000000001AAA": {
+      "ic_technical": "account_001000000000001AAA_ic_technical"
+     }
+    },
+    "variants": {
+     "account_001000000000001aAA_ic_technical": {
+      "subject": "Lowercase",
+      "paragraphs": [
+       "Case order check."
+      ]
+     },
+     "account_001000000000001AAA_ic_technical": {
+      "subject": "Uppercase",
+      "paragraphs": [
+       "Case order check."
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "account_001000000000001AAA_ic_technical",
+   "first": "Sam",
+   "account": null,
+   "subject": "Uppercase",
+   "text": "Hi Sam!\n\nCase order check.\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Sam!</p><p>Case order check.</p><p>Avery</p></div>",
+   "lint": [],
+   "hash": null
+  },
+  {
+   "spec": {
+    "id": "2026-12-account-case-order",
+    "name": "Case order",
+    "type": "update",
+    "email_links": false,
+    "links": [
+     {
+      "label": "Source",
+      "url": "https://docs.snowflake.com/en/release-notes/example"
+     }
+    ],
+    "audience": {
+     "owners": [
+      "A"
+     ],
+     "segments": [
+      "customer"
+     ],
+     "include_leads": false,
+     "tiers": [
+      "ic"
+     ],
+     "sides": [
+      "technical"
+     ],
+     "accounts": [],
+     "max_per_account": 25
+    },
+    "account_variants": {
+     "001000000000001aAA": {
+      "ic_technical": "account_001000000000001aAA_ic_technical"
+     },
+     "001000000000001AAA": {
+      "ic_technical": "account_001000000000001AAA_ic_technical"
+     }
+    },
+    "variants": {
+     "account_001000000000001aAA_ic_technical": {
+      "subject": "Lowercase",
+      "paragraphs": [
+       "Case order check."
+      ]
+     },
+     "account_001000000000001AAA_ic_technical": {
+      "subject": "Uppercase",
+      "paragraphs": [
+       "Case order check."
+      ]
+     }
+    },
+    "followups": []
+   },
+   "step": 1,
+   "key": "account_001000000000001AAA_ic_technical",
+   "first": "Lee",
+   "account": "Klickly",
+   "subject": "Uppercase",
+   "text": "Hi Lee!\n\nCase order check.\n\nAvery",
+   "html": "<div dir=\"ltr\"><p>Hi Lee!</p><p>Case order check.</p><p>Avery</p></div>",
+   "lint": [],
+   "hash": null
   }
  ]
 }
